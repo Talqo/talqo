@@ -10,13 +10,15 @@ import logoUrl from "@talqo/ui/assets/logo.svg"
 
 import { activeScheme, resolveAppearance } from "./lib/appearance"
 import { type ChatBoot, type ChatModule, widgetGlobals } from "./lib/chat-bridge"
-import { apiOrigin, appearanceFromDataset, mergeAppearance } from "./lib/embed-config"
+import { apiOrigin, appearanceFromDataset, isPageContextEnabled, mergeAppearance } from "./lib/embed-config"
 import { launcherText } from "./lib/launcher-text"
 
 import "./launcher.css"
 
 export type MountTarget = string | HTMLElement
-export type ChatClientFactory = (options: Pick<ChatClientOptions, "apiUrl" | "embedToken">) => ChatClient
+export type ChatClientFactory = (
+	options: Pick<ChatClientOptions, "apiUrl" | "embedToken" | "getPagePath">,
+) => ChatClient
 export type MountOptions = { createClient?: ChatClientFactory }
 
 const DEFAULT_TARGET = "#talqo-widget"
@@ -72,6 +74,11 @@ function resolveMountElement(target: MountTarget): HTMLElement | null {
 	created.id = DEFAULT_TARGET.slice(1)
 	document.body.append(created)
 	return created
+}
+
+function currentPagePath(): string | undefined {
+	const pagePath = globalThis.location?.pathname
+	return pagePath?.startsWith("/") ? pagePath : undefined
 }
 
 function prefersDark(): boolean {
@@ -292,7 +299,8 @@ function mountConnected(target: HTMLElement, dataset: DOMStringMap | undefined, 
 
 	appearanceOverrides = appearanceFromDataset(dataset)
 	datasetTitle = dataset?.talqoTitle
-	client = (options.createClient ?? createChatClient)({ apiUrl: origin, embedToken })
+	const getPagePath = isPageContextEnabled(dataset) ? currentPagePath : undefined
+	client = (options.createClient ?? createChatClient)({ apiUrl: origin, embedToken, getPagePath })
 	unsubscribe = client.subscribe(syncLauncher)
 	attachMediaListener()
 	syncLauncher()

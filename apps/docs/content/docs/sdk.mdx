@@ -52,3 +52,7 @@ The SDK stores conversation credentials in browser local storage and falls back 
 The pre-built widget tells end users that administrators may review the chat. Show an equivalent notice in your interface before the end user sends a message.
 
 The embed token is public. Provider API keys and operator credentials must stay on the Talqo server.
+
+## Page context
+
+The SDK sends no page location by default. To send the current path to the AI provider with each question, pass `getPagePath: () => window.location.pathname` to `createChatClient`. The SDK reads it again for every send, including after client-side navigation. Query strings and fragments are excluded. Enable this only when your paths contain no personal data, customer identifiers, reset tokens, or other secrets.
