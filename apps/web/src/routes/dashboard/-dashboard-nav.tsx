@@ -47,7 +47,8 @@ export function allowedNavItems(
 	agents: Array<{ permissions: Array<string> }>,
 ): ReadonlyArray<NavItem> {
 	const admin = permissions.includes("admin")
-	const canReadAgents = admin || agents.some((agent) => agent.permissions.includes("agents:read"))
+	const canReadAgents =
+		admin || permissions.includes("agents:create") || agents.some((agent) => agent.permissions.includes("agents:read"))
 	const canReadConversations = admin || agents.some((agent) => agent.permissions.includes("conversations:read"))
 	const canReadStats = admin || agents.some((agent) => agent.permissions.includes("stats:read"))
 	const canManageProvider = permissions.includes("ai_provider:manage")

@@ -52,7 +52,11 @@ function permissionState(query: PermissionQuery): "pending" | "error" | undefine
 
 function hasPermission(query: PermissionQuery, required: Permission): boolean {
 	const permissions: ReadonlyArray<string> = query.data?.data.permissions ?? []
-	return permissions.includes("admin") || permissions.includes(required)
+	return (
+		permissions.includes("admin") ||
+		permissions.includes(required) ||
+		(required === "agents:read" && permissions.includes("agents:create"))
+	)
 }
 
 // An unresolved request is never a denial.

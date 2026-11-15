@@ -9,12 +9,12 @@ import * as zod from 'zod';
 export const createRoleBodyNameMin = 1;
 export const createRoleBodyNameMax = 64;
 
-export const createRoleBodyPermissionsMax = 4;
+export const createRoleBodyPermissionsMax = 5;
 
 
 export const CreateRoleBody = zod.object({
   "name": zod.string().min(createRoleBodyNameMin).max(createRoleBodyNameMax),
-  "permissions": zod.array(zod.enum(['users:read', 'users:manage', 'roles:manage', 'ai_provider:manage'])).max(createRoleBodyPermissionsMax)
+  "permissions": zod.array(zod.enum(['users:read', 'users:manage', 'roles:manage', 'ai_provider:manage', 'agents:create'])).max(createRoleBodyPermissionsMax)
 })
 
 export type CreateRoleBody = zod.input<typeof CreateRoleBody>;

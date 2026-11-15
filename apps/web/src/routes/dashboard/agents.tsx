@@ -128,7 +128,8 @@ function AgentsPage() {
 	const navigate = useNavigate()
 	const agentsQuery = useListAgents()
 	const agents = agentsQuery.data?.data.agents.filter((agent) => agent.permissions.includes("agents:read")) ?? []
-	const canManage = useGetMyPermissions().data?.data.permissions.includes("admin") ?? false
+	const currentPermissions = useGetMyPermissions().data?.data.permissions ?? []
+	const canManage = currentPermissions.includes("admin") || currentPermissions.includes("agents:create")
 	const { create, pending, failure } = useCreateAgentFlow({
 		names: agents.map((agent) => agent.name),
 		refreshNames: agentsQuery.refetch,

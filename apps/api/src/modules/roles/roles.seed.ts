@@ -21,6 +21,12 @@ const SEED_ROLES = [
 		permissions: ["users:manage", "roles:manage"],
 		agentPermissions: [],
 	},
+	{
+		id: "agent-manager",
+		name: "Agent Manager",
+		permissions: ["agents:create"],
+		agentPermissions: ["agents:manage"],
+	},
 ] satisfies Array<{
 	id: string
 	name: string
