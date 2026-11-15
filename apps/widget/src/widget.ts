@@ -17,7 +17,7 @@ import "./launcher.css"
 
 export type MountTarget = string | HTMLElement
 export type ChatClientFactory = (
-	options: Pick<ChatClientOptions, "apiUrl" | "embedToken" | "getPagePath">,
+	options: Pick<ChatClientOptions, "apiUrl" | "embedToken" | "getSiteContext">,
 ) => ChatClient
 export type MountOptions = { createClient?: ChatClientFactory }
 
@@ -76,9 +76,9 @@ function resolveMountElement(target: MountTarget): HTMLElement | null {
 	return created
 }
 
-function currentPagePath(): string | undefined {
+function currentSiteContext(): string | undefined {
 	const pagePath = globalThis.location?.pathname
-	return pagePath?.startsWith("/") ? pagePath : undefined
+	return pagePath?.startsWith("/") ? `Current page path: ${pagePath}` : undefined
 }
 
 function prefersDark(): boolean {
@@ -299,8 +299,8 @@ function mountConnected(target: HTMLElement, dataset: DOMStringMap | undefined, 
 
 	appearanceOverrides = appearanceFromDataset(dataset)
 	datasetTitle = dataset?.talqoTitle
-	const getPagePath = isPageContextEnabled(dataset) ? currentPagePath : undefined
-	client = (options.createClient ?? createChatClient)({ apiUrl: origin, embedToken, getPagePath })
+	const getSiteContext = isPageContextEnabled(dataset) ? currentSiteContext : undefined
+	client = (options.createClient ?? createChatClient)({ apiUrl: origin, embedToken, getSiteContext })
 	unsubscribe = client.subscribe(syncLauncher)
 	attachMediaListener()
 	syncLauncher()

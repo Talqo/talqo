@@ -118,7 +118,6 @@ type SendInput = {
 	credential: string
 	embedToken: string
 	networkHash: string
-	pagePath?: string
 	requestId: string
 	text: string
 }
@@ -148,10 +147,6 @@ function publicMessage(message: StoredMessage): ChatMessage {
 
 function isCompletedExchange(user: StoredMessage, assistant: StoredMessage): boolean {
 	return user.outcome === "completed" && assistant.outcome === "completed"
-}
-
-function composeUserTurn(text: string, pagePath: string | undefined): string {
-	return pagePath === undefined ? text : `Current page path: ${pagePath}\n\n${text}`
 }
 
 function completedPrompt(systemPrompt: string, messages: Array<StoredMessage>, text: string) {
@@ -575,7 +570,6 @@ export function createConversationService(dependencies: Dependencies) {
 		initialOperation: PreparedOperation,
 		emit: (event: ChatEvent) => void,
 		annotate: Annotate,
-		pagePath: string | undefined,
 	): Promise<void> {
 		const { generationAttempt, assistantMessage } = accepted
 		if (!(await repository.markRunning(generationAttempt.id, generationAttempt.leaseToken))) {
@@ -624,7 +618,7 @@ export function createConversationService(dependencies: Dependencies) {
 				maxInputCharacters: dependencies.maxInputCharacters,
 				maxOutputTokens: dependencies.maxOutputTokens,
 				prepare: dependencies.prepare,
-				question: composeUserTurn(accepted.userMessage.text, pagePath),
+				question: accepted.userMessage.text,
 				timeoutMs: dependencies.timeoutMs,
 			})
 			messages = applied.messages
@@ -693,9 +687,8 @@ export function createConversationService(dependencies: Dependencies) {
 		prepared: PreparedOperation,
 		emit: (event: ChatEvent) => void,
 		annotate: Annotate,
-		pagePath: string | undefined,
 	): Promise<void> {
-		return accepted.duplicate ? Promise.resolve() : run(accepted, agent, messages, prepared, emit, annotate, pagePath)
+		return accepted.duplicate ? Promise.resolve() : run(accepted, agent, messages, prepared, emit, annotate)
 	}
 
 	return {
@@ -721,8 +714,7 @@ export function createConversationService(dependencies: Dependencies) {
 					? await repository.getHistorySnapshot(session.conversationId)
 					: { messages: [], revision: 0, latestCompletedMessageId: null }
 				const systemPrompt = agentService.composeSystemPrompt(agent.systemPrompt)
-				const text = composeUserTurn(input.text, input.pagePath)
-				const messages = completedPrompt(systemPrompt, history.messages, text)
+				const messages = completedPrompt(systemPrompt, history.messages, input.text)
 				const promptContent = promptText(messages)
 				const promptCharacters = Array.from(promptContent).length
 				annotate({ "chat.prompt_characters": promptCharacters })
@@ -788,7 +780,7 @@ export function createConversationService(dependencies: Dependencies) {
 			if (accepted.duplicate && !isActiveStatus(accepted.generationAttempt.status)) {
 				emit({ version: 1, type: "terminal", outcome: accepted.generationAttempt.status })
 			}
-			const done = startGeneration(accepted, agent, messages, prepared, emit, annotate, input.pagePath)
+			const done = startGeneration(accepted, agent, messages, prepared, emit, annotate)
 			return { ...acceptedEvent, duplicate: accepted.duplicate, done }
 		},
 
