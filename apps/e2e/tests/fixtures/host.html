@@ -10,6 +10,11 @@
 			script.dataset.talqoEmbedToken = params.get("token")
 			script.dataset.talqoApi = params.get("api")
 			if (params.has("pageContext")) script.dataset.talqoPageContext = params.get("pageContext")
+			if (params.has("tools"))
+				script.addEventListener("load", async () => {
+					const { mountTools } = await import("/client-tools.js")
+					mountTools()
+				})
 			document.body.append(script)
 		</script>
 	</body>

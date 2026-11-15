@@ -1,5 +1,4 @@
 import type {
-	ActiveTool,
 	ChatClient,
 	ChatClientOptions,
 	ChatConfiguration,
@@ -10,7 +9,8 @@ import type {
 	SessionState,
 } from "./types.ts"
 
-import { ChatTransportError, createFetchChatTransport } from "./fetch-transport.ts"
+import { captureClientTools } from "./client-tools.ts"
+import { ChatTransportError } from "./http-client.ts"
 import {
 	CHAT_STORAGE_VERSION,
 	type ChatStorageRecord,
@@ -19,6 +19,7 @@ import {
 	createResilientStorage,
 	readChatStorageRecord,
 } from "./storage.ts"
+import { createWebSocketChatTransport } from "./websocket-transport.ts"
 
 const ONE_SECOND_MS = 1000
 const TWO_SECONDS_MS = 2000
@@ -154,6 +155,24 @@ function visibleUserText(text: string): string {
 	return separatorIndex === -1 ? text : text.slice(separatorIndex + SITE_CONTEXT_SEPARATOR.length)
 }
 
+function withOutcome(message: ChatMessage, outcome: ChatMessage["outcome"]): ChatMessage {
+	const toolOutcome = outcome === "cancelled" || outcome === "interrupted" ? outcome : "failed"
+	return {
+		...message,
+		outcome,
+		parts: message.parts.map((part) =>
+			part.type === "dynamic-tool" && part.state === "input-available"
+				? {
+						...part,
+						state: "output-error",
+						errorText: "Tool execution did not finish",
+						toolMetadata: { ...part.toolMetadata, outcome: toolOutcome },
+					}
+				: part,
+		),
+	}
+}
+
 export function createChatClient(options: ChatClientOptions): ChatClient {
 	let configuration: ChatConfiguration | undefined
 	let messages: ReadonlyArray<ChatMessage> = []
@@ -165,7 +184,6 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	let credential: string | undefined
 	let pendingMessage: ChatStorageRecord["pending"]
 	let activeGenerationId: string | undefined
-	let activeTools: Array<ActiveTool> = []
 	let disposed = false
 	let initializePromise: Promise<void> | undefined
 	let activeSend: ActiveSend | undefined
@@ -177,7 +195,9 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	const storageKey = createChatStorageKey(options.apiUrl, options.embedToken)
 	const randomUUID = options.randomUUID ?? defaultRandomUUID
 	const now = options.now ?? (() => new Date())
-	const transport = options.transport ?? createFetchChatTransport()
+	const tools = captureClientTools(options.tools)
+	if (options.transport && tools.size) throw new Error("Client tools require the WebSocket transport")
+	const transport = options.transport ?? createWebSocketChatTransport(tools)
 
 	const storage = createResilientStorage(
 		options.storage ?? {
@@ -206,7 +226,11 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		if (cached !== undefined) return cached
 		const text = visibleUserText(message.text)
 		if (text === message.text) return message
-		const projected = { ...message, text }
+		const projected = {
+			...message,
+			text,
+			parts: message.parts.map((part) => (part.type === "text" ? { ...part, text: visibleUserText(part.text) } : part)),
+		}
 		publicMessageCache.set(message, projected)
 		return projected
 	}
@@ -222,6 +246,8 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 
 	function canRetry(): boolean {
 		const lastMessage = messages.at(-1)
+		if (lastMessage?.parts.some((part) => part.type === "dynamic-tool" && part.toolMetadata.source === "client"))
+			return false
 		return Boolean(error?.retriable && lastMessage?.role === "assistant" && lastMessage.outcome === "failed")
 	}
 
@@ -256,16 +282,38 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	function createSnapshot(): ChatSnapshot {
 		const isAvailable = configuration?.isAvailable === true
 		const availableAfterError = newChatAvailable()
+		const latest = messages.at(-1)
+		const websiteActionUncertain =
+			latest?.role === "assistant" &&
+			latest.outcome !== "completed" &&
+			latest.outcome !== "streaming" &&
+			latest.parts.some((part) => part.type === "dynamic-tool" && part.toolMetadata.source === "client")
+		const visibleError: ChatError | undefined = websiteActionUncertain
+			? { ...error, code: "website-action-uncertain", retriable: false }
+			: error
 		return {
 			isAvailable,
 			configuration,
-			activeTools,
+			activeTools: messages.flatMap((message) =>
+				message.parts.flatMap((part) =>
+					part.type === "dynamic-tool" && part.state === "input-available"
+						? [
+								{
+									toolCallId: part.toolCallId,
+									serverName: part.toolMetadata.serverName ?? "",
+									toolName: part.toolMetadata.displayName,
+									source: part.toolMetadata.source,
+								},
+							]
+						: [],
+				),
+			),
 			messages: messages.map(toPublicMessage),
 			activity: currentActivity(),
 			actions: snapshotActions(isAvailable, availableAfterError),
 			notices: snapshotNotices(),
 			acceptedMessageId,
-			error: error && { ...error, newChatAvailable: availableAfterError },
+			error: visibleError && { ...visibleError, newChatAvailable: availableAfterError },
 		}
 	}
 
@@ -310,6 +358,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 			credential: attempt.credential,
 			requestId: attempt.requestId,
 			text: attempt.text,
+			tools: [],
 		})
 		// Obtaining a successful response proves the idempotent request was accepted.
 		const iterator = events[Symbol.asyncIterator]()
@@ -337,15 +386,30 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		try {
 			await wait(delay, controller.signal)
 			if (credential === undefined) return true
-			if (pendingMessage !== undefined) {
+			if (pendingMessage !== undefined && !pendingMessage.clientTools) {
 				attempted = { ...pendingMessage, credential }
 				await replayPending(attempted, controller.signal)
 			}
 			const session = await transport.loadSession({ ...context(controller.signal), credential })
+			if (
+				pendingMessage?.clientTools &&
+				!session.messages.some((message) => message.requestId === pendingMessage?.requestId)
+			)
+				return false
 			applySession(session)
+			if (pendingMessage !== undefined) {
+				pendingMessage = undefined
+				await persist({ version: CHAT_STORAGE_VERSION, credential })
+			}
 			return session.activeGeneration === undefined
 		} catch (cause) {
 			if (controller.signal.aborted) return true
+			if (
+				pendingMessage?.clientTools &&
+				cause instanceof ChatTransportError &&
+				cause.detail.status === HTTP_UNAUTHORIZED
+			)
+				return false
 			if (isDefiniteRejection(cause)) {
 				await rejectRecoveryAttempt(attempted, cause.detail)
 				return true
@@ -358,7 +422,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		if (!disposed && generation === "recovery") {
 			generation = "recovery-exhausted"
 			messages = messages.map((message) =>
-				message.outcome === "streaming" ? { ...message, outcome: "interrupted" as const } : message,
+				message.outcome === "streaming" ? withOutcome(message, "interrupted") : message,
 			)
 			publish()
 		}
@@ -394,6 +458,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 					id: `pending:${pendingMessage.requestId}`,
 					role: "user",
 					text: pendingMessage.text,
+					parts: [{ type: "text", text: pendingMessage.text }],
 					createdAt: now().toISOString(),
 					outcome: "interrupted",
 				},
@@ -466,7 +531,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		const sendCredential = credential
 		const requestId = randomUUID()
 		const controller = new AbortController()
-		pendingMessage = { requestId, text }
+		pendingMessage = { requestId, text, ...(tools.size ? { clientTools: true } : {}) }
 		generation = "sending"
 		const record: ChatStorageRecord = {
 			version: CHAT_STORAGE_VERSION,
@@ -509,6 +574,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 				id: state.assistantId,
 				role: "assistant",
 				text: "",
+				parts: [],
 				createdAt: event.assistantMessage.createdAt,
 				outcome: "streaming",
 			},
@@ -519,24 +585,10 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		publish()
 	}
 
-	function applyToolEvent(event: Extract<ChatEvent, { type: "tool-start" | "tool-end" }>): void {
-		if (event.type === "tool-start") {
-			const { serverName, toolName } = event
-			if (!activeTools.some((tool) => tool.toolName === toolName && tool.serverName === serverName)) {
-				activeTools.push({ serverName, toolName })
-			}
-		} else {
-			activeTools = activeTools.filter(
-				(tool) => tool.toolName !== event.toolName || tool.serverName !== event.serverName,
-			)
-		}
-		publish()
-	}
-
 	function completeSend(state: SendState, event: Extract<ChatEvent, { type: "terminal" | "error" }>): void {
 		state.terminalReceived = true
 		if (state.assistantId !== undefined) {
-			replaceMessage(state.assistantId, (message) => ({ ...message, outcome: event.outcome }))
+			replaceMessage(state.assistantId, (message) => withOutcome(message, event.outcome))
 		}
 		if (event.type === "error") error = event.error
 		generation = "idle"
@@ -549,12 +601,30 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		switch (event.type) {
 			case "delta":
 				state.assistantId = event.assistantMessageId
-				replaceMessage(state.assistantId, (message) => ({ ...message, text: message.text + event.text }))
+				replaceMessage(state.assistantId, (message) => {
+					const parts = [...message.parts]
+					const part = parts[event.index]
+					if (part?.type !== "text") throw new Error("Text delta targets a non-text part")
+					parts[event.index] = { ...part, text: part.text + event.text }
+					return {
+						...message,
+						text: parts
+							.filter((item) => item.type === "text")
+							.map((item) => item.text)
+							.join(""),
+						parts,
+					}
+				})
 				publish()
 				return
-			case "tool-start":
-			case "tool-end":
-				applyToolEvent(event)
+			case "part":
+				replaceMessage(event.assistantMessageId, (message) => {
+					if (event.index > message.parts.length) throw new Error("Out-of-order message part")
+					const parts = [...message.parts]
+					parts[event.index] = event.part
+					return { ...message, parts }
+				})
+				publish()
 				return
 			case "terminal":
 			case "error":
@@ -566,8 +636,14 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		for await (const event of events) {
 			if (disposed) return
 			requireEventOrder(state, event)
-			if (event.type === "accepted") await acceptSend(state, event)
-			else applyActiveSendEvent(state, event)
+			if (event.type === "accepted") {
+				if (event.duplicate) {
+					generation = "recovery"
+					beginSessionRecoveryPolling()
+					return
+				}
+				await acceptSend(state, event)
+			} else applyActiveSendEvent(state, event)
 		}
 		if (!state.terminalReceived) throw new Error("Chat stream closed without a terminal event")
 	}
@@ -592,7 +668,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	function recoverSend(state: SendState, cause: unknown): void {
 		if (!state.accepted) replaceMessage(state.localUserId, (message) => ({ ...message, outcome: "interrupted" }))
 		if (state.assistantId !== undefined) {
-			replaceMessage(state.assistantId, (message) => ({ ...message, outcome: "interrupted" }))
+			replaceMessage(state.assistantId, (message) => withOutcome(message, "interrupted"))
 		}
 		generation = "recovery"
 		error = transportError(cause)
@@ -602,7 +678,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	function handleStreamFailure(state: SendState, cause: unknown): void {
 		if (state.send.cancellationRequested) {
 			if (state.assistantId !== undefined) {
-				replaceMessage(state.assistantId, (message) => ({ ...message, outcome: "cancelled" }))
+				replaceMessage(state.assistantId, (message) => withOutcome(message, "cancelled"))
 			}
 		} else if (!(cause instanceof ChatClientError)) {
 			recoverSend(state, cause)
@@ -616,10 +692,18 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		const state = beginSend(text)
 		try {
 			await state.send.persisted
+			const manifest = await tools.manifest()
 			state.send.controller.signal.throwIfAborted()
 			messages = [
 				...messages,
-				{ id: state.localUserId, role: "user", text, createdAt: now().toISOString(), outcome: "pending" },
+				{
+					id: state.localUserId,
+					role: "user",
+					text,
+					parts: [{ type: "text", text }],
+					createdAt: now().toISOString(),
+					outcome: "pending",
+				},
 			]
 			error = undefined
 			publish()
@@ -629,10 +713,13 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 				text,
 				requestId: state.requestId,
 				credential: state.credential,
+				tools: manifest,
 			})
 			await consumeSendEvents(state, events)
 		} catch (cause) {
-			if (!state.accepted && isDefiniteRejection(cause)) await rejectPendingSend(state, cause)
+			const definitelyRejected =
+				!state.accepted && (isDefiniteRejection(cause) || (!state.send.dispatched && !state.send.cancellationRequested))
+			if (definitelyRejected) await rejectPendingSend(state, cause)
 			else handleStreamFailure(state, cause)
 			publish()
 			throw cause
@@ -744,7 +831,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		cancellationController = state.controller
 		if (state.preAcceptance && activeSend !== undefined) {
 			activeSend.cancellationRequested = true
-			activeSend.controller.abort(new Error("Chat response cancelled"))
+			if (options.transport || !activeSend.dispatched) activeSend.controller.abort(new Error("Chat response cancelled"))
 		}
 		generation = "cancelling"
 		publish()
@@ -759,6 +846,8 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	async function retryLastMessage(): Promise<void> {
 		requireUsable()
 		if (error?.retriable !== true) throw new Error("The latest chat error is not retriable")
+		if (messages.at(-1)?.parts.some((part) => part.type === "dynamic-tool" && part.toolMetadata.source === "client"))
+			throw new Error("A website action cannot be safely retried")
 		const failedAssistantIndex = messages.length - 1
 		const failedAssistant = messages[failedAssistantIndex]
 		if (failedAssistant?.role !== "assistant" || failedAssistant.outcome !== "failed") {

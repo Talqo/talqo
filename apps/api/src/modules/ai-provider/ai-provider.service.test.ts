@@ -230,6 +230,7 @@ describe("AI provider service", () => {
 			})
 			const events: Array<ToolEvent> = []
 			const output: Array<string> = []
+			const order: Array<string> = []
 			for await (const event of operation.invoke(
 				new AbortController().signal,
 				{
@@ -239,19 +240,42 @@ describe("AI provider service", () => {
 							inputSchema: z.object({}),
 							execute: async () => {
 								toolExecutions++
+								order.push("execute")
 								return embedding.embed("retrieval")
 							},
 						}),
 					},
 				},
-				(toolEvent) => events.push(toolEvent),
+				(toolEvent) => {
+					order.push(toolEvent.type)
+					events.push(toolEvent)
+				},
 			)) {
-				if (event.type === "text") output.push(event.text)
+				if (event.type === "text") {
+					output.push(event.text)
+					order.push("text")
+				} else if (event.type === "step-start") order.push("step-start")
 			}
 			expect(output.join("")).toBe("Done")
 			expect(toolExecutions).toBe(1)
 			expect(generationCalls).toBe(3)
-			expect(events.map(({ type }) => type)).toEqual(["tool-start", "tool-end"])
+			expect(order).toEqual(["step-start", "tool-start", "execute", "tool-end", "step-start", "text"])
+			expect(events).toEqual([
+				{
+					type: "tool-start",
+					identity: { serverName: "Shop", toolName: "lookup" },
+					toolCallId: "call-one",
+					toolName: "lookup",
+					input: {},
+				},
+				{
+					type: "tool-end",
+					identity: { serverName: "Shop", toolName: "lookup" },
+					toolCallId: "call-one",
+					outcome: "completed",
+					output: [1, 2],
+				},
+			])
 		} finally {
 			await provider.stop(true)
 		}
