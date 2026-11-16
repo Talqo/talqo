@@ -7,7 +7,6 @@ import { HTTP_STATUS } from "@/http/status.ts"
 import {
 	embed as aiEmbed,
 	generateText,
-	isStepCount,
 	type ModelMessage,
 	streamText as aiStreamText,
 	type ToolSet,
@@ -74,6 +73,7 @@ const DISCOVERY_TIMEOUT_MS = 10_000
 const TEST_TIMEOUT_MS = 20_000
 const TEST_OUTPUT_TOKENS = 32
 const MAX_TOOL_STEPS = 5
+const MAX_PAGE_TOOL_STEPS = 64
 type Vault = ReturnType<typeof createCredentialVault>
 type ServiceDependencies = {
 	discover(input: DiscoveryRequest): Promise<Array<string>>
@@ -312,7 +312,15 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 				maxRetries: 2,
 				streamRetries: 0,
 				abortSignal: signal,
-				stopWhen: isStepCount(MAX_TOOL_STEPS),
+				stopWhen: ({ steps }) => {
+					const usedPage = steps.some((step) =>
+						step.toolCalls.some((call) => {
+							const entry = tools?.names.get(call.toolName)
+							return entry?.source === "client" && entry.toolName === "talqo_page"
+						}),
+					)
+					return steps.length >= (usedPage ? MAX_PAGE_TOOL_STEPS : MAX_TOOL_STEPS)
+				},
 				onError: () => undefined,
 				...(tools ? { tools: tools.tools } : {}),
 				onAbort: abort,

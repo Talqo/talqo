@@ -17,7 +17,7 @@ import "./launcher.css"
 
 export type MountTarget = string | HTMLElement
 export type ChatClientFactory = (
-	options: Pick<ChatClientOptions, "apiUrl" | "embedToken" | "getSiteContext" | "tools">,
+	options: Pick<ChatClientOptions, "apiUrl" | "embedToken" | "getSiteContext" | "tools" | "pageControl">,
 ) => ChatClient
 export type MountOptions = { createClient?: ChatClientFactory; tools?: ChatClientOptions["tools"] }
 
@@ -316,6 +316,7 @@ function mountConnected(target: HTMLElement, dataset: DOMStringMap | undefined, 
 		embedToken,
 		getSiteContext,
 		tools: options.tools,
+		pageControl: { exclude: [target] },
 	})
 	unsubscribe = client.subscribe(syncLauncher)
 	attachMediaListener()
