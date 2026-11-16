@@ -4,13 +4,7 @@ import type { LanguageModelV4 } from "@ai-sdk/provider"
 
 import { ApiError, PROBLEM_CODES } from "@/http/problem.ts"
 import { HTTP_STATUS } from "@/http/status.ts"
-import {
-	embed as aiEmbed,
-	generateText,
-	type ModelMessage,
-	streamText as aiStreamText,
-	type ToolSet,
-} from "ai"
+import { embed as aiEmbed, generateText, type ModelMessage, streamText as aiStreamText, type ToolSet } from "ai"
 
 import type {
 	CreateConnectionInput,
