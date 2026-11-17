@@ -96,11 +96,9 @@ test("widget fetches and paints its palette across origins", async ({ page, chat
 
 test("widget streams a multi-turn chat and verifies history", async ({ page, request, chatEmbed }) => {
 	const { providerControlOrigin } = chatEmbed
-	const widgetUrl = new URL(chatEmbed.widgetUrl)
-	widgetUrl.searchParams.set("pageContext", "true")
 	const firstUserTurn = "Site context:\nCurrent page path: /\n\nGive me the first answer"
 	const secondUserTurn = "Site context:\nCurrent page path: /product/guitar\n\nProve you received the earlier turn"
-	const { dialog, send } = await openChat(page, widgetUrl.href)
+	const { dialog, send } = await openChat(page, chatEmbed.widgetUrl)
 
 	await sendFirstAnswer(dialog, send, request, providerControlOrigin)
 	await expect(dialog.getByText(firstUserTurn, { exact: true })).toBeVisible()
