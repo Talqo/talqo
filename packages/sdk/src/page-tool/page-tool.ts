@@ -496,6 +496,13 @@ export function createPageTool(options: {
 		if (signal.aborted) dispose()
 	}
 
+	function trackSignal(abortSignal: AbortSignal | undefined): void {
+		if (activeSignal === abortSignal) return
+		activeSignal?.removeEventListener("abort", dispose)
+		activeSignal = abortSignal
+		activeSignal?.addEventListener("abort", dispose, { once: true })
+	}
+
 	return {
 		dispose,
 		definition: tool({
@@ -508,11 +515,7 @@ Do not retry a declined commitment without a new visitor request, or repeat a pu
 				if (!parsed.success) return { status: "invalid", message: z.prettifyError(parsed.error) }
 				if (busy) return { status: "busy", message: "Wait for the current page action." }
 				busy = true
-				if (activeSignal !== abortSignal) {
-					activeSignal?.removeEventListener("abort", dispose)
-					activeSignal = abortSignal
-					activeSignal?.addEventListener("abort", dispose, { once: true })
-				}
+				trackSignal(abortSignal)
 				const signal = AbortSignal.any([lifetime.signal, ...(abortSignal ? [abortSignal] : [])])
 				try {
 					return await runOperation(parsed.data, signal)

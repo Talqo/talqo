@@ -659,12 +659,16 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		return pageTool ? randomUUID() : undefined
 	}
 
+	function pageSessionFor(continuation: PageContinuation | undefined): string | undefined {
+		return continuation?.pageSession ?? newPageSession()
+	}
+
 	function beginSend(text: string, continuation?: PageContinuation): SendState {
 		const newSession = credential === undefined
 		credential ??= randomUUID()
 		const sendCredential = credential
 		const requestId = continuation?.requestId ?? randomUUID()
-		const pageSession = continuation?.pageSession ?? newPageSession()
+		const pageSession = pageSessionFor(continuation)
 		const controller = new AbortController()
 		if (!continuation) pendingMessage = { requestId, text, ...(tools.size ? { clientTools: true } : {}) }
 		generation = "sending"
