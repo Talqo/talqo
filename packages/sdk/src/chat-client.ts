@@ -685,27 +685,33 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		}
 	}
 
+	function observeDuplicateSend(state: SendState): void {
+		// A Stop can settle while `acceptSend` awaits storage; never restart a settled turn.
+		if (generation === "idle") {
+			if (state.assistantId !== undefined) {
+				replaceMessage(state.assistantId, (message) => withOutcome(message, "cancelled"))
+			}
+			publish()
+			return
+		}
+		// The server owns this generation on whichever connection started it; observe it.
+		generation = "recovery"
+		beginSessionRecoveryPolling()
+	}
+
 	async function consumeSendEvents(state: SendState, events: AsyncIterable<ChatEvent>): Promise<void> {
 		for await (const event of events) {
 			if (disposed) return
 			requireEventOrder(state, event)
-			if (event.type === "accepted") {
-				await acceptSend(state, event)
-				if (event.duplicate) {
-					// A Stop can settle while `acceptSend` awaits storage; never restart a settled turn.
-					if (generation === "idle") {
-						if (state.assistantId !== undefined) {
-							replaceMessage(state.assistantId, (message) => withOutcome(message, "cancelled"))
-						}
-						publish()
-					} else {
-						// The server owns this generation on whichever connection started it; observe it.
-						generation = "recovery"
-						beginSessionRecoveryPolling()
-					}
-					return
-				}
-			} else applyActiveSendEvent(state, event)
+			if (event.type !== "accepted") {
+				applyActiveSendEvent(state, event)
+				continue
+			}
+			await acceptSend(state, event)
+			if (event.duplicate) {
+				observeDuplicateSend(state)
+				return
+			}
 		}
 		if (!state.terminalReceived) throw new Error("Chat stream closed without a terminal event")
 	}
