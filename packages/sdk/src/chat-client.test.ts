@@ -633,6 +633,44 @@ describe("createChatClient", () => {
 		expect(client.getSnapshot().messages).toMatchObject([{ id: "u1", text: "hello", outcome: "completed" }])
 	})
 
+	test("does not restart recovery when a stop settles during duplicate acceptance", async () => {
+		const acceptedWriteStarted = deferred<void>()
+		const acceptedWriteFinished = deferred<void>()
+		let writes = 0
+		const memory = createMemoryStorage()
+		const client = createChatClient({
+			apiUrl: "https://api.example.test",
+			embedToken: "embed",
+			storage: {
+				getItem: memory.getItem,
+				removeItem: memory.removeItem,
+				setItem: async (key, value) => {
+					writes += 1
+					if (writes === 2) {
+						acceptedWriteStarted.resolve()
+						await acceptedWriteFinished.promise
+					}
+					await memory.setItem(key, value)
+				},
+			},
+			transport: baseTransport({
+				sendMessage: async () => streamFrom([{ ...acceptedEvent("generation"), type: "accepted", duplicate: true }]),
+			}),
+			randomUUID: () => "11111111-1111-4111-8111-111111111111",
+			recoveryDelays: [0],
+		})
+		await client.initialize()
+
+		const sending = client.sendMessage("hello").catch((cause: unknown) => cause)
+		await acceptedWriteStarted.promise
+		await client.cancelResponse()
+		acceptedWriteFinished.resolve()
+
+		expect(await sending).toBeUndefined()
+		expect(client.getSnapshot()).toMatchObject({ activity: "idle", error: undefined })
+		expect(client.getSnapshot().messages.at(-1)).toMatchObject({ role: "assistant", outcome: "cancelled" })
+	})
+
 	test("allows only one send and never regenerates after an uncertain transport failure", async () => {
 		const pending = deferred<AsyncIterable<ChatEvent>>()
 		let sends = 0

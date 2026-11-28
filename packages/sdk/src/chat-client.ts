@@ -691,10 +691,18 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 			requireEventOrder(state, event)
 			if (event.type === "accepted") {
 				await acceptSend(state, event)
-				// The server owns this generation on whichever connection started it; observe it instead.
 				if (event.duplicate) {
-					generation = "recovery"
-					beginSessionRecoveryPolling()
+					// A Stop can settle while `acceptSend` awaits storage; never restart a settled turn.
+					if (generation === "idle") {
+						if (state.assistantId !== undefined) {
+							replaceMessage(state.assistantId, (message) => withOutcome(message, "cancelled"))
+						}
+						publish()
+					} else {
+						// The server owns this generation on whichever connection started it; observe it.
+						generation = "recovery"
+						beginSessionRecoveryPolling()
+					}
 					return
 				}
 			} else applyActiveSendEvent(state, event)
