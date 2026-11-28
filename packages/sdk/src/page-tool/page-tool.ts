@@ -213,6 +213,10 @@ async function dispatchAction(page: PageController, input: InteractiveInput, exc
 	}
 }
 
+function failureMessage(error: unknown): string {
+	return error instanceof Error ? error.message : "Page action failed. Observe the page again."
+}
+
 export function createPageTool(options: {
 	exclude: ReadonlyArray<Element>
 	language: string
@@ -523,7 +527,7 @@ Do not retry a declined commitment without a new visitor request, or repeat a pu
 					if (signal.aborted) throw error
 					return {
 						status: "failed",
-						message: error instanceof Error ? error.message : "Page action failed. Observe the page again.",
+						message: failureMessage(error),
 						...(controller ? { page: await observe() } : {}),
 					}
 				} finally {
