@@ -248,7 +248,7 @@ describe("embed snippet discovery", () => {
 			apiUrl: string
 			embedToken: string
 			getSiteContext?: () => string | undefined
-			pageControl?: { exclude?: readonly Element[] }
+			pageControl?: { exclude?: ReadonlyArray<Element> }
 		}> = []
 		const client = fakeClient()
 		const chat = fakeChat()
