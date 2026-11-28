@@ -75,6 +75,8 @@ export function createWebSocketChatTransport(
 				throw error
 			}
 			const queue: Array<{ event: ChatEvent; bytes: number }> = []
+			// Index instead of shift: draining a large frame burst must not re-index the array per event.
+			let queueHead = 0
 			let bufferedBytes = 0
 			let wake: (() => void) | undefined
 			let failure: ChatTransportError | undefined
@@ -228,9 +230,14 @@ export function createWebSocketChatTransport(
 					return {
 						async next(): Promise<IteratorResult<ChatEvent>> {
 							while (true) {
-								const entry = queue.shift()
+								const entry = queue[queueHead]
 								if (entry) {
+									queueHead += 1
 									bufferedBytes -= entry.bytes
+									if (queueHead === queue.length) {
+										queue.length = 0
+										queueHead = 0
+									}
 									return { done: false, value: entry.event }
 								}
 								if (failure) throw failure

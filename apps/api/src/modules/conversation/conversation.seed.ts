@@ -406,12 +406,13 @@ function turnUsage(input: {
 function planConversation(input: {
 	agentId: string
 	nextId: (kind: string) => string
+	nextRequestId: () => string
 	now: Date
 	questions: ReadonlyArray<SeedQa>
 	random: () => number
 	startedAt: Date
 }): PlannedRows | undefined {
-	const { agentId, nextId, now, questions, random, startedAt } = input
+	const { agentId, nextId, nextRequestId, now, questions, random, startedAt } = input
 	const conversationId = nextId("conversation")
 	const turnCount = 1 + Math.floor(random() * random() * MAX_TURNS_PER_CONVERSATION)
 	const pickedQuestions = takeQuestions(random, questions, turnCount)
@@ -462,7 +463,7 @@ function planConversation(input: {
 		attempts.push({
 			id: attemptId,
 			conversationId,
-			requestId: nextId("request"),
+			requestId: nextRequestId(),
 			estimatedInputTokens: estimateTokens(question.question),
 			networkHash: "seed-network",
 			leaseToken: nextId("lease"),
@@ -557,6 +558,11 @@ export function planRows(now: Date): PlannedRows {
 		sequence += 1
 		return `${MARKER_PREFIX}${sequence}-${kind}`
 	}
+	// Attempt request IDs surface in the session transcript, which types them as UUIDv4.
+	const nextRequestId = () => {
+		sequence += 1
+		return seedId("bbbbbbbb", sequence)
+	}
 	const rows: PlannedRows = { attempts: [], conversations: [], messages: [], usages: [] }
 	const merge = (planned: PlannedRows | undefined) => {
 		if (!planned) return
@@ -575,7 +581,7 @@ export function planRows(now: Date): PlannedRows {
 				const startedAt = pickStartOfDay(random, dayStart, dayEnd)
 				if (!startedAt) continue
 				// Early-morning seeds: skip starts that would run messages into the future.
-				merge(planConversation({ agentId, questions, startedAt, now, random, nextId }))
+				merge(planConversation({ agentId, questions, startedAt, now, random, nextId, nextRequestId }))
 			}
 		}
 	}
@@ -584,7 +590,7 @@ export function planRows(now: Date): PlannedRows {
 		const startedAt = new Date(
 			now.getTime() - (ACTIVE_MINUTES_AGO + agentIndex * RECENT_CONVERSATION_STAGGER_MINUTES) * MILLISECONDS_PER_MINUTE,
 		)
-		merge(planConversation({ agentId, questions, startedAt, now, random, nextId }))
+		merge(planConversation({ agentId, questions, startedAt, now, random, nextId, nextRequestId }))
 	}
 	return rows
 }

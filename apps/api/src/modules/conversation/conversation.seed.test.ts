@@ -91,6 +91,14 @@ describe("conversation seed traffic", () => {
 		}
 	})
 
+	it("plans request IDs that the transcript contract accepts", () => {
+		const rows = planRows(NOON)
+		const requestId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
+		expect(rows.attempts.every((attempt) => requestId.test(attempt.requestId))).toBe(true)
+		expect(new Set(rows.attempts.map((attempt) => attempt.requestId)).size).toBe(rows.attempts.length)
+	})
+
 	it("varies daily volume so dashboard charts are not flat", () => {
 		const rows = planRows(NOON)
 		const dailyByAgent = new Map<string, Map<string, number>>()

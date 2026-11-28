@@ -120,7 +120,10 @@ function recoveryClient(loadSession: (loads: number) => Promise<Awaited<ReturnTy
 
 const CREDENTIAL = "22222222-2222-4222-8222-222222222222"
 
-function acceptedEvent(generationId: string, ids: { user?: string; assistant?: string } = {}): ChatEvent {
+function acceptedEvent(
+	generationId: string,
+	ids: { user?: string; assistant?: string } = {},
+): Extract<ChatEvent, { type: "accepted" }> {
 	return {
 		type: "accepted",
 		requestId: generationId,
@@ -598,6 +601,36 @@ describe("createChatClient", () => {
 			await storage.getItem(createChatStorageKey("https://api.example.test", "embed")),
 		)
 		expect(stored).toEqual({ version: 1, credential })
+	})
+
+	test("reconciles the optimistic message when the server reports a duplicate send", async () => {
+		const client = testClient({
+			transport: baseTransport({
+				sendMessage: async () => streamFrom([{ ...acceptedEvent("generation"), type: "accepted", duplicate: true }]),
+				loadSession: async () => ({
+					messages: [
+						{
+							id: "u1",
+							role: "user",
+							text: "hello",
+							parts: [{ type: "text", text: "hello" }],
+							createdAt: "now",
+							outcome: "completed",
+						},
+					],
+					activeGeneration: undefined,
+				}),
+			}),
+			recoveryDelays: [0],
+		})
+		await client.initialize()
+
+		await client.sendMessage("hello")
+
+		// The accepted frame settles the optimistic message before recovery observes the generation.
+		expect(client.getSnapshot().messages.some(({ id }) => id.startsWith("pending:"))).toBe(false)
+		await waitForSnapshot(client, () => client.getSnapshot().activity === "idle")
+		expect(client.getSnapshot().messages).toMatchObject([{ id: "u1", text: "hello", outcome: "completed" }])
 	})
 
 	test("allows only one send and never regenerates after an uncertain transport failure", async () => {

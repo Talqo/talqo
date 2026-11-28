@@ -657,6 +657,8 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 					const part = parts[event.index]
 					if (part?.type !== "text") throw new Error("Text delta targets a non-text part")
 					parts[event.index] = { ...part, text: part.text + event.text }
+					// Re-derive text from parts: `part` frames can carry text, and a delta can target
+					// an earlier part after a later one exists. Server output is batched per KiB.
 					return {
 						...message,
 						text: parts
@@ -688,12 +690,13 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 			if (disposed) return
 			requireEventOrder(state, event)
 			if (event.type === "accepted") {
+				await acceptSend(state, event)
+				// The server owns this generation on whichever connection started it; observe it instead.
 				if (event.duplicate) {
 					generation = "recovery"
 					beginSessionRecoveryPolling()
 					return
 				}
-				await acceptSend(state, event)
 			} else applyActiveSendEvent(state, event)
 		}
 		if (!state.terminalReceived) throw new Error("Chat stream closed without a terminal event")
