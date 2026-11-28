@@ -49,7 +49,7 @@ test("page observations reflect live controls and reject disabled or detached ta
 				dispose(): void
 			}
 		}
-		const moduleUrl = "/page-tool.js"
+		const moduleUrl = "/packages/sdk/src/page-tool/page-tool.js"
 		history.replaceState(null, "", "/?access_token=url-secret#fragment-secret")
 		const { createPageTool } = (await import(moduleUrl)) as PageToolModule
 		const excluded = document.querySelector("#chat")

@@ -19,7 +19,7 @@ test("approval follows its target, avoids the chat, and falls back inside a smal
 				dispose(): void
 			}
 		}
-		const moduleUrl = "/page-tool.js"
+		const moduleUrl = "/packages/sdk/src/page-tool/page-tool.js"
 		const { createPageTool } = (await import(moduleUrl)) as PageToolModule
 		const excluded = document.querySelector("#chat")
 		const purchase = document.querySelector("#purchase")

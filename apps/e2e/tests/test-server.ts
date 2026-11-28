@@ -225,7 +225,9 @@ export async function createTestServer(): Promise<Bun.Server<undefined>> {
 			"/client-tools.js": new Response(toolsBuild.outputs[0], { headers: { "content-type": "text/javascript" } }),
 			"/sdk-ui.js": new Response(sdkBuild.outputs[0], { headers: { "content-type": "text/javascript" } }),
 			"/dev-shop.js": new Response(shopBuild.outputs[0], { headers: { "content-type": "text/javascript" } }),
-			"/page-tool.js": new Response(pageToolBuild.outputs[0], { headers: { "content-type": "text/javascript" } }),
+			"/packages/sdk/src/page-tool/page-tool.js": new Response(pageToolBuild.outputs[0], {
+				headers: { "content-type": "text/javascript" },
+			}),
 			"/": new Response(Bun.file(path.join(import.meta.dirname, "fixtures/host.html"))),
 			"/widget.js": new Response(Bun.file(path.resolve(import.meta.dirname, "../../widget/dist/widget.js")), {
 				headers: { "content-type": "text/javascript" },
