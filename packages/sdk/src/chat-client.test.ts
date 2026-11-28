@@ -636,6 +636,7 @@ describe("createChatClient", () => {
 	test("does not restart recovery when a stop settles during duplicate acceptance", async () => {
 		const acceptedWriteStarted = deferred<void>()
 		const acceptedWriteFinished = deferred<void>()
+		let cancelled: Parameters<ChatTransport["cancelResponse"]>[0] | undefined
 		let writes = 0
 		const memory = createMemoryStorage()
 		const client = createChatClient({
@@ -655,6 +656,9 @@ describe("createChatClient", () => {
 			},
 			transport: baseTransport({
 				sendMessage: async () => streamFrom([{ ...acceptedEvent("generation"), type: "accepted", duplicate: true }]),
+				cancelResponse: async (input) => {
+					cancelled = input
+				},
 			}),
 			randomUUID: () => "11111111-1111-4111-8111-111111111111",
 			recoveryDelays: [0],
@@ -667,6 +671,10 @@ describe("createChatClient", () => {
 		acceptedWriteFinished.resolve()
 
 		expect(await sending).toBeUndefined()
+		expect(cancelled).toMatchObject({
+			credential: "11111111-1111-4111-8111-111111111111",
+			generationId: "generation",
+		})
 		expect(client.getSnapshot()).toMatchObject({ activity: "idle", error: undefined })
 		expect(client.getSnapshot().messages.at(-1)).toMatchObject({ role: "assistant", outcome: "cancelled" })
 	})
