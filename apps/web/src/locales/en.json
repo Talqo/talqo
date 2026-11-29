@@ -237,7 +237,7 @@
 		"replaceCredentials": "Replace",
 		"replaceRequired": "Enter replacement credentials for the changed connection.",
 		"requestLimit": "Request limit",
-		"requestLimitHelp": "Maximum requests this provider runs at once. 0 means unlimited.",
+		"requestLimitHelp": "Maximum concurrent requests. 0 means unlimited.",
 		"revisionConflict": "Settings changed elsewhere. Your draft has been kept. Reload to discard it and use the saved settings.",
 		"sameAsText": "Same as text model",
 		"save": "Save configuration",

@@ -241,7 +241,7 @@
 		"replaceCredentials": "Nahradit",
 		"replaceRequired": "Pro změněné připojení zadejte nové přihlašovací údaje.",
 		"requestLimit": "Limit požadavků",
-		"requestLimitHelp": "Maximální počet souběžných požadavků na tohoto poskytovatele. 0 znamená bez omezení.",
+		"requestLimitHelp": "Maximální počet souběžných požadavků. 0 znamená bez omezení.",
 		"revisionConflict": "Nastavení se změnilo jinde. Rozepsané změny zůstaly zachovány. Načtením uloženého nastavení je zahodíte.",
 		"sameAsText": "Stejný jako textový model",
 		"save": "Uložit konfiguraci",
