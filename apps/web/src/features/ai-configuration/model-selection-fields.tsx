@@ -1,4 +1,5 @@
 import { discoverAiProviderModels } from "@/api/generated/ai-providers/ai-providers.ts"
+import { RequiredMark } from "@/components/required-mark"
 import { Button } from "@talqo/ui/components/button"
 import { Input } from "@talqo/ui/components/input"
 import { Label } from "@talqo/ui/components/label"
@@ -48,7 +49,9 @@ export function ModelSelectionFields({
 				onChange={(connectionId) => onChange({ connectionId, modelId: "", reasoningEffort: null })}
 			/>
 			<div className="space-y-2">
-				<Label htmlFor={`${prefix}-model`}>{t("aiConfiguration.model")}</Label>
+				<Label htmlFor={`${prefix}-model`}>
+					{t("aiConfiguration.model")} <RequiredMark />
+				</Label>
 				<ModelAutocomplete
 					id={`${prefix}-model`}
 					value={value.modelId}
@@ -102,7 +105,9 @@ function ConnectionSelector({
 	const missing = value && !connections.some((connection) => connection.id === value)
 	return (
 		<div className="space-y-2">
-			<Label htmlFor={id}>{t("aiConfiguration.fields.provider")}</Label>
+			<Label htmlFor={id}>
+				{t("aiConfiguration.fields.provider")} <RequiredMark />
+			</Label>
 			<Select
 				value={value}
 				disabled={disabled}
@@ -110,7 +115,7 @@ function ConnectionSelector({
 					if (next !== null && next !== value) onChange(next)
 				}}
 			>
-				<SelectTrigger id={id} className="w-full" aria-required>
+				<SelectTrigger id={id} className="w-full" aria-required={!disabled}>
 					<SelectValue>
 						{(selected: string) => {
 							const item = connections.find((connection) => connection.id === selected)

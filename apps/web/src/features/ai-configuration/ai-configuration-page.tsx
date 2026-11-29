@@ -151,6 +151,7 @@ function ModelsEditor({
 						form.submit()
 					}}
 				>
+					<p className="text-muted-foreground text-xs">{t("common.requiredHint")}</p>
 					{roleSections.map(({ role, ...section }) => (
 						<section key={role} className="space-y-4">
 							<ModelIntro {...section} />

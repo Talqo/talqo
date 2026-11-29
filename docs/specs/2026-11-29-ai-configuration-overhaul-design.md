@@ -122,7 +122,7 @@ Discover only model identifiers. Reasoning effort is a free-text field: do not p
 
 The reasoning control:
 
-- Defaults to empty, which sends no explicit effort override.
+- Defaults to empty, which omits the parameter entirely; never send a literal "default" value.
 - Accepts any custom value.
 - Preserves the configured value.
 - Does not offer reasoning configuration for embeddings.

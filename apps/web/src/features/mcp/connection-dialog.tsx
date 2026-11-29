@@ -3,6 +3,7 @@ import type { TFunction } from "i18next"
 
 import { getListMcpServersQueryKey, useCreateMcpServer, useUpdateMcpServer } from "@/api/generated/mcp/mcp.ts"
 import { FloatingActionButton } from "@/components/floating-action-button"
+import { RequiredMark } from "@/components/required-mark"
 import { McpArgumentsEditor } from "@/features/mcp/components/mcp-arguments-editor"
 import { McpEnvEditor } from "@/features/mcp/components/mcp-env-editor"
 import {
@@ -108,14 +109,6 @@ function FieldError({ field, message }: { field: DraftField; message: string }) 
 		<p id={fieldErrorId(field)} role="alert" className="text-destructive text-xs">
 			{message}
 		</p>
-	)
-}
-
-function RequiredMark() {
-	return (
-		<span aria-hidden="true" className="text-muted-foreground">
-			*
-		</span>
 	)
 }
 

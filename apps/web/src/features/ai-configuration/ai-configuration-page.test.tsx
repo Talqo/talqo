@@ -201,6 +201,13 @@ describe("connection-based AI configuration", () => {
 		expect(saves).toHaveLength(1)
 		expect(saves[0]).toMatchObject({ text: { reasoningEffort: "custom-effort" }, smallText: null })
 	})
+	test("marks required model fields and leaves reasoning optional", async () => {
+		await render()
+		expect(input("ai-text-model").required).toBe(true)
+		expect(input("ai-text-reasoning").required).toBe(false)
+		expect(document.getElementById("ai-text-connection")?.getAttribute("aria-required")).toBe("true")
+		expect(harness.host.textContent).toContain(t("common.requiredHint"))
+	})
 	test("never renders saved credentials in the model container", async () => {
 		await render()
 		expect(harness.host.querySelector('input[type="password"]')).toBeNull()
