@@ -137,11 +137,11 @@ No production inference selects the small text model yet. Configuration testing 
 
 ## Configuration testing
 
-Add "Test configuration" next to Save in the model container. Test the current model draft against its saved provider connections without saving model selections or changing revisions. Save does not depend on a successful test.
+Add "Test configuration" and "Test & save" to the model container. "Test configuration" tests the current model draft against its saved provider connections without saving model selections or changing revisions. "Test & save" runs the same test first and saves only after every configured selection passes.
 
 Run a minimal real text generation and embedding request, plus a small-text generation only when it has an explicit override. Use the draft reasoning settings, no tools, bounded output, and a bounded deadline. Do not add a usage-charge disclaimer below the test button.
 
-Show a result for each tested selection. Distinguish success, a safe provider rejection, timeout, and cancellation. Preserve the draft after failures. An inherited small model does not duplicate the main text test. Changing a relevant model field or provider revision invalidates its previous result.
+Report each tested selection through its model section icon: a green check for success and a red X for rejection, timeout, or an unreachable test endpoint. Do not render per-model error text. Keep an accessible, visually hidden announcement of each result. Preserve the draft after failures. An inherited small model does not duplicate the main text test. Changing a relevant model field or provider revision invalidates its previous result.
 
 Testing goes through the same module-owned inference, admission, reasoning, and retry implementation as ordinary calls. It is interactive work. A permission-protected management operation accepts the model draft and connection references, never returns credentials, and cannot accept arbitrary messages, tools, or unbounded generation settings.
 
@@ -205,7 +205,7 @@ Expose separate management operations for:
 - Listing, creating, updating, and removing redacted provider connections.
 - Reading and atomically saving model selections.
 - Discovering models for a saved connection.
-- Testing draft model selections through bounded inference without saving.
+- Testing draft model selections through bounded inference without saving, and gating saves on that same test.
 
 Provider edits use that connection's revision. Model saves use the settings revision. Creating or editing an unrelated connection must not cause a spurious model-settings revision conflict.
 

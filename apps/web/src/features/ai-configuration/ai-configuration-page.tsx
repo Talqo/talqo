@@ -23,17 +23,18 @@ import {
 } from "@talqo/ui/components/dialog"
 import { EmptyState } from "@talqo/ui/components/empty-state"
 import { useQueryClient } from "@tanstack/react-query"
-import { Layers, Link2, MessageSquareText, Plug, ScanText, Trash2 } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { CircleCheckIcon, CircleXIcon, Layers, Link2, MessageSquareText, Plug, ScanText, Trash2 } from "lucide-react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { AiProviderConfiguration, ProviderConnection, ProviderMetadata } from "./types.ts"
 
+import { testSignature } from "./ai-configuration-form"
 import { useModelDraft } from "./model-configuration-form"
 import { ModelSelectionFields } from "./model-selection-fields"
 import { ProviderBrand, providerLabelKeys } from "./provider-brand"
 import { ProviderConnectionDialog } from "./provider-connection-dialog"
-import { useConfigurationTest } from "./test-configuration"
+import { type TestResult, useConfigurationTest } from "./test-configuration"
 
 function RemoveConnection({
 	connection,
@@ -123,6 +124,11 @@ function ModelsEditor({
 	const { draft, setDraft, confirming, setConfirming, save, dirty, reloading, reloadError } = form
 	const testing = useConfigurationTest(draft, connections)
 	const guard = useDirtyFormGuard(dirty)
+	const latestSignature = useRef(testSignature(draft, connections))
+	useEffect(() => {
+		latestSignature.current = testSignature(draft, connections)
+	}, [draft, connections])
+	const statusOf = (role: TestResult["role"]) => testing.results?.find((result) => result.role === role)?.outcome
 	const roleSections = [
 		{
 			role: "text",
@@ -137,6 +143,18 @@ function ModelsEditor({
 			icon: Layers,
 		},
 	] as const
+
+	async function testAndSave() {
+		if (!form.ready || testing.testing || save.isPending || reloading) return
+		const test = await testing.test()
+		if (!test || test.signature !== latestSignature.current) return
+		const tested = (["text", "embedding", "smallText"] as const).filter((role) => draft[role])
+		const passed = tested.every((role) =>
+			test.results.some((result) => result.role === role && result.outcome === "success"),
+		)
+		if (passed) form.submit()
+	}
+
 	return (
 		<Card>
 			<CardHeader>
@@ -148,13 +166,12 @@ function ModelsEditor({
 					className="space-y-6"
 					onSubmit={(event) => {
 						event.preventDefault()
-						form.submit()
+						void testAndSave()
 					}}
 				>
-					<p className="text-muted-foreground text-xs">{t("common.requiredHint")}</p>
 					{roleSections.map(({ role, ...section }) => (
 						<section key={role} className="space-y-4">
-							<ModelIntro {...section} />
+							<ModelIntro {...section} status={statusOf(role)} />
 							<ModelSelectionFields
 								modelRole={role}
 								value={draft[role]}
@@ -165,7 +182,12 @@ function ModelsEditor({
 							/>
 						</section>
 					))}
-					<SmallTextSelection form={form} providers={providers} connections={connections} />
+					<SmallTextSelection
+						form={form}
+						providers={providers}
+						connections={connections}
+						status={statusOf("smallText")}
+					/>
 					{save.isError && <ProblemAlert error={save.error} fallback={t("aiConfiguration.saveFailed")} />}
 					{form.conflict && (
 						<div role="alert" className="space-y-2">
@@ -175,11 +197,8 @@ function ModelsEditor({
 							</Button>
 						</div>
 					)}
-					{testing.error !== null && (
-						<ProblemAlert error={testing.error} fallback={t("aiConfiguration.testRejected")} />
-					)}
 					{reloadError !== null && <ProblemAlert error={reloadError} fallback={t("aiConfiguration.loadError")} />}
-					<ConfigurationTestResults results={testing.results} />
+					<TestAnnouncement results={testing.results} />
 					<ModelActions form={form} testing={testing} />
 					{guard}
 				</form>
@@ -237,8 +256,8 @@ function ModelActions({
 			{save.isSuccess && !dirty && (
 				<output className="text-muted-foreground self-center text-sm">{t("aiConfiguration.saved")}</output>
 			)}
-			<Button type="submit" disabled={!ready || !dirty || save.isPending || reloading}>
-				{save.isPending ? t("aiConfiguration.saving") : t("aiConfiguration.save")}
+			<Button type="submit" disabled={!ready || !dirty || testing.testing || save.isPending || reloading}>
+				{save.isPending ? t("aiConfiguration.saving") : t("aiConfiguration.testAndSave")}
 			</Button>
 		</div>
 	)
@@ -249,16 +268,32 @@ function ModelIntro({
 	title,
 	description,
 	action,
+	status,
 }: {
 	icon: typeof MessageSquareText
 	title: string
 	description: string
 	action?: ReactNode
+	status?: TestResult["outcome"]
 }) {
+	const { t } = useTranslation()
 	return (
 		<div className="flex items-start justify-between gap-4">
 			<div className="flex items-start gap-3">
-				<Icon aria-hidden className="text-muted-foreground mt-0.5 size-4" />
+				{status === undefined ? (
+					<Icon aria-hidden className="text-muted-foreground mt-0.5 size-4" />
+				) : (
+					<>
+						{status === "success" ? (
+							<CircleCheckIcon aria-hidden className="text-success mt-0.5 size-4" />
+						) : (
+							<CircleXIcon aria-hidden className="text-destructive mt-0.5 size-4" />
+						)}
+						<span className="sr-only">
+							{status === "success" ? t("aiConfiguration.testSuccess") : t("aiConfiguration.testFailed")}
+						</span>
+					</>
+				)}
 				<div className="space-y-1">
 					<h3 className="font-medium">{title}</h3>
 					<p className="text-muted-foreground text-sm">{description}</p>
@@ -273,10 +308,12 @@ function SmallTextSelection({
 	form,
 	providers,
 	connections,
+	status,
 }: {
 	form: ReturnType<typeof useModelDraft>
 	providers: Array<ProviderMetadata>
 	connections: Array<ProviderConnection>
+	status?: TestResult["outcome"]
 }) {
 	const { t } = useTranslation()
 	const { draft, setDraft, save } = form
@@ -288,6 +325,7 @@ function SmallTextSelection({
 				icon={ScanText}
 				title={t("aiConfiguration.smallTextTitle")}
 				description={t("aiConfiguration.smallTextDescription")}
+				status={status}
 				action={
 					inherited ? (
 						<Badge variant="secondary">
@@ -338,28 +376,23 @@ function SmallTextSelection({
 	)
 }
 
-function ConfigurationTestResults({ results }: { results: ReturnType<typeof useConfigurationTest>["results"] }) {
+function TestAnnouncement({ results }: { results: Array<TestResult> | null }) {
 	const { t } = useTranslation()
+	if (!results) return null
 	const roles = {
 		text: t("aiConfiguration.textTitle"),
 		embedding: t("aiConfiguration.embeddingTitle"),
 		smallText: t("aiConfiguration.smallTextTitle"),
 	}
-	const outcomes = {
-		success: t("aiConfiguration.testSuccess"),
-		rejected: t("aiConfiguration.testRejected"),
-		timeout: t("aiConfiguration.testTimeout"),
-		cancelled: t("aiConfiguration.testCancelled"),
-	}
-	if (!results) return null
 	return (
-		<ul aria-live="polite" className="space-y-1 text-sm">
-			{results.map((result) => (
-				<li key={result.role}>
-					{roles[result.role]}: {outcomes[result.outcome]}
-				</li>
-			))}
-		</ul>
+		<p aria-live="polite" className="sr-only">
+			{results
+				.map(
+					({ role, outcome }) =>
+						`${roles[role]}: ${outcome === "success" ? t("aiConfiguration.testSuccess") : t("aiConfiguration.testFailed")}`,
+				)
+				.join(". ")}
+		</p>
 	)
 }
 

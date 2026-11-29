@@ -44,7 +44,7 @@ beforeEach(() => {
 		json({
 			results: [
 				{ role: "text", outcome: "success" },
-				{ role: "embedding", outcome: "timeout" },
+				{ role: "embedding", outcome: "success" },
 			],
 		})
 	connections = [
@@ -165,6 +165,16 @@ function dialog() {
 	if (!element) throw new Error("Missing connection dialog")
 	return element
 }
+function status(title: string) {
+	const section = [...document.querySelectorAll("section")].find(
+		(item) => item.querySelector("h3")?.textContent === title,
+	)
+	return section?.querySelector(".sr-only")?.textContent ?? null
+}
+function expectStatuses(text: string | null, embedding: string | null) {
+	expect(status(t("aiConfiguration.textTitle"))).toBe(text)
+	expect(status(t("aiConfiguration.embeddingTitle"))).toBe(embedding)
+}
 async function submitConnection() {
 	await act(async () =>
 		dialog()
@@ -206,7 +216,6 @@ describe("connection-based AI configuration", () => {
 		expect(input("ai-text-model").required).toBe(true)
 		expect(input("ai-text-reasoning").required).toBe(false)
 		expect(document.getElementById("ai-text-connection")?.getAttribute("aria-required")).toBe("true")
-		expect(harness.host.textContent).toContain(t("common.requiredHint"))
 	})
 	test("never renders saved credentials in the model container", async () => {
 		await render()
@@ -228,6 +237,14 @@ describe("connection-based AI configuration", () => {
 		await click(t("aiConfiguration.chooseDifferentModel"))
 		expect(input("ai-smallText-model").value).toBe("")
 		await type("ai-smallText-model", "fast")
+		testResponse = async () =>
+			json({
+				results: [
+					{ role: "text", outcome: "success" },
+					{ role: "embedding", outcome: "success" },
+					{ role: "smallText", outcome: "success" },
+				],
+			})
 		await act(async () =>
 			harness.host.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
 		)
@@ -341,7 +358,7 @@ describe("connection-based AI configuration", () => {
 		expect(document.querySelector('[role="dialog"]')).toBeNull()
 		expect(input("ai-text-reasoning").value).toBe("custom-effort")
 	})
-	test("tests the unsaved draft, shows per-selection outcomes, and hides stale results", async () => {
+	test("tests the unsaved draft, shows a status per model, and hides stale results", async () => {
 		await render()
 		await type("ai-text-reasoning", "custom-effort")
 		await click(t("aiConfiguration.testConfiguration"))
@@ -353,10 +370,10 @@ describe("connection-based AI configuration", () => {
 			},
 		])
 		expect(saves).toHaveLength(0)
-		expect(harness.host.textContent).toContain(t("aiConfiguration.testSuccess"))
-		expect(harness.host.textContent).toContain(t("aiConfiguration.testTimeout"))
+		expectStatuses(t("aiConfiguration.testSuccess"), t("aiConfiguration.testSuccess"))
 		await type("ai-text-model", "another-draft")
 		expect(harness.host.querySelector('[aria-live="polite"]')).toBeNull()
+		expectStatuses(null, null)
 		expect(input("ai-text-reasoning").value).toBe("")
 		await click(t("aiConfiguration.testConfiguration"))
 		connections = connections.map((connection) => Object.assign({}, connection, { revision: 2 }))
@@ -365,7 +382,35 @@ describe("connection-based AI configuration", () => {
 		})
 		await settle()
 		expect(harness.host.querySelector('[aria-live="polite"]')).toBeNull()
+		expectStatuses(null, null)
 		expect(input("ai-text-model").value).toBe("another-draft")
+	})
+	test("tests the draft before saving and blocks a failing save", async () => {
+		await render()
+		testResponse = async () =>
+			json({
+				results: [
+					{ role: "text", outcome: "success" },
+					{ role: "embedding", outcome: "timeout" },
+				],
+			})
+		await type("ai-text-reasoning", "custom-effort")
+		await click(t("aiConfiguration.testAndSave"))
+		expect(testedDrafts).toHaveLength(1)
+		expect(saves).toHaveLength(0)
+		expectStatuses(t("aiConfiguration.testSuccess"), t("aiConfiguration.testFailed"))
+		expect(input("ai-text-reasoning").value).toBe("custom-effort")
+		testResponse = async () =>
+			json({
+				results: [
+					{ role: "text", outcome: "success" },
+					{ role: "embedding", outcome: "success" },
+				],
+			})
+		await click(t("aiConfiguration.testAndSave"))
+		expect(testedDrafts).toHaveLength(2)
+		expect(saves).toHaveLength(1)
+		expect(saves[0]).toMatchObject({ text: { reasoningEffort: "custom-effort" }, smallText: null })
 	})
 	test("cancels draft tests without saving or losing input", async () => {
 		await render()
@@ -377,9 +422,8 @@ describe("connection-based AI configuration", () => {
 		await click(t("aiConfiguration.testConfiguration"))
 		expect(button(t("aiConfiguration.testing")).disabled).toBe(true)
 		await click(t("common.cancel"), harness.host)
-		const results = harness.host.querySelector('[aria-live="polite"]')
-		expect(results?.querySelectorAll("li")).toHaveLength(2)
-		expect(results?.textContent).toContain(t("aiConfiguration.testCancelled"))
+		expect(harness.host.querySelector('[aria-live="polite"]')).toBeNull()
+		expectStatuses(null, null)
 		expect(input("ai-text-model").value).toBe("cancelled-draft")
 		expect(saves).toHaveLength(0)
 	})
@@ -387,7 +431,7 @@ describe("connection-based AI configuration", () => {
 		await render()
 		const response = Promise.withResolvers<Response>()
 		testResponse = () => response.promise
-		await click(t("aiConfiguration.testConfiguration"))
+		await click(t("aiConfiguration.testAndSave"))
 		await type("ai-text-model", "changed-while-testing")
 		await act(async () =>
 			response.resolve(
@@ -401,9 +445,12 @@ describe("connection-based AI configuration", () => {
 		)
 		await settle()
 		expect(harness.host.querySelector('[aria-live="polite"]')).toBeNull()
+		expectStatuses(null, null)
+		expect(saves).toHaveLength(0)
 		testResponse = async () => json({ code: "internal-error" }, 500)
 		await click(t("aiConfiguration.testConfiguration"))
-		expect(harness.host.querySelector('[role="alert"]')).not.toBeNull()
+		expectStatuses(t("aiConfiguration.testFailed"), t("aiConfiguration.testFailed"))
+		expect(harness.host.querySelector('[role="alert"]')).toBeNull()
 		expect(input("ai-text-model").value).toBe("changed-while-testing")
 		expect(saves).toHaveLength(0)
 	})

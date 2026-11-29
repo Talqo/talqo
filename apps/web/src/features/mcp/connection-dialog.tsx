@@ -453,7 +453,6 @@ function ConnectionForm({
 				onSubmit()
 			}}
 		>
-			<p className="text-muted-foreground text-xs">{t("common.requiredHint")}</p>
 			<NameField
 				value={draft.name}
 				error={error?.field === "name" ? error.message : undefined}

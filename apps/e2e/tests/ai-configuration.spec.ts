@@ -32,21 +32,21 @@ test.afterEach(async ({ adminRequest: request }) => {
 
 test("operator saves providers independently and model selections together", async ({ page, application }) => {
 	await openDashboard(page, ADMIN, "/dashboard/ai-configuration")
-	await page.getByRole("button", { name: web("aiConfiguration.testConfiguration"), exact: true }).click()
-	await expect(
-		page.getByText(`${web("aiConfiguration.textTitle")}: ${web("aiConfiguration.testSuccess")}`, { exact: true }),
-	).toBeVisible()
-	await expect(
-		page.getByText(`${web("aiConfiguration.embeddingTitle")}: ${web("aiConfiguration.testSuccess")}`, { exact: true }),
-	).toBeVisible()
 	const text = page
 		.locator("section")
 		.filter({ has: page.getByRole("heading", { name: web("aiConfiguration.textTitle"), exact: true }) })
+	const embedding = page
+		.locator("section")
+		.filter({ has: page.getByRole("heading", { name: web("aiConfiguration.embeddingTitle"), exact: true }) })
 	const small = page
 		.locator("section")
 		.filter({ has: page.getByRole("heading", { name: web("aiConfiguration.smallTextTitle"), exact: true }) })
-	await text.getByLabel(web("aiConfiguration.model"), { exact: true }).fill("chat-model-next")
+	await text.getByRole("combobox", { name: web("aiConfiguration.model"), exact: true }).fill("chat-model-next")
 	await page.keyboard.press("Tab")
+	await page.getByRole("button", { name: web("aiConfiguration.testAndSave"), exact: true }).click()
+	await expect(text.getByText(web("aiConfiguration.testSuccess"), { exact: true })).toBeVisible()
+	await expect(embedding.getByText(web("aiConfiguration.testSuccess"), { exact: true })).toBeVisible()
+	await expect(page.getByText(web("aiConfiguration.saved"), { exact: true })).toBeVisible()
 	await page.getByRole("button", { name: web("aiConfiguration.addProvider"), exact: true }).click()
 	const dialog = page.getByRole("dialog", { name: web("aiConfiguration.addProvider"), exact: true })
 	await dialog.getByLabel(web("aiConfiguration.connectionName")).fill("Browser provider")
@@ -56,26 +56,34 @@ test("operator saves providers independently and model selections together", asy
 	await dialog.getByLabel(web("aiConfiguration.fields.apiKey")).fill("e2e-key")
 	await dialog.getByRole("button", { name: web("aiConfiguration.save"), exact: true }).click()
 	await expect(dialog).toBeHidden()
-	await expect(text.getByLabel(web("aiConfiguration.model"), { exact: true })).toHaveValue("chat-model-next")
-	await text.getByLabel(web("aiConfiguration.reasoning"), { exact: true }).fill("custom-effort")
+	await expect(text.getByRole("combobox", { name: web("aiConfiguration.model"), exact: true })).toHaveValue(
+		"chat-model-next",
+	)
+	await text.getByRole("textbox", { name: web("aiConfiguration.reasoning"), exact: true }).fill("custom-effort")
 	await page.keyboard.press("Tab")
 	await small.getByRole("button", { name: web("aiConfiguration.chooseDifferentModel"), exact: true }).click()
-	await small.getByLabel(web("aiConfiguration.fields.provider")).click()
+	await small.getByRole("combobox", { name: web("aiConfiguration.fields.provider"), exact: true }).click()
 	await page.getByRole("option", { name: "Browser provider", exact: true }).click()
-	await small.getByLabel(web("aiConfiguration.model"), { exact: true }).fill("small-manual-model")
+	await small.getByRole("combobox", { name: web("aiConfiguration.model"), exact: true }).fill("small-manual-model")
 	await page.keyboard.press("Tab")
-	await page.getByRole("button", { name: web("aiConfiguration.save"), exact: true }).click()
+	await page.getByRole("button", { name: web("aiConfiguration.testAndSave"), exact: true }).click()
 	await expect(page.getByText(web("aiConfiguration.saved"), { exact: true })).toBeVisible()
 	await page.reload()
-	await expect(text.getByLabel(web("aiConfiguration.model"), { exact: true })).toHaveValue("chat-model-next")
-	await expect(text.getByLabel(web("aiConfiguration.reasoning"), { exact: true })).toHaveValue("custom-effort")
-	await expect(small.getByLabel(web("aiConfiguration.model"), { exact: true })).toHaveValue("small-manual-model")
+	await expect(text.getByRole("combobox", { name: web("aiConfiguration.model"), exact: true })).toHaveValue(
+		"chat-model-next",
+	)
+	await expect(text.getByRole("textbox", { name: web("aiConfiguration.reasoning"), exact: true })).toHaveValue(
+		"custom-effort",
+	)
+	await expect(small.getByRole("combobox", { name: web("aiConfiguration.model"), exact: true })).toHaveValue(
+		"small-manual-model",
+	)
 	await small.getByRole("button", { name: web("aiConfiguration.useTextModel"), exact: true }).click()
-	await page.getByRole("button", { name: web("aiConfiguration.save"), exact: true }).click()
+	await page.getByRole("button", { name: web("aiConfiguration.testAndSave"), exact: true }).click()
 	await expect(page.getByText(web("aiConfiguration.saved"), { exact: true })).toBeVisible()
 	await page.reload()
 	await expect(small).toContainText(web("aiConfiguration.sameAsText"))
-	await expect(small.getByLabel(web("aiConfiguration.model"), { exact: true })).toHaveCount(0)
+	await expect(small.getByRole("combobox", { name: web("aiConfiguration.model"), exact: true })).toHaveCount(0)
 	await expect(small).toContainText("custom-effort")
 })
 
@@ -84,16 +92,22 @@ test("embedding changes require confirmation and persist after reload", async ({
 	const embedding = page
 		.locator("section")
 		.filter({ has: page.getByRole("heading", { name: web("aiConfiguration.embeddingTitle"), exact: true }) })
-	await embedding.getByLabel(web("aiConfiguration.model"), { exact: true }).fill("embedding-model-next")
+	await embedding
+		.getByRole("combobox", { name: web("aiConfiguration.model"), exact: true })
+		.fill("embedding-model-next")
 	await page.keyboard.press("Tab")
-	await page.getByRole("button", { name: web("aiConfiguration.save"), exact: true }).click()
+	await page.getByRole("button", { name: web("aiConfiguration.testAndSave"), exact: true }).click()
 	const confirmation = page.getByRole("dialog", { name: web("aiConfiguration.reembedTitle") })
 	await expect(confirmation).toContainText(web("aiConfiguration.reembedWarning"))
 	await confirmation.getByRole("button", { name: web("common.cancel") }).click()
-	await expect(embedding.getByLabel(web("aiConfiguration.model"), { exact: true })).toHaveValue("embedding-model-next")
-	await page.getByRole("button", { name: web("aiConfiguration.save"), exact: true }).click()
+	await expect(embedding.getByRole("combobox", { name: web("aiConfiguration.model"), exact: true })).toHaveValue(
+		"embedding-model-next",
+	)
+	await page.getByRole("button", { name: web("aiConfiguration.testAndSave"), exact: true }).click()
 	await confirmation.getByRole("button", { name: web("aiConfiguration.reembedConfirm") }).click()
 	await expect(confirmation).toBeHidden()
 	await page.reload()
-	await expect(embedding.getByLabel(web("aiConfiguration.model"), { exact: true })).toHaveValue("embedding-model-next")
+	await expect(embedding.getByRole("combobox", { name: web("aiConfiguration.model"), exact: true })).toHaveValue(
+		"embedding-model-next",
+	)
 })

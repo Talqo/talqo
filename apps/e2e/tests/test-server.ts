@@ -188,8 +188,8 @@ export function createTestServer(): Bun.Server<undefined> {
 				if (!body || typeof body !== "object") return Response.json({ error: "Invalid request" }, { status: 400 })
 				const completion = body as CompletionRequest
 				if (
-					completion.model === "chat-model" &&
 					completion.stream !== true &&
+					typeof completion.model === "string" &&
 					Array.isArray(completion.messages) &&
 					completion.messages.every(isChatMessage)
 				) {
@@ -197,7 +197,7 @@ export function createTestServer(): Bun.Server<undefined> {
 						id: "configuration-test",
 						object: "chat.completion",
 						created: 1,
-						model: "chat-model",
+						model: completion.model,
 						choices: [{ index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
 						usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
 					})
