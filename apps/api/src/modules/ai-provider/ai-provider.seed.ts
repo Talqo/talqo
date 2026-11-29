@@ -14,9 +14,9 @@ export async function seed(): Promise<void> {
 	if (![baseURL, apiKey, textModel, embeddingModel].some(Boolean)) return
 	if (!baseURL || !apiKey || !textModel || !embeddingModel)
 		throw new Error("Seed AI provider configuration is incomplete; set all TALQO_SEED_AI_* variables")
-	const existing = (await listConnections()).find((connection) => connection.name === "Seed provider")
+	const existing = (await listConnections()).find((connection) => connection.name === "Production")
 	const input = {
-		name: "Seed provider",
+		name: "Production",
 		providerId: "openai-compatible" as const,
 		authMode: "static" as const,
 		settings: { baseURL },

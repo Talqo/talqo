@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/page-header"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { ProblemAlert } from "@/components/problem-alert"
 import { useDirtyFormGuard } from "@/lib/use-dirty-form-guard"
+import { Badge } from "@talqo/ui/components/badge"
 import { Button } from "@talqo/ui/components/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@talqo/ui/components/card"
 import {
@@ -21,15 +22,15 @@ import {
 	DialogTrigger,
 } from "@talqo/ui/components/dialog"
 import { useQueryClient } from "@tanstack/react-query"
-import { Trash2 } from "lucide-react"
-import { useState } from "react"
+import { Layers, Link2, MessageSquareText, ScanText, Trash2 } from "lucide-react"
+import { type ReactNode, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { AiProviderConfiguration, ProviderConnection, ProviderMetadata } from "./types.ts"
 
 import { useModelDraft } from "./model-configuration-form"
 import { ModelSelectionFields } from "./model-selection-fields"
-import { ProviderBrand } from "./provider-brand"
+import { ProviderBrand, providerLabelKeys } from "./provider-brand"
 import { ProviderConnectionDialog } from "./provider-connection-dialog"
 import { useConfigurationTest } from "./test-configuration"
 
@@ -121,11 +122,20 @@ function ModelsEditor({
 	const { draft, setDraft, confirming, setConfirming, save, dirty, reloading, reloadError } = form
 	const testing = useConfigurationTest(draft, connections)
 	const guard = useDirtyFormGuard(dirty)
-	const roleLabels = {
-		text: t("aiConfiguration.textTitle"),
-		embedding: t("aiConfiguration.embeddingTitle"),
-		smallText: t("aiConfiguration.smallTextTitle"),
-	}
+	const roleSections = [
+		{
+			role: "text",
+			title: t("aiConfiguration.textTitle"),
+			description: t("aiConfiguration.textDescription"),
+			icon: MessageSquareText,
+		},
+		{
+			role: "embedding",
+			title: t("aiConfiguration.embeddingTitle"),
+			description: t("aiConfiguration.embeddingDescription"),
+			icon: Layers,
+		},
+	] as const
 	return (
 		<Card>
 			<CardHeader>
@@ -140,9 +150,9 @@ function ModelsEditor({
 						form.submit()
 					}}
 				>
-					{(["text", "embedding"] as const).map((role) => (
+					{roleSections.map(({ role, ...section }) => (
 						<section key={role} className="space-y-4">
-							<h3 className="font-medium">{roleLabels[role]}</h3>
+							<ModelIntro {...section} />
 							<ModelSelectionFields
 								modelRole={role}
 								value={draft[role]}
@@ -232,6 +242,31 @@ function ModelActions({
 	)
 }
 
+function ModelIntro({
+	icon: Icon,
+	title,
+	description,
+	action,
+}: {
+	icon: typeof MessageSquareText
+	title: string
+	description: string
+	action?: ReactNode
+}) {
+	return (
+		<div className="flex items-start justify-between gap-4">
+			<div className="flex items-start gap-3">
+				<Icon aria-hidden className="text-muted-foreground mt-0.5 size-4" />
+				<div className="space-y-1">
+					<h3 className="font-medium">{title}</h3>
+					<p className="text-muted-foreground text-sm">{description}</p>
+				</div>
+			</div>
+			{action}
+		</div>
+	)
+}
+
 function SmallTextSelection({
 	form,
 	providers,
@@ -243,34 +278,60 @@ function SmallTextSelection({
 }) {
 	const { t } = useTranslation()
 	const { draft, setDraft, save } = form
+	const inherited = draft.smallText === null
+	const textConnection = connections.find(({ id }) => id === draft.text.connectionId)
 	return (
 		<section className="space-y-4">
-			<div>
-				<h3 className="font-medium">{t("aiConfiguration.smallTextTitle")}</h3>
-				<p className="text-muted-foreground text-sm">{t("aiConfiguration.smallTextDescription")}</p>
-			</div>
-			<label className="flex items-center gap-2 text-sm">
-				<input
-					type="checkbox"
-					checked={draft.smallText === null}
-					disabled={save.isPending}
-					onChange={(event) =>
-						setDraft({
-							...draft,
-							smallText: event.target.checked ? null : { connectionId: "", modelId: "", reasoningEffort: null },
-						})
-					}
-				/>
-				{t("aiConfiguration.sameAsText")}
-			</label>
-			<ModelSelectionFields
-				modelRole="smallText"
-				value={draft.smallText ?? draft.text}
-				providers={providers}
-				connections={connections}
-				disabled={draft.smallText === null || save.isPending}
-				onChange={(smallText) => setDraft({ ...draft, smallText })}
+			<ModelIntro
+				icon={ScanText}
+				title={t("aiConfiguration.smallTextTitle")}
+				description={t("aiConfiguration.smallTextDescription")}
+				action={
+					inherited ? (
+						<Badge variant="secondary">
+							<Link2 aria-hidden />
+							{t("aiConfiguration.sameAsText")}
+						</Badge>
+					) : (
+						<Button
+							type="button"
+							variant="link"
+							size="sm"
+							disabled={save.isPending}
+							onClick={() => setDraft({ ...draft, smallText: null })}
+						>
+							{t("aiConfiguration.useTextModel")}
+						</Button>
+					)
+				}
 			/>
+			{draft.smallText === null ? (
+				<div className="flex flex-wrap items-center justify-between gap-3 pl-7">
+					<p className="text-muted-foreground text-sm">
+						{textConnection?.name ?? t("aiConfiguration.chooseProvider")} ·{" "}
+						{draft.text.modelId || t("aiConfiguration.noModelSelected")} ·{" "}
+						{draft.text.reasoningEffort ?? t("aiConfiguration.providerDefault")}
+					</p>
+					<Button
+						type="button"
+						variant="link"
+						size="sm"
+						disabled={save.isPending}
+						onClick={() => setDraft({ ...draft, smallText: { ...draft.text, modelId: "", reasoningEffort: null } })}
+					>
+						{t("aiConfiguration.chooseDifferentModel")}
+					</Button>
+				</div>
+			) : (
+				<ModelSelectionFields
+					modelRole="smallText"
+					value={draft.smallText}
+					providers={providers}
+					connections={connections}
+					disabled={save.isPending}
+					onChange={(smallText) => setDraft({ ...draft, smallText })}
+				/>
+			)}
 		</section>
 	)
 }
@@ -347,8 +408,8 @@ export function AiConfigurationPage() {
 								<div className="min-w-0 flex-1">
 									<p className="font-medium">{connection.name}</p>
 									<p className="text-muted-foreground text-xs wrap-anywhere">
-										{connection.providerId}
-										{connection.settings.baseURL ? ` · ${connection.settings.baseURL}` : ""}
+										{t(providerLabelKeys[connection.providerId])}
+										{connection.settings.baseURL ? ` · ${connection.settings.baseURL.replace(/^https?:\/\//, "")}` : ""}
 									</p>
 								</div>
 								<div className="text-right">

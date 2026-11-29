@@ -27,17 +27,9 @@ import { useTranslation } from "react-i18next"
 import type { ConnectionDraft } from "./provider-connection-form.ts"
 import type { ProviderConnection, ProviderMetadata } from "./types.ts"
 
+import { ProviderBrand, providerLabelKeys } from "./provider-brand"
 import { useConnectionDraft } from "./provider-connection-form.ts"
 
-const providerLabels = {
-	openai: "aiConfiguration.providers.openai",
-	anthropic: "aiConfiguration.providers.anthropic",
-	google: "aiConfiguration.providers.google",
-	mistral: "aiConfiguration.providers.mistral",
-	azure: "aiConfiguration.providers.azure",
-	"amazon-bedrock": "aiConfiguration.providers.amazonBedrock",
-	"openai-compatible": "aiConfiguration.providers.openaiCompatible",
-} as const
 const CONFLICT_STATUS = 409
 const fieldLabels: Record<string, string> = {
 	apiKey: "aiConfiguration.fields.apiKey",
@@ -299,12 +291,22 @@ function ConnectionFields({
 					}}
 				>
 					<SelectTrigger id="connection-provider" className="w-full">
-						<SelectValue>{(id: ProviderMetadata["id"]) => t(providerLabels[id])}</SelectValue>
+						<SelectValue>
+							{(id: ProviderMetadata["id"]) => (
+								<span className="flex items-center gap-2">
+									<ProviderBrand providerId={id} />
+									{t(providerLabelKeys[id])}
+								</span>
+							)}
+						</SelectValue>
 					</SelectTrigger>
 					<SelectContent>
 						{providers.map((item) => (
 							<SelectItem key={item.id} value={item.id}>
-								{t(providerLabels[item.id])}
+								<span className="flex items-center gap-2">
+									<ProviderBrand providerId={item.id} />
+									{t(providerLabelKeys[item.id])}
+								</span>
 							</SelectItem>
 						))}
 					</SelectContent>

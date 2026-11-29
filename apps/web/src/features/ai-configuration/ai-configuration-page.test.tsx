@@ -202,7 +202,23 @@ describe("connection-based AI configuration", () => {
 	test("never renders saved credentials in the model container", async () => {
 		await render()
 		expect(harness.host.querySelector('input[type="password"]')).toBeNull()
-		expect(input("ai-smallText-model").disabled).toBe(true)
+		expect(document.getElementById("ai-smallText-model")).toBeNull()
+		expect(harness.host.textContent).toContain(t("aiConfiguration.sameAsText"))
+	})
+	test("keeps the small text model off by default and restores inheritance", async () => {
+		await render()
+		expect(harness.host.textContent).toContain(`Primary · chat · ${t("aiConfiguration.providerDefault")}`)
+		await click(t("aiConfiguration.chooseDifferentModel"))
+		expect(input("ai-smallText-model").value).toBe("")
+		await type("ai-smallText-model", "fast")
+		await act(async () =>
+			harness.host.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+		)
+		await settle()
+		expect(saves[0]).toMatchObject({ smallText: { connectionId: "one", modelId: "fast", reasoningEffort: null } })
+		await click(t("aiConfiguration.useTextModel"))
+		expect(document.getElementById("ai-smallText-model")).toBeNull()
+		expect(harness.host.textContent).toContain(`Primary · chat · ${t("aiConfiguration.providerDefault")}`)
 	})
 	test("adds a connection without losing model edits and stays busy until both queries refresh", async () => {
 		await render()
@@ -251,6 +267,7 @@ describe("connection-based AI configuration", () => {
 		expect(input("connection-apiKey").required).toBe(false)
 		expect(document.getElementById("connection-provider")?.hasAttribute("disabled")).toBe(true)
 		expect(document.getElementById("connection-provider")?.textContent).toContain(t("aiConfiguration.providers.openai"))
+		expect(document.getElementById("connection-provider")?.querySelector("img")).not.toBeNull()
 		await type("connection-apiKey", "discarded-secret")
 		await click(t("common.cancel"), dialog())
 		await click(edit)

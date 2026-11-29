@@ -181,6 +181,7 @@
 			"deploymentIdentity": "Identita nasazení",
 			"static": "Statické přihlašovací údaje"
 		},
+		"chooseDifferentModel": "Vybrat jiný model",
 		"chooseProvider": "Vyberte poskytovatele",
 		"connectionName": "Název",
 		"connectionUnavailable": "Poskytovatel již není dostupný",
@@ -193,7 +194,8 @@
 		},
 		"editProvider": "Upravit poskytovatele",
 		"editProviderNamed": "Upravit {{name}}",
-		"embeddingTitle": "Embeddingy",
+		"embeddingDescription": "Pomáhá agentům najít relevantní informace ve znalostní bázi.",
+		"embeddingTitle": "Embedding",
 		"fields": {
 			"accessKeyId": "ID přístupového klíče",
 			"apiKey": "API klíč",
@@ -212,6 +214,7 @@
 		"model": "Model",
 		"modelsDescription": "Vyberte modely uložených poskytovatelů. Všechny volby se uloží společně.",
 		"modelsTitle": "Modely",
+		"noModelSelected": "Není vybrán žádný model",
 		"noProviders": "Přidejte prvního poskytovatele a vyberte modely.",
 		"providerDefault": "Výchozí nastavení poskytovatele",
 		"providerDialogDescription": "Uložte připojení pro použití s modely.",
@@ -253,8 +256,10 @@
 		"testRejected": "Poskytovatel požadavek nedokončil. Zkontrolujte připojení, model a úroveň uvažování.",
 		"testSuccess": "Úspěšné",
 		"testTimeout": "Časový limit vypršel",
-		"textTitle": "Generování textu",
-		"unlimited": "Bez omezení"
+		"textDescription": "Odpovídá návštěvníkům a spolupracuje s připojenými nástroji.",
+		"textTitle": "Text",
+		"unlimited": "Bez omezení",
+		"useTextModel": "Použít textový model"
 	},
 	"auth": {
 		"acceptInvite": {

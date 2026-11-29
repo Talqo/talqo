@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next"
 import type { ProviderConnection, ProviderMetadata, Selection } from "./types.ts"
 
 import { ModelAutocomplete } from "./model-autocomplete"
+import { ProviderBrand } from "./provider-brand"
 
 export function ModelSelectionFields({
 	modelRole: role,
@@ -116,10 +117,16 @@ function ConnectionSelector({
 			>
 				<SelectTrigger id={id} className="w-full" aria-required>
 					<SelectValue>
-						{(selected: string) =>
-							connections.find((item) => item.id === selected)?.name ??
-							(selected ? t("aiConfiguration.connectionUnavailable") : t("aiConfiguration.chooseProvider"))
-						}
+						{(selected: string) => {
+							const item = connections.find((connection) => connection.id === selected)
+							return (
+								<span className="flex items-center gap-2">
+									{item && <ProviderBrand providerId={item.providerId} />}
+									{item?.name ??
+										(selected ? t("aiConfiguration.connectionUnavailable") : t("aiConfiguration.chooseProvider"))}
+								</span>
+							)
+						}}
 					</SelectValue>
 				</SelectTrigger>
 				<SelectContent>
@@ -130,7 +137,10 @@ function ConnectionSelector({
 					)}
 					{available.map((item) => (
 						<SelectItem key={item.id} value={item.id}>
-							{item.name}
+							<span className="flex items-center gap-2">
+								<ProviderBrand providerId={item.providerId} />
+								{item.name}
+							</span>
 						</SelectItem>
 					))}
 				</SelectContent>

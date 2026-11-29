@@ -177,6 +177,7 @@
 			"deploymentIdentity": "Deployment identity",
 			"static": "Static credentials"
 		},
+		"chooseDifferentModel": "Choose a different model",
 		"chooseProvider": "Choose a provider",
 		"connectionName": "Name",
 		"connectionUnavailable": "Provider no longer available",
@@ -189,7 +190,8 @@
 		},
 		"editProvider": "Edit provider",
 		"editProviderNamed": "Edit {{name}}",
-		"embeddingTitle": "Embeddings",
+		"embeddingDescription": "Helps your agents find relevant information in the knowledge base.",
+		"embeddingTitle": "Embedding",
 		"fields": {
 			"accessKeyId": "Access key ID",
 			"apiKey": "API key",
@@ -208,6 +210,7 @@
 		"model": "Model",
 		"modelsDescription": "Choose models from your saved providers. Save these selections together.",
 		"modelsTitle": "Models",
+		"noModelSelected": "No model selected",
 		"noProviders": "Add your first provider to choose models.",
 		"providerDefault": "Provider default",
 		"providerDialogDescription": "Save a connection to use with your models.",
@@ -249,8 +252,10 @@
 		"testRejected": "The provider could not complete this request. Check the connection, model, and reasoning effort.",
 		"testSuccess": "Passed",
 		"testTimeout": "Timed out",
-		"textTitle": "Text generation",
-		"unlimited": "Unlimited"
+		"textDescription": "Answers your visitors and works with your connected tools.",
+		"textTitle": "Text",
+		"unlimited": "Unlimited",
+		"useTextModel": "Use text model instead"
 	},
 	"auth": {
 		"acceptInvite": {

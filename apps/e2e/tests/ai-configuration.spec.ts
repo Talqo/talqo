@@ -9,7 +9,7 @@ test.afterEach(async ({ adminRequest: request }) => {
 	const { connections } = (await (await request.get("/api/ai-provider-connections")).json()) as {
 		connections: Array<{ id: string; name: string; revision: number }>
 	}
-	const seed = connections.find(({ name }) => name === "Seed provider")
+	const seed = connections.find(({ name }) => name === "Production")
 	if (!seed) throw new Error("Seed connection missing")
 	await expect(
 		await request.put("/api/ai-provider-configuration", {
@@ -59,7 +59,7 @@ test("operator saves providers independently and model selections together", asy
 	await expect(text.getByLabel(web("aiConfiguration.model"), { exact: true })).toHaveValue("chat-model-next")
 	await text.getByLabel(web("aiConfiguration.reasoning"), { exact: true }).fill("custom-effort")
 	await page.keyboard.press("Tab")
-	await small.getByLabel(web("aiConfiguration.sameAsText")).uncheck()
+	await small.getByRole("button", { name: web("aiConfiguration.chooseDifferentModel"), exact: true }).click()
 	await small.getByLabel(web("aiConfiguration.fields.provider")).click()
 	await page.getByRole("option", { name: "Browser provider", exact: true }).click()
 	await small.getByLabel(web("aiConfiguration.model"), { exact: true }).fill("small-manual-model")
@@ -70,12 +70,13 @@ test("operator saves providers independently and model selections together", asy
 	await expect(text.getByLabel(web("aiConfiguration.model"), { exact: true })).toHaveValue("chat-model-next")
 	await expect(text.getByLabel(web("aiConfiguration.reasoning"), { exact: true })).toHaveValue("custom-effort")
 	await expect(small.getByLabel(web("aiConfiguration.model"), { exact: true })).toHaveValue("small-manual-model")
-	await small.getByLabel(web("aiConfiguration.sameAsText")).check()
+	await small.getByRole("button", { name: web("aiConfiguration.useTextModel"), exact: true }).click()
 	await page.getByRole("button", { name: web("aiConfiguration.save"), exact: true }).click()
 	await expect(page.getByText(web("aiConfiguration.saved"), { exact: true })).toBeVisible()
 	await page.reload()
-	await expect(small.getByLabel(web("aiConfiguration.sameAsText"))).toBeChecked()
-	await expect(small.getByLabel(web("aiConfiguration.reasoning"), { exact: true })).toHaveValue("custom-effort")
+	await expect(small).toContainText(web("aiConfiguration.sameAsText"))
+	await expect(small.getByLabel(web("aiConfiguration.model"), { exact: true })).toHaveCount(0)
+	await expect(small).toContainText("custom-effort")
 })
 
 test("embedding changes require confirmation and persist after reload", async ({ page }) => {
