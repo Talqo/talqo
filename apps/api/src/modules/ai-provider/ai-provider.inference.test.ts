@@ -351,6 +351,17 @@ describe("reasoning rejection parsing", () => {
 	it("ignores values named by an unrelated rejection", () => {
 		expect(reasoningLevelsFromError(rejection(400, "Invalid model. Supported values are: mini, full"))).toEqual([])
 	})
+
+	it("reads levels when the parameter is named in structured data", () => {
+		const error = new APICallError({
+			message: "Supported values are: low, medium, high",
+			statusCode: 400,
+			url: "https://test.invalid",
+			requestBodyValues: {},
+			data: { error: { param: "reasoning_effort" } },
+		})
+		expect(reasoningLevelsFromError(error)).toEqual(["low", "medium", "high"])
+	})
 })
 
 const probeInput = (baseURL: string) => ({

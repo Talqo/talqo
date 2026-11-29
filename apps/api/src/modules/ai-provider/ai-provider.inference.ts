@@ -35,13 +35,20 @@ export function canProbeReasoning(providerId: AiProviderId): boolean {
 function errorTexts(error: unknown, depth = 0): Array<string> {
 	if (depth > MAX_ERROR_CAUSE_DEPTH || !(error instanceof Error)) return []
 	const texts = [error.message]
-	if (APICallError.isInstance(error) && error.responseBody) texts.push(error.responseBody)
+	if (APICallError.isInstance(error)) {
+		if (error.responseBody) texts.push(error.responseBody)
+		if (error.data) texts.push(JSON.stringify(error.data))
+	}
 	if (error.cause) texts.push(...errorTexts(error.cause, depth + 1))
 	return texts
 }
 
+function isReasoningError(error: unknown): boolean {
+	if (APICallError.isInstance(error) && error.statusCode !== HTTP_STATUS.BAD_REQUEST) return false
+	return errorTexts(error).some((text) => REASONING_PARAMETER_PATTERN.test(text))
+}
+
 function levelsFromText(text: string): Array<string> {
-	if (!REASONING_PARAMETER_PATTERN.test(text)) return []
 	const match = text.match(REASONING_VALUES_PATTERN)
 	if (!match?.[1]) return []
 	const levels = match[1]
@@ -52,7 +59,7 @@ function levelsFromText(text: string): Array<string> {
 }
 
 export function reasoningLevelsFromError(error: unknown): Array<string> {
-	if (APICallError.isInstance(error) && error.statusCode !== HTTP_STATUS.BAD_REQUEST) return []
+	if (!isReasoningError(error)) return []
 	for (const text of errorTexts(error)) {
 		const levels = levelsFromText(text)
 		if (levels.length) return levels
@@ -61,11 +68,10 @@ export function reasoningLevelsFromError(error: unknown): Array<string> {
 }
 
 function rejectsReasoning(error: unknown): boolean {
-	if (APICallError.isInstance(error) && error.statusCode !== HTTP_STATUS.BAD_REQUEST) return false
-	return errorTexts(error).some((text) => {
-		const withoutProbeValue = text.replaceAll(UNSUPPORTED_REASONING_EFFORT, "")
-		return REASONING_PARAMETER_PATTERN.test(withoutProbeValue) && UNSUPPORTED_REASONING_PATTERN.test(withoutProbeValue)
-	})
+	if (!isReasoningError(error)) return false
+	return errorTexts(error).some((text) =>
+		UNSUPPORTED_REASONING_PATTERN.test(text.replaceAll(UNSUPPORTED_REASONING_EFFORT, "")),
+	)
 }
 
 export type ReasoningProbe = (
