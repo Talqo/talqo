@@ -315,6 +315,7 @@ describe("connection-based AI configuration", () => {
 		const edit = t("aiConfiguration.editProviderNamed", { name: "Primary" })
 		await click(edit)
 		expect(document.getElementById("connection-apiKey")).toBeNull()
+		expect(dialog().textContent).toContain(t("aiConfiguration.fields.apiKey"))
 		expect(dialog().textContent).toContain(t("aiConfiguration.savedCredentials"))
 		await click(t("aiConfiguration.replaceCredentials"), dialog())
 		expect(input("connection-apiKey").value).toBe("")

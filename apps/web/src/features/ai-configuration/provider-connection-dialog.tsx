@@ -379,40 +379,47 @@ function CredentialFields({ form, provider }: { form: ConnectionDraft; provider:
 	const { draft, setDraft } = form
 	const required = form.replaceRequired || form.replaceRequested || form.replacing
 	if (draft.authMode !== "static") return null
-	if (form.connection?.hasCredentials && !form.replaceRequired && !form.replaceRequested) {
-		return (
-			<div className="h-control rounded-control px-control-padding flex items-center justify-between gap-3 border">
-				<span className="text-muted-foreground flex items-center gap-2 text-sm">
-					<Lock aria-hidden className="size-4" />
-					{t("aiConfiguration.savedCredentials")}
-				</span>
-				<Button type="button" variant="ghost" size="sm" onClick={form.requestReplace}>
-					<Pencil aria-hidden className="size-4" />
-					{t("aiConfiguration.replaceCredentials")}
-				</Button>
-			</div>
-		)
-	}
+	const saved = Boolean(form.connection?.hasCredentials) && !form.replaceRequired && !form.replaceRequested
 	return (
 		<>
 			{form.replaceRequired && form.connection?.hasCredentials && (
 				<p className="text-muted-foreground text-xs">{t("aiConfiguration.replaceRequired")}</p>
 			)}
-			{provider.credentialFields.map((field) => (
-				<div key={field} className="space-y-2">
-					<Label htmlFor={`connection-${field}`}>{t(fieldLabels[field] ?? field)}</Label>
-					<Input
-						id={`connection-${field}`}
-						type="password"
-						autoComplete="new-password"
-						value={draft.credentials[field] ?? ""}
-						required={required && provider.requiredCredentialFields.includes(field)}
-						onChange={(event) =>
-							setDraft({ ...draft, credentials: { ...draft.credentials, [field]: event.target.value } })
-						}
-					/>
+			{saved ? (
+				<div className="space-y-2">
+					<div className="space-y-1">
+						{provider.credentialFields.map((field) => (
+							<Label key={field}>{t(fieldLabels[field] ?? field)}</Label>
+						))}
+					</div>
+					<div className="h-control rounded-control px-control-padding flex items-center justify-between gap-3 border">
+						<span className="text-muted-foreground flex items-center gap-2 text-sm">
+							<Lock aria-hidden className="size-4" />
+							{t("aiConfiguration.savedCredentials")}
+						</span>
+						<Button type="button" variant="ghost" size="sm" onClick={form.requestReplace}>
+							<Pencil aria-hidden className="size-4" />
+							{t("aiConfiguration.replaceCredentials")}
+						</Button>
+					</div>
 				</div>
-			))}
+			) : (
+				provider.credentialFields.map((field) => (
+					<div key={field} className="space-y-2">
+						<Label htmlFor={`connection-${field}`}>{t(fieldLabels[field] ?? field)}</Label>
+						<Input
+							id={`connection-${field}`}
+							type="password"
+							autoComplete="new-password"
+							value={draft.credentials[field] ?? ""}
+							required={required && provider.requiredCredentialFields.includes(field)}
+							onChange={(event) =>
+								setDraft({ ...draft, credentials: { ...draft.credentials, [field]: event.target.value } })
+							}
+						/>
+					</div>
+				))
+			)}
 		</>
 	)
 }
