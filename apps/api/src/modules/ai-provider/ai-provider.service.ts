@@ -1,212 +1,114 @@
 import type { Annotate } from "@/http/wide-event.ts"
-import type { createCredentialVault, CredentialEnvelope } from "@/lib/credential-vault.ts"
+import type { createCredentialVault } from "@/lib/credential-vault.ts"
+import type { LanguageModelV4 } from "@ai-sdk/provider"
 
 import { ApiError, PROBLEM_CODES } from "@/http/problem.ts"
 import { HTTP_STATUS } from "@/http/status.ts"
-import { APICallError, type LanguageModelV4 } from "@ai-sdk/provider"
-import { embed as aiEmbed, isStepCount, streamText as aiStreamText, type ToolSet } from "ai"
+import { embed as aiEmbed, generateText, isStepCount, streamText as aiStreamText, type ToolSet } from "ai"
 
-import type { DiscoverModelsInput, SaveConfigurationInput } from "./ai-provider.contract.ts"
-import type { StoredConfiguration, StoredEmbeddingConfiguration, StoredTextConfiguration } from "./ai-provider.types.ts"
+import type {
+	CreateConnectionInput,
+	DiscoverModelsInput,
+	ModelDraft,
+	SaveConfigurationInput,
+	UpdateConnectionInput,
+} from "./ai-provider.contract.ts"
+import type * as repositoryModule from "./ai-provider.repository.ts"
+import type { ModelSelection, StoredConnection } from "./ai-provider.types.ts"
 
-import { validateConfigurationInput } from "./ai-provider.configuration.ts"
-import { discoverModels as discoverProviderModels, type DiscoveryRequest } from "./ai-provider.discovery.ts"
+import { createAdmission } from "./ai-provider.admission.ts"
+import { validateConnection } from "./ai-provider.configuration.ts"
+import {
+	discoverModels as discoverProviderModels,
+	discoverReasoning as discoverProviderReasoning,
+	type DiscoveryRequest,
+} from "./ai-provider.discovery.ts"
+import {
+	admittedEmbeddingModel,
+	admittedTextModel,
+	isProviderContextLimit,
+	reasoningOptions,
+} from "./ai-provider.inference.ts"
 import { createProviderModel } from "./ai-provider.models.ts"
-import { type AiProviderId, getProviderDefinition, PROVIDER_DEFINITIONS } from "./ai-provider.registry.ts"
+import { getProviderDefinition, PROVIDER_DEFINITIONS } from "./ai-provider.registry.ts"
 
 export type { AiProviderId } from "./ai-provider.registry.ts"
-export type { StoredConfiguration } from "./ai-provider.types.ts"
-
-const CONFIG_ID = "singleton"
-
-/**
- * `streamText` defaults to one step, which drops tool results. Each step is billed, so the bound caps cost.
- */
-const MAX_TOOL_STEPS = 5
-
-/** How a resolved tool identifies itself to a caller. Carried opaquely; no MCP types cross over. */
 export type ToolIdentity = { serverName: string; toolName: string }
-
 export type ToolEvent =
 	| { identity: ToolIdentity; toolCallId: string; type: "tool-start" }
 	| { identity: ToolIdentity; outcome: "completed" | "failed"; toolCallId: string; type: "tool-end" }
-
-type Vault = ReturnType<typeof createCredentialVault>
-type Repository = {
-	find(): Promise<StoredConfiguration | undefined>
-	save(
-		configuration: Omit<StoredConfiguration, "revision">,
-		expectedRevision: number,
-	): Promise<StoredConfiguration | undefined>
-}
-
+export type ToolBinding = { names: Map<string, ToolIdentity>; tools: ToolSet }
 export type TextMessage = { content: string; role: "assistant" | "system" | "user" }
+export type PrepareTextOperationInput = { maxOutputTokens: number; messages: Array<TextMessage>; timeoutMs: number }
 
-/** What a caller hands `invoke`: the tool record plus the names behind each key. */
-export type ToolBinding = {
-	names: Map<string, ToolIdentity>
-	tools: ToolSet
-}
-export type PrepareTextOperationInput = {
-	maxOutputTokens: number
-	messages: Array<TextMessage>
-	timeoutMs: number
-}
-type RawGenerationEvent =
-	| { text: string; type: "text" }
-	| {
-			outcome: "cancelled" | "completed" | "failed" | "interrupted"
-			type: "finish"
-			usage: {
-				inputTokens?: number
-				inputTokenDetails?: { cacheReadTokens?: number; cacheWriteTokens?: number; noCacheTokens?: number }
-				outputTokens?: number
-				outputTokenDetails?: { reasoningTokens?: number; textTokens?: number }
-				totalTokens?: number
-			}
-	  }
-type Generate = (input: {
-	instructions?: string
-	maxOutputTokens: number
-	maxRetries: 0
-	messages: Array<TextMessage>
-	model: LanguageModelV4
-	onToolEvent?: (event: ToolEvent) => void
-	signal: AbortSignal
-	timeoutMs: number
-	toolNames?: Map<string, ToolIdentity>
-	tools?: ToolSet
-}) => AsyncIterable<RawGenerationEvent>
-
+type Repository = Pick<
+	typeof repositoryModule,
+	"find" | "save" | "listConnections" | "findConnection" | "createConnection" | "updateConnection" | "removeConnection"
+>
+const EMBEDDING_TIMEOUT_MS = 30_000
+const DISCOVERY_TIMEOUT_MS = 10_000
+const TEST_TIMEOUT_MS = 20_000
+const TEST_OUTPUT_TOKENS = 32
+const MAX_TOOL_STEPS = 5
+type Vault = ReturnType<typeof createCredentialVault>
 type ServiceDependencies = {
 	discover(input: DiscoveryRequest): Promise<Array<string>>
-	generate?: Generate
 	repository: Repository
-	/** streamText is injectable so tests can observe the call options, particularly the step bound. */
-	streamText?: typeof aiStreamText
 	vault: Vault
 }
-
-type RedactedRole = Omit<StoredTextConfiguration, "credentials"> & { hasCredentials: boolean }
-type RedactedConfiguration = {
-	revision: number
-	health: "unconfigured" | "configured" | "unusable"
-	text: RedactedRole | null
-	embedding: (RedactedRole & { credentialSource: StoredEmbeddingConfiguration["credentialSource"] }) | null
-}
-
-class RevisionConflictError extends ApiError {
-	constructor(message?: string, options?: ErrorOptions) {
-		super(PROBLEM_CODES.CONFIGURATION_CONFLICT, HTTP_STATUS.CONFLICT, message, undefined, options)
+class InvalidConfigurationError extends ApiError {
+	constructor(message = "Invalid AI configuration") {
+		super(PROBLEM_CODES.INVALID_AI_PROVIDER_CONFIGURATION, HTTP_STATUS.BAD_REQUEST, message)
 	}
 }
-export class InvalidConfigurationError extends ApiError {
-	constructor(message?: string, options?: ErrorOptions) {
-		super(PROBLEM_CODES.INVALID_AI_PROVIDER_CONFIGURATION, HTTP_STATUS.BAD_REQUEST, message, undefined, options)
+class RevisionConflictError extends ApiError {
+	constructor(message = "AI configuration changed. Reload and try again.") {
+		super(PROBLEM_CODES.CONFIGURATION_CONFLICT, HTTP_STATUS.CONFLICT, message)
 	}
 }
 export class UnusableConfigurationError extends Error {}
 export class ProviderContextLimitError extends Error {}
-const BAD_REQUEST_STATUS = 400
-const PAYLOAD_TOO_LARGE_STATUS = 413
 
-function isContextLimitError(error: unknown): boolean {
-	if (
-		!APICallError.isInstance(error) ||
-		(error.statusCode !== BAD_REQUEST_STATUS && error.statusCode !== PAYLOAD_TOO_LARGE_STATUS)
-	) {
-		return false
-	}
-	const details = [error.message, error.responseBody, JSON.stringify(error.data ?? null)].join(" ")
-	// Providers disagree on status and body codes for context overflow; text is the only signal.
-	return /context[_ -]?(?:length|window|limit)|maximum context|input.+too (?:large|long)|prompt is too long|exceeds the maximum.+token|too many tokens/i.test(
-		details,
-	)
+function redact(connection: StoredConnection) {
+	const { credentials, ...publicConnection } = connection
+	return { ...publicConnection, hasCredentials: credentials !== null }
 }
 
-async function* invokePreparedOperation(
-	generate: Generate,
-	input: PrepareTextOperationInput & {
-		instructions?: string
-		messages: Array<TextMessage>
-		model: LanguageModelV4
-		modelId: string
-		onToolEvent?: (event: ToolEvent) => void
-		providerId: AiProviderId
-		signal: AbortSignal
-		toolNames?: Map<string, ToolIdentity>
-		tools?: ToolSet
-	},
-) {
-	try {
-		for await (const event of generate({
-			instructions: input.instructions,
-			messages: input.messages,
-			model: input.model,
-			maxOutputTokens: input.maxOutputTokens,
-			maxRetries: 0,
-			signal: input.signal,
-			timeoutMs: input.timeoutMs,
-			...(input.tools ? { tools: input.tools, toolNames: input.toolNames, onToolEvent: input.onToolEvent } : {}),
-		})) {
-			if (event.type === "text") yield event
-			else yield { ...event, provider: input.providerId, model: input.modelId }
-		}
-	} catch (error) {
-		if (isContextLimitError(error)) throw new ProviderContextLimitError("Provider context limit exceeded")
-		throw error
+function embeddingKey(connection: StoredConnection, selection: ModelSelection) {
+	return JSON.stringify([
+		connection.providerId,
+		selection.modelId,
+		Object.entries(connection.settings).toSorted(([a], [b]) => a.localeCompare(b)),
+	])
+}
+
+function operationSignal(signal: AbortSignal | undefined, timeoutMs: number) {
+	const timeout = AbortSignal.timeout(timeoutMs)
+	return signal ? AbortSignal.any([signal, timeout]) : timeout
+}
+
+function splitInstructions(messages: Array<TextMessage>) {
+	const [first, ...rest] = messages
+	return first?.role === "system" ? { instructions: first.content, messages: rest } : { messages }
+}
+
+async function* textEvents(result: ReturnType<typeof aiStreamText>) {
+	for await (const event of result.fullStream) {
+		if (event.type === "error") throw event.error
+		if (event.type === "text-delta") yield { type: "text" as const, text: event.text }
 	}
 }
 
-async function* defaultGenerate(input: Parameters<Generate>[0], streamText: typeof aiStreamText): ReturnType<Generate> {
-	let result: ReturnType<typeof aiStreamText> | undefined
-	try {
-		result = streamText({
-			model: input.model,
-			instructions: input.instructions,
-			messages: input.messages,
-			maxOutputTokens: input.maxOutputTokens,
-			maxRetries: input.maxRetries,
-			abortSignal: input.signal,
-			timeout: input.timeoutMs,
-			stopWhen: isStepCount(MAX_TOOL_STEPS),
-			onError: () => undefined,
-			...(input.tools ? { tools: input.tools } : {}),
-			...toolCallbacks(input),
-		})
-		for await (const text of result.textStream) yield { type: "text", text }
-		const usage = await result.usage
-		yield {
-			type: "finish",
-			outcome: "completed",
-			usage: {
-				inputTokens: usage.inputTokens,
-				inputTokenDetails: usage.inputTokenDetails,
-				outputTokens: usage.outputTokens,
-				outputTokenDetails: usage.outputTokenDetails,
-				totalTokens: usage.totalTokens,
-			},
-		}
-	} catch (error) {
-		if (result) void Promise.resolve(result.usage).catch(() => undefined)
-		if (input.signal.aborted) {
-			yield { type: "finish", outcome: "cancelled", usage: {} }
-			return
-		}
-		throw error
-	}
+function toolOutputFailed(output: unknown) {
+	return !!output && typeof output === "object" && "isError" in output && output.isError === true
 }
 
-/**
- * Emitted through a callback rather than the event stream so tool activity reaches the client the
- * moment it happens, instead of waiting for the next text chunk to flush.
- */
-type ToolCallbackOptions = Pick<Parameters<typeof aiStreamText>[0], "onToolExecutionStart" | "onToolExecutionEnd">
-
-function toolCallbacks(input: Parameters<Generate>[0]): ToolCallbackOptions {
-	if (!input.tools || !input.onToolEvent) return {}
-	const identity = (name: string): ToolIdentity => input.toolNames?.get(name) ?? { serverName: "", toolName: name }
-	const emit = input.onToolEvent
+function toolCallbacks(
+	binding?: ToolBinding,
+	emit?: (event: ToolEvent) => void,
+): Pick<Parameters<typeof aiStreamText>[0], "onToolExecutionStart" | "onToolExecutionEnd"> {
+	if (!binding || !emit) return {}
+	const identity = (name: string) => binding.names.get(name) ?? { serverName: "", toolName: name }
 	return {
 		onToolExecutionStart: ({ toolCall }) =>
 			emit({ type: "tool-start", identity: identity(toolCall.toolName), toolCallId: toolCall.toolCallId }),
@@ -215,411 +117,403 @@ function toolCallbacks(input: Parameters<Generate>[0]): ToolCallbackOptions {
 				type: "tool-end",
 				identity: identity(toolCall.toolName),
 				toolCallId: toolCall.toolCallId,
-				// A tool-result carrying isError still reports success upstream; the demo server proves it.
-				outcome: toolOutput.type === "tool-result" && !isErrorOutput(toolOutput.output) ? "completed" : "failed",
+				outcome: toolOutput.type === "tool-result" && !toolOutputFailed(toolOutput.output) ? "completed" : "failed",
 			}),
 	}
 }
 
-/** MCP servers answer failures inside a successful result envelope. */
-function isErrorOutput(output: unknown): boolean {
-	return !!output && typeof output === "object" && (output as { isError?: unknown }).isError === true
-}
-function settingsEqual(first: Record<string, string>, second: Record<string, string>): boolean {
-	const firstKeys = Object.keys(first)
-	const secondKeys = Object.keys(second)
-	return firstKeys.length === secondKeys.length && firstKeys.every((key) => first[key] === second[key])
-}
-
-function sameContext(
-	stored: StoredTextConfiguration,
-	input: { authMode: StoredTextConfiguration["authMode"]; providerId: string; settings: Record<string, string> },
-): boolean {
-	return (
-		stored.providerId === input.providerId &&
-		stored.authMode === input.authMode &&
-		settingsEqual(stored.settings, input.settings)
-	)
-}
-
-// Knowledge base chunks are indexed under this key; a new key makes the worker re-embed every file.
-function embeddingKey(embedding: Pick<StoredEmbeddingConfiguration, "modelId" | "providerId" | "settings">): string {
-	return JSON.stringify([
-		embedding.providerId,
-		embedding.modelId,
-		Object.entries(embedding.settings).toSorted(([a], [b]) => a.localeCompare(b)),
-	])
-}
-
-function requiredCredentialsPresent(providerId: string, credentials: Record<string, string>): boolean {
-	return getProviderDefinition(providerId).requiredCredentialFields.every((field) => credentials[field]?.trim())
-}
-
-function rejectStaticCredentials(
-	input:
-		| ({ providerId: string } & { authMode: "static"; credentials?: Record<string, string> })
-		| { authMode: "deployment-identity" },
-): void {
-	if ("credentials" in input && input.credentials) {
-		throw new InvalidConfigurationError(
-			`${input.providerId} does not accept static credentials with deployment-identity authentication`,
-		)
-	}
-}
-
-function encryptCredentials(
-	input: {
-		providerId: string
-		role: "text" | "embedding"
-	} & { authMode: "static"; credentials?: Record<string, string> },
-	vault: Vault,
-): CredentialEnvelope {
-	if (!input.credentials || !requiredCredentialsPresent(input.providerId, input.credentials)) {
-		throw new InvalidConfigurationError(`${input.providerId} credentials are incomplete`)
-	}
-	return vault.encrypt(input.credentials, { configId: CONFIG_ID, providerId: input.providerId, role: input.role })
-}
-
-function reuseStoredCredentials(
-	input: {
-		existing?: StoredTextConfiguration
-		providerId: string
-		settings: Record<string, string>
-	} & { authMode: "static"; credentials?: Record<string, string> },
-): CredentialEnvelope | undefined {
-	if (!input.existing || !sameContext(input.existing, input)) return undefined
-	if (!input.existing.credentials) throw new InvalidConfigurationError(`${input.providerId} credentials are required`)
-	return input.existing.credentials
-}
-
-function resolveEnvelope(
-	input: {
-		existing?: StoredTextConfiguration
-		providerId: string
-		role: "text" | "embedding"
-		settings: Record<string, string>
-	} & ({ authMode: "static"; credentials?: Record<string, string> } | { authMode: "deployment-identity" }),
-	vault: Vault,
-): CredentialEnvelope | null {
-	if (input.authMode === "deployment-identity") {
-		rejectStaticCredentials(input)
-		return null
-	}
-	if (input.credentials) return encryptCredentials(input, vault)
-	const reused = reuseStoredCredentials(input)
-	if (reused) return reused
-	throw new InvalidConfigurationError(`${input.providerId} credentials are required for the selected credential source`)
-}
-
-function redact(configuration: StoredConfiguration | undefined, vault: Vault): RedactedConfiguration {
-	if (!configuration) return { revision: 0, health: "unconfigured", text: null, embedding: null }
-	let health: RedactedConfiguration["health"] = "configured"
-	try {
-		if (configuration.text.credentials) {
-			vault.decrypt(configuration.text.credentials, {
-				configId: CONFIG_ID,
-				providerId: configuration.text.providerId,
-				role: "text",
-			})
-		}
-		if (configuration.embedding.credentials) {
-			vault.decrypt(configuration.embedding.credentials, {
-				configId: CONFIG_ID,
-				providerId: configuration.embedding.providerId,
-				role: "embedding",
-			})
-		}
-	} catch {
-		health = "unusable"
-	}
-	const { credentials: textCredentials, ...text } = configuration.text
-	const { credentials: embeddingCredentials, ...embedding } = configuration.embedding
-	return {
-		revision: configuration.revision,
-		health,
-		text: { ...text, hasCredentials: textCredentials !== null },
-		embedding: { ...embedding, hasCredentials: embeddingCredentials !== null },
-	}
-}
-
-function existingCredentialState(stored: StoredTextConfiguration | undefined): { credentials: boolean } | undefined {
-	return stored ? { credentials: stored.credentials !== null } : undefined
-}
-
-function validateSaveInput(input: SaveConfigurationInput, existing: StoredConfiguration | undefined): void {
-	try {
-		validateConfigurationInput(input, {
-			text: existingCredentialState(existing?.text),
-			embedding: existingCredentialState(existing?.embedding),
-		})
-	} catch (error) {
-		throw new InvalidConfigurationError(error instanceof Error ? error.message : "Invalid configuration")
-	}
-}
-
-function resolveConfigurationEnvelopes(
-	input: SaveConfigurationInput,
-	existing: StoredConfiguration | undefined,
-	vault: Vault,
-): { embedding: CredentialEnvelope | null; text: CredentialEnvelope | null } {
-	const text = resolveEnvelope({ ...input.text, existing: existing?.text, role: "text" }, vault)
-	const embedding =
-		input.embedding.credentialSource === "separate"
-			? resolveEnvelope({ ...input.embedding, existing: existing?.embedding, role: "embedding" }, vault)
-			: null
-	return { text, embedding }
-}
-
-function toStoredEmbedding(
-	input: SaveConfigurationInput["embedding"],
-	credentials: CredentialEnvelope | null,
-): StoredEmbeddingConfiguration {
-	return {
-		providerId: input.providerId,
-		modelId: input.modelId,
-		authMode: input.authMode,
-		settings: input.settings,
-		credentialSource: input.credentialSource,
-		credentials,
-	}
-}
-
-function decryptTextCredentials(stored: StoredTextConfiguration, vault: Vault): Record<string, string> | undefined {
-	if (!stored.credentials) return undefined
-	return vault.decrypt(stored.credentials, {
-		configId: CONFIG_ID,
-		providerId: stored.providerId,
-		role: "text",
-	})
-}
-
-function splitInstructions(messages: Array<TextMessage>): {
-	instructions?: string
-	messages: Array<TextMessage>
-} {
-	const [firstMessage, ...remainingMessages] = messages
-	if (firstMessage?.role === "system") return { instructions: firstMessage.content, messages: remainingMessages }
-	return { messages }
-}
-
-function createGenerate(dependencies: ServiceDependencies, streamText: typeof aiStreamText): Generate {
-	return dependencies.generate ?? ((generation) => defaultGenerate(generation, streamText))
-}
-
-async function resolveStoredDiscoveryCredentials(
-	input: DiscoverModelsInput & { authMode: "static"; storedCredentialRole: "text" | "embedding" },
-	repository: Repository,
-	vault: Vault,
-): Promise<Record<string, string> | undefined> {
-	const stored = await repository.find()
-	if (!stored) throw new InvalidConfigurationError("No stored credentials are available")
-	let role = input.storedCredentialRole
-	let storedRole: StoredTextConfiguration = stored[role]
-	if (role === "embedding" && stored.embedding.credentialSource === "text") {
-		role = "text"
-		storedRole = stored.text
-	}
-	if (!sameContext(storedRole, input)) {
-		throw new InvalidConfigurationError("Stored credentials do not match this provider context")
-	}
-	if (!storedRole.credentials) return undefined
-	return vault.decrypt(storedRole.credentials, {
-		configId: CONFIG_ID,
-		providerId: storedRole.providerId,
-		role,
-	})
-}
-
 export function createAiProviderService(dependencies: ServiceDependencies) {
+	const { repository, vault } = dependencies
+	const admission = createAdmission()
+	const revisions = new Map<string, number>()
+
+	function configureAdmission(connection: StoredConnection) {
+		if ((revisions.get(connection.id) ?? 0) > connection.revision) return
+		revisions.set(connection.id, connection.revision)
+		admission.update(connection.id, connection.concurrencyLimit)
+	}
+
+	async function connectionFor(id: string) {
+		const connection = await repository.findConnection(id)
+		if (!connection) throw new InvalidConfigurationError("The selected provider is no longer available")
+		configureAdmission(connection)
+		return connection
+	}
+
+	function credentialsFor(connection: StoredConnection) {
+		if (connection.authMode === "static" && !connection.credentials)
+			throw new UnusableConfigurationError("Provider credentials must be entered again")
+		return connection.credentials
+			? vault.decrypt(connection.credentials, { connectionId: connection.id, providerId: connection.providerId })
+			: undefined
+	}
+
+	async function resolve(selection: ModelSelection | null, role: "text" | "embedding") {
+		if (!selection) throw new UnusableConfigurationError("AI model configuration is missing")
+		const connection = await connectionFor(selection.connectionId)
+		if (!getProviderDefinition(connection.providerId).roles.includes(role))
+			throw new InvalidConfigurationError("Provider does not support this model selection")
+		return { connection, selection, credentials: credentialsFor(connection) }
+	}
+
+	function storeConnection(input: CreateConnectionInput, existing?: StoredConnection): StoredConnection {
+		try {
+			validateConnection(input, existing)
+		} catch (error) {
+			throw new InvalidConfigurationError(error instanceof Error ? error.message : undefined)
+		}
+		const id = existing?.id ?? crypto.randomUUID()
+		return {
+			id,
+			name: input.name,
+			providerId: input.providerId,
+			authMode: input.authMode,
+			settings: input.settings,
+			credentials: connectionCredentials(input, id, existing),
+			concurrencyLimit: input.concurrencyLimit,
+			revision: existing?.revision ?? 1,
+		}
+	}
+
+	function connectionCredentials(input: CreateConnectionInput, id: string, existing?: StoredConnection) {
+		if (input.authMode !== "static") return null
+		if (input.credentials) return vault.encrypt(input.credentials, { connectionId: id, providerId: input.providerId })
+		return existing?.credentials ?? null
+	}
+
+	async function validateDraft(input: ModelDraft) {
+		for (const role of ["text", "embedding", "smallText"] as const) {
+			const selection = input[role]
+			if (!selection) continue
+			const connection = await connectionFor(selection.connectionId)
+			if (!getProviderDefinition(connection.providerId).roles.includes(role === "embedding" ? "embedding" : "text"))
+				throw new InvalidConfigurationError("Provider does not support this model selection")
+		}
+	}
+
+	async function configuration() {
+		const stored = await repository.find()
+		let health: "configured" | "unconfigured" | "unusable" =
+			stored.text && stored.embedding ? "configured" : "unconfigured"
+		if (health === "configured") {
+			try {
+				await resolve(stored.text, "text")
+				await resolve(stored.embedding, "embedding")
+			} catch {
+				health = "unusable"
+			}
+		}
+		return { ...stored, health }
+	}
+
+	async function preparedEmbedding(
+		selection: ModelSelection | null,
+		options?: { timeoutMs?: number; background?: boolean },
+	) {
+		const { connection, credentials, selection: selected } = await resolve(selection, "embedding")
+		const model = createProviderModel({ ...connection, modelId: selected.modelId, credentials, role: "embedding" })
+		return {
+			key: embeddingKey(connection, selected),
+			async embed(text: string, signal?: AbortSignal) {
+				const deadline = operationSignal(signal, options?.timeoutMs ?? EMBEDDING_TIMEOUT_MS)
+				const releaseOperation = admission.retain(connection.id)
+				try {
+					return (
+						await aiEmbed({
+							model: admittedEmbeddingModel(model, {
+								admission,
+								connectionId: connection.id,
+								signal: deadline,
+								background: options?.background,
+							}),
+							value: text,
+							maxRetries: 2,
+							abortSignal: deadline,
+						})
+					).embedding
+				} catch {
+					if (deadline.aborted) throw deadline.reason
+					throw new UnusableConfigurationError("Embedding request failed")
+				} finally {
+					releaseOperation()
+				}
+			},
+		}
+	}
+
+	async function* invokeText(
+		model: LanguageModelV4,
+		connection: StoredConnection,
+		selection: ModelSelection,
+		input: PrepareTextOperationInput,
+		callerSignal: AbortSignal,
+		tools?: ToolBinding,
+		onToolEvent?: (event: ToolEvent) => void,
+	) {
+		const cancelled = new AbortController()
+		const signal = operationSignal(AbortSignal.any([callerSignal, cancelled.signal]), input.timeoutMs)
+		const releaseOperation = admission.retain(connection.id)
+		let result: ReturnType<typeof aiStreamText> | undefined
+		try {
+			result = aiStreamText({
+				model: admittedTextModel(model, { admission, connectionId: connection.id, signal }),
+				...splitInstructions(input.messages),
+				...reasoningOptions(connection.providerId, selection.reasoningEffort),
+				maxOutputTokens: input.maxOutputTokens,
+				maxRetries: 2,
+				streamRetries: 0,
+				abortSignal: signal,
+				stopWhen: isStepCount(MAX_TOOL_STEPS),
+				onError: () => undefined,
+				...(tools ? { tools: tools.tools } : {}),
+				...toolCallbacks(tools, onToolEvent),
+			})
+			yield* textEvents(result)
+			signal.throwIfAborted()
+			const usage = await result.usage
+			const outcome = (await result.finishReason) === "interrupted" ? ("interrupted" as const) : ("completed" as const)
+			yield {
+				type: "finish" as const,
+				outcome,
+				usage,
+				provider: connection.providerId,
+				model: selection.modelId,
+			}
+		} catch (error) {
+			if (callerSignal.aborted) {
+				yield {
+					type: "finish" as const,
+					outcome: "cancelled" as const,
+					usage: {},
+					provider: connection.providerId,
+					model: selection.modelId,
+				}
+				return
+			}
+			if (isProviderContextLimit(error)) throw new ProviderContextLimitError("Provider context limit exceeded")
+			throw new UnusableConfigurationError("Text generation failed")
+		} finally {
+			cancelled.abort()
+			if (result) void Promise.resolve(result.usage).catch(() => undefined)
+			releaseOperation()
+		}
+	}
+
 	return {
 		getProviders() {
 			return PROVIDER_DEFINITIONS.map((provider) => ({
 				id: provider.id,
+				discovery: provider.discovery,
 				roles: [...provider.roles],
 				authModes: [...provider.authModes],
 				settingFields: [...provider.settingFields],
 				requiredSettingFields: [...provider.requiredSettingFields],
 				credentialFields: [...provider.credentialFields],
 				requiredCredentialFields: [...provider.requiredCredentialFields],
-				discovery: provider.discovery,
 			}))
 		},
-		async getConfiguration(): Promise<RedactedConfiguration> {
-			return redact(await dependencies.repository.find(), dependencies.vault)
+		async listConnections() {
+			return (await repository.listConnections()).map(redact)
 		},
-		// Replies need only the text role; a broken embedding role degrades retrieval instead.
-		async canGenerateText(): Promise<boolean> {
-			const stored = await dependencies.repository.find()
-			if (!stored) return false
-			if (!stored.text.credentials) return true
+		async createConnection(input: CreateConnectionInput) {
+			const saved = await repository.createConnection(storeConnection(input))
+			configureAdmission(saved)
+			return redact(saved)
+		},
+		async updateConnection(id: string, input: UpdateConnectionInput) {
+			const existing = await connectionFor(id)
+			if (existing.revision !== input.expectedRevision) throw new RevisionConflictError()
+			const saved = await repository.updateConnection(storeConnection(input, existing), input.expectedRevision)
+			if (!saved) throw new RevisionConflictError()
+			configureAdmission(saved)
+			return redact(saved)
+		},
+		async removeConnection(id: string, expectedRevision: number) {
+			const result = await repository.removeConnection(id, expectedRevision)
+			if (result.references)
+				throw new InvalidConfigurationError(
+					`Reassign and save these model selections first: ${result.references.join(", ")}`,
+				)
+			if (!result.deleted) throw new RevisionConflictError()
+			const configured = new Set((await repository.listConnections()).map(({ id: connectionId }) => connectionId))
+			admission.prune(configured)
+			revisions.delete(id)
+			return { deleted: true as const }
+		},
+		getConfiguration: configuration,
+		async canGenerateText() {
 			try {
-				dependencies.vault.decrypt(stored.text.credentials, {
-					configId: CONFIG_ID,
-					providerId: stored.text.providerId,
-					role: "text",
-				})
+				await resolve((await repository.find()).text, "text")
 				return true
 			} catch {
 				return false
 			}
 		},
-		async saveConfiguration(
-			input: SaveConfigurationInput,
-			annotate: Annotate = () => {},
-		): Promise<RedactedConfiguration> {
-			const existing = await dependencies.repository.find()
-			validateSaveInput(input, existing)
-			const envelopes = resolveConfigurationEnvelopes(input, existing, dependencies.vault)
-			const embedding = toStoredEmbedding(input.embedding, envelopes.embedding)
-			const saved = await dependencies.repository.save(
-				{
-					id: CONFIG_ID,
-					text: {
-						providerId: input.text.providerId,
-						modelId: input.text.modelId,
-						authMode: input.text.authMode,
-						settings: input.text.settings,
-						credentials: envelopes.text,
-					},
-					embedding,
-				},
+		async saveConfiguration(input: SaveConfigurationInput, annotate: Annotate = () => {}) {
+			await validateDraft(input)
+			const existing = await repository.find()
+			const nextEmbedding = await connectionFor(input.embedding.connectionId)
+			let changed = false
+			if (existing.embedding) {
+				const oldEmbedding = await connectionFor(existing.embedding.connectionId)
+				changed = embeddingKey(oldEmbedding, existing.embedding) !== embeddingKey(nextEmbedding, input.embedding)
+			}
+			const saved = await repository.save(
+				{ revision: input.expectedRevision, text: input.text, embedding: input.embedding, smallText: input.smallText },
 				input.expectedRevision,
 			)
-			if (!saved) throw new RevisionConflictError("AI provider configuration changed; reload and retry")
-			annotate({
-				"ai.embedding.changed": !existing || embeddingKey(existing.embedding) !== embeddingKey(embedding),
-			})
-			return redact(saved, dependencies.vault)
+			if (!saved) throw new RevisionConflictError()
+			annotate({ "ai.embedding.changed": changed })
+			return configuration()
 		},
-		async discoverModels(input: DiscoverModelsInput): Promise<Array<string>> {
-			let credentials = input.authMode === "static" ? input.credentials : undefined
-			if (!credentials && input.authMode === "static" && input.storedCredentialRole) {
-				credentials = await resolveStoredDiscoveryCredentials(
-					{ ...input, storedCredentialRole: input.storedCredentialRole },
-					dependencies.repository,
-					dependencies.vault,
-				)
-			}
-			return dependencies.discover({
-				authMode: input.authMode,
-				providerId: input.providerId,
-				settings: input.settings,
-				credentials,
-			})
-		},
-		async prepareEmbeddingOperation(options?: { timeoutMs?: number }) {
-			const stored = await dependencies.repository.find()
-			if (!stored) throw new UnusableConfigurationError("AI provider configuration is missing")
+		async discoverModels(input: DiscoverModelsInput) {
+			const connection = await connectionFor(input.connectionId)
+			const signal = AbortSignal.timeout(DISCOVERY_TIMEOUT_MS)
+			const release = await admission.acquire(connection.id, signal)
 			try {
-				const useTextCredentials = stored.embedding.credentialSource === "text"
-				const envelope = useTextCredentials ? stored.text.credentials : stored.embedding.credentials
-				const credentials = envelope
-					? dependencies.vault.decrypt(envelope, {
-							configId: CONFIG_ID,
-							providerId: stored.embedding.providerId,
-							role: useTextCredentials ? "text" : "embedding",
-						})
-					: undefined
-				const model = createProviderModel({
-					...stored.embedding,
-					role: "embedding",
-					credentials,
+				const models = await dependencies.discover({ ...connection, credentials: credentialsFor(connection), signal })
+				return { models, revision: connection.revision }
+			} finally {
+				release()
+			}
+		},
+		async discoverReasoning(id: string, modelId: string) {
+			const connection = await connectionFor(id)
+			const signal = AbortSignal.timeout(DISCOVERY_TIMEOUT_MS)
+			const release = await admission.acquire(connection.id, signal)
+			try {
+				return await discoverProviderReasoning({
+					...connection,
+					modelId,
+					credentials: credentialsFor(connection),
+					signal,
 				})
-				return {
-					key: embeddingKey(stored.embedding),
-					async embed(text: string, signal?: AbortSignal) {
-						return (
-							await aiEmbed({
-								model,
-								value: text,
-								maxRetries: 0,
-								abortSignal: signal ?? (options?.timeoutMs ? AbortSignal.timeout(options.timeoutMs) : undefined),
-							})
-						).embedding
-					},
-				}
-			} catch (error) {
-				if (error instanceof UnusableConfigurationError) throw error
-				throw new UnusableConfigurationError("AI provider configuration is unusable", { cause: error })
+			} finally {
+				release()
+			}
+		},
+		async testConfiguration(input: ModelDraft, callerSignal?: AbortSignal) {
+			await validateDraft(input)
+			const results = await Promise.all(
+				(["text", "embedding", "smallText"] as const).flatMap((role) => {
+					const selection = input[role]
+					if (!selection) return []
+					return [
+						(async () => {
+							const signal = operationSignal(callerSignal, TEST_TIMEOUT_MS)
+							try {
+								if (role === "embedding") {
+									const operation = await preparedEmbedding(selection, { timeoutMs: TEST_TIMEOUT_MS })
+									await operation.embed("Configuration test", signal)
+								} else {
+									const { connection, credentials } = await resolve(selection, "text")
+									const model = createProviderModel({
+										...connection,
+										credentials,
+										modelId: selection.modelId,
+										role: "text",
+									})
+									const releaseOperation = admission.retain(connection.id)
+									try {
+										await generateText({
+											model: admittedTextModel(model, { admission, connectionId: connection.id, signal }),
+											prompt: "Reply OK.",
+											maxOutputTokens: TEST_OUTPUT_TOKENS,
+											maxRetries: 2,
+											abortSignal: signal,
+											...reasoningOptions(connection.providerId, selection.reasoningEffort),
+										})
+									} finally {
+										releaseOperation()
+									}
+								}
+								return { role, outcome: "success" as const }
+							} catch {
+								if (callerSignal?.aborted) return { role, outcome: "cancelled" as const }
+								if (signal.aborted) return { role, outcome: "timeout" as const }
+								return { role, outcome: "rejected" as const }
+							}
+						})(),
+					]
+				}),
+			)
+			return { results }
+		},
+		async prepareEmbeddingOperation(options?: { timeoutMs?: number; background?: boolean }) {
+			try {
+				return await preparedEmbedding((await repository.find()).embedding, options)
+			} catch {
+				throw new UnusableConfigurationError("AI embedding configuration is unusable")
 			}
 		},
 		async prepareTextOperation(input: PrepareTextOperationInput) {
-			const stored = await dependencies.repository.find()
-			if (!stored) throw new UnusableConfigurationError("AI provider configuration is missing")
 			try {
-				const credentials = decryptTextCredentials(stored.text, dependencies.vault)
-				const model = createProviderModel({ ...stored.text, role: "text", credentials })
-				const { instructions, messages } = splitInstructions(input.messages)
-				const streamText = dependencies.streamText ?? aiStreamText
-				const generate = createGenerate(dependencies, streamText)
+				const { connection, credentials, selection } = await resolve((await repository.find()).text, "text")
+				const model = createProviderModel({ ...connection, credentials, modelId: selection.modelId, role: "text" })
 				return {
-					provider: stored.text.providerId,
-					model: stored.text.modelId,
-					invoke(signal: AbortSignal, tools?: ToolBinding, onToolEvent?: (event: ToolEvent) => void) {
-						return invokePreparedOperation(generate, {
-							...input,
-							...(instructions === undefined ? {} : { instructions }),
-							messages,
-							model,
-							providerId: stored.text.providerId,
-							modelId: stored.text.modelId,
-							signal,
-							...(tools ? { tools: tools.tools, toolNames: tools.names } : {}),
-							onToolEvent,
-						})
-					},
+					provider: connection.providerId,
+					model: selection.modelId,
+					invoke: (signal: AbortSignal, tools?: ToolBinding, onToolEvent?: (event: ToolEvent) => void) =>
+						invokeText(model, connection, selection, input, signal, tools, onToolEvent),
 				}
-			} catch (error) {
-				if (error instanceof UnusableConfigurationError) throw error
-				throw new UnusableConfigurationError("AI provider configuration is unusable", { cause: error })
+			} catch {
+				throw new UnusableConfigurationError("AI text configuration is unusable")
 			}
 		},
 	}
 }
 
 let defaultServicePromise: Promise<ReturnType<typeof createAiProviderService>> | undefined
-
-async function getDefaultService(): Promise<ReturnType<typeof createAiProviderService>> {
+async function getDefaultService() {
 	defaultServicePromise ??= Promise.all([
 		import("@/config/env.ts"),
 		import("./ai-provider.repository.ts"),
 		import("@/lib/credential-vault.ts"),
 	]).then(([{ env }, repository, { createCredentialVault }]) =>
 		createAiProviderService({
-			discover: (input) => discoverProviderModels(input),
+			discover: discoverProviderModels,
 			repository,
 			vault: createCredentialVault(env.APP_SECRET, "talqo:ai-provider-credentials:v1"),
 		}),
 	)
 	return defaultServicePromise
 }
-
 export async function getProviders() {
 	return (await getDefaultService()).getProviders()
 }
-
+export async function listConnections() {
+	return (await getDefaultService()).listConnections()
+}
+export async function createConnection(input: CreateConnectionInput) {
+	return (await getDefaultService()).createConnection(input)
+}
+export async function updateConnection(id: string, input: UpdateConnectionInput) {
+	return (await getDefaultService()).updateConnection(id, input)
+}
+export async function removeConnection(id: string, revision: number) {
+	return (await getDefaultService()).removeConnection(id, revision)
+}
 export async function getConfiguration() {
 	return (await getDefaultService()).getConfiguration()
 }
-
-export async function canGenerateText(): Promise<boolean> {
-	return (await getDefaultService()).canGenerateText()
-}
-
 export async function saveConfiguration(input: SaveConfigurationInput, annotate?: Annotate) {
 	return (await getDefaultService()).saveConfiguration(input, annotate)
 }
-
+export async function canGenerateText() {
+	return (await getDefaultService()).canGenerateText()
+}
 export async function discoverModels(input: DiscoverModelsInput) {
 	return (await getDefaultService()).discoverModels(input)
 }
-
+export async function discoverReasoning(id: string, modelId: string) {
+	return (await getDefaultService()).discoverReasoning(id, modelId)
+}
+export async function testConfiguration(input: ModelDraft, signal?: AbortSignal) {
+	return (await getDefaultService()).testConfiguration(input, signal)
+}
 export async function prepareTextOperation(input: PrepareTextOperationInput) {
 	return (await getDefaultService()).prepareTextOperation(input)
 }
-
-export async function prepareEmbeddingOperation(options?: {
-	timeoutMs?: number
-}): Promise<{ key: string; embed(text: string, signal?: AbortSignal): Promise<Array<number>> }> {
+export async function prepareEmbeddingOperation(options?: { timeoutMs?: number; background?: boolean }) {
 	return (await getDefaultService()).prepareEmbeddingOperation(options)
 }

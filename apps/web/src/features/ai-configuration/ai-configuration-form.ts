@@ -1,60 +1,36 @@
-import { z } from "zod"
+import { sameStringRecord } from "@talqo/shared"
 
-import type {
-	AiProviderAuthMode,
-	AiProviderConfiguration,
-	AiProviderId,
-	SaveAiProviderConfigurationInput,
-} from "./types.ts"
+import type { AiProviderConfiguration, ModelDraft, ProviderConnection } from "./types.ts"
 
-const roleSchema = z.object({
-	providerId: z.enum(["openai", "anthropic", "google", "mistral", "azure", "amazon-bedrock", "openai-compatible"]),
-	modelId: z.string().trim().min(1),
-	authMode: z.enum(["static", "deployment-identity"]),
-	settings: z.record(z.string(), z.string()),
-	credentials: z.record(z.string(), z.string()),
-})
-
-export const aiConfigurationFormSchema = z.object({
-	revision: z.number().int().nonnegative(),
-	text: roleSchema,
-	embedding: roleSchema.extend({ credentialSource: z.enum(["text", "separate", "deployment-identity"]) }),
-})
-
-export type AiConfigurationFormValues = z.infer<typeof aiConfigurationFormSchema>
-
-function emptyRole(providerId: AiProviderId = "openai", authMode: AiProviderAuthMode = "static") {
-	return { providerId, modelId: "", authMode, settings: {}, credentials: {} }
-}
-
-export function configurationToFormValues(configuration: AiProviderConfiguration): AiConfigurationFormValues {
+export function configurationToDraft(configuration: AiProviderConfiguration): ModelDraft {
 	return {
-		revision: configuration.revision,
-		text: configuration.text ? { ...configuration.text, credentials: {} } : emptyRole(),
-		embedding: configuration.embedding
-			? { ...configuration.embedding, credentials: {} }
-			: { ...emptyRole(), credentialSource: "text" },
+		text: configuration.text ?? { connectionId: "", modelId: "", reasoningEffort: null },
+		embedding: configuration.embedding ?? { connectionId: "", modelId: "", reasoningEffort: null },
+		smallText: configuration.smallText,
 	}
 }
 
-function nonEmpty(values: Record<string, string>): Record<string, string> | undefined {
-	const entries = Object.entries(values).filter(([, value]) => value.trim())
-	return entries.length ? Object.fromEntries(entries) : undefined
+export function embeddingContextChanged(
+	previous: ModelDraft["embedding"],
+	next: ModelDraft["embedding"],
+	connections: Array<ProviderConnection>,
+) {
+	const first = connections.find(({ id }) => id === previous.connectionId)
+	const second = connections.find(({ id }) => id === next.connectionId)
+	if (!first || !second) return previous.connectionId !== next.connectionId
+	return (
+		previous.modelId !== next.modelId ||
+		first.providerId !== second.providerId ||
+		!sameStringRecord(first.settings, second.settings)
+	)
 }
 
-function buildRole(role: AiConfigurationFormValues["text"]) {
-	const { modelId, providerId, settings } = role
-	if (role.authMode === "deployment-identity") {
-		return { authMode: "deployment-identity" as const, modelId, providerId, settings }
-	}
-	const credentials = nonEmpty(role.credentials)
-	return { authMode: "static" as const, modelId, providerId, settings, ...(credentials ? { credentials } : {}) }
-}
-
-export function buildSaveInput(values: AiConfigurationFormValues): SaveAiProviderConfigurationInput {
-	return {
-		expectedRevision: values.revision,
-		text: buildRole(values.text),
-		embedding: { ...buildRole(values.embedding), credentialSource: values.embedding.credentialSource },
-	}
+export function testSignature(draft: ModelDraft, connections: Array<ProviderConnection>) {
+	return JSON.stringify([
+		draft,
+		(["text", "embedding", "smallText"] as const).map((role) => {
+			const selection = draft[role]
+			return selection ? connections.find(({ id }) => id === selection.connectionId)?.revision : null
+		}),
+	])
 }

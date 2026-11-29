@@ -1,191 +1,201 @@
+import type { CredentialEnvelope } from "@/lib/credential-vault.ts"
+
 import { app } from "@/app.ts"
+import { env } from "@/config/env.ts"
 import { sql } from "@/db/client.ts"
-import * as aiProviderSeed from "@/modules/ai-provider/ai-provider.seed.ts"
+import { createCredentialVault } from "@/lib/credential-vault.ts"
 import * as identity from "@/modules/identity/identity.service.ts"
 import * as roles from "@/modules/roles/roles.service.ts"
 import { DEFAULT_PASSWORD, uniqueUsername } from "@/test-helpers.ts"
-import { afterAll, beforeEach, describe, expect, it } from "bun:test"
+import { beforeEach, describe, expect, it } from "bun:test"
 
-import type { StoredEmbeddingConfiguration, StoredTextConfiguration } from "./ai-provider.types.ts"
+import { seed } from "./ai-provider.seed.ts"
+import * as service from "./ai-provider.service.ts"
 
-async function adminCookie(): Promise<string> {
+async function cookie(admin = true) {
 	const username = uniqueUsername()
-	await roles.bootstrapAdmin({ username, password: DEFAULT_PASSWORD })
-	return sessionCookie(username)
-}
-
-async function memberCookie(): Promise<string> {
-	const username = uniqueUsername()
-	await identity.createUser({ username, password: DEFAULT_PASSWORD })
-	return sessionCookie(username)
-}
-
-async function sessionCookie(username: string): Promise<string> {
+	if (admin) await roles.bootstrapAdmin({ username, password: DEFAULT_PASSWORD })
+	else await identity.createUser({ username, password: DEFAULT_PASSWORD })
 	const response = await app.request("/api/auth/login", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ username, password: DEFAULT_PASSWORD }),
 	})
-	const cookie = response.headers.get("set-cookie")?.split(";")[0]
-	if (!cookie) throw new Error("Expected session cookie")
-	return cookie
+	const result = response.headers.get("set-cookie")?.split(";")[0]
+	if (!result) throw new Error("Expected session")
+	return result
 }
-
-const configuration = {
-	expectedRevision: 0,
-	text: {
-		providerId: "openai",
-		modelId: "gpt-5-mini",
-		authMode: "static",
-		settings: {},
-		credentials: { apiKey: "sk-database-secret" },
-	},
-	embedding: {
-		providerId: "openai",
-		modelId: "text-embedding-3-small",
-		authMode: "static",
-		settings: {},
-		credentialSource: "text",
-	},
+const input = {
+	name: "Main",
+	providerId: "openai" as const,
+	authMode: "static" as const,
+	settings: {},
+	credentials: { apiKey: "database-secret" },
+	concurrencyLimit: 10,
 }
-
-describe("AI provider configuration", () => {
-	beforeEach(async () => {
-		await sql`TRUNCATE TABLE ai_provider_config, permission_grant, invitation, session, "user" CASCADE`
-	})
-
-	it("denies a member without the AI provider permission", async () => {
-		const cookie = await memberCookie()
-
-		const response = await app.request("/api/ai-provider-configuration", { headers: { Cookie: cookie } })
-
-		expect(response.status).toBe(403)
-		expect(await response.json()).toMatchObject({ code: "permission-denied" })
-	})
-
-	it("stores encrypted credentials and returns only redacted state", async () => {
-		const cookie = await adminCookie()
-
-		const response = await app.request("/api/ai-provider-configuration", {
-			method: "PUT",
-			headers: { Cookie: cookie, "Content-Type": "application/json" },
-			body: JSON.stringify(configuration),
-		})
-
-		expect(response.status).toBe(200)
-		const bodyText = await response.text()
-		expect(bodyText).not.toContain("sk-database-secret")
-		expect(JSON.parse(bodyText)).toMatchObject({ revision: 1, health: "configured", text: { hasCredentials: true } })
-
-		const [row] = await sql`SELECT text_config::text AS text FROM ai_provider_config`
-		expect(String(row?.text)).not.toContain("sk-database-secret")
-	})
-
-	it("rejects stale updates without changing the stored revision", async () => {
-		const cookie = await adminCookie()
-		const request = () =>
-			app.request("/api/ai-provider-configuration", {
-				method: "PUT",
-				headers: { Cookie: cookie, "Content-Type": "application/json" },
-				body: JSON.stringify(configuration),
-			})
-
-		expect((await request()).status).toBe(200)
-		expect((await request()).status).toBe(409)
-
-		const [row] = await sql`SELECT revision FROM ai_provider_config`
-		expect(row?.revision).toBe(1)
-	})
-
-	it("rejects credentials sent with deployment-identity authentication", async () => {
-		const cookie = await adminCookie()
-
-		const response = await app.request("/api/ai-provider-configuration", {
-			method: "PUT",
-			headers: { Cookie: cookie, "Content-Type": "application/json" },
-			body: JSON.stringify({
-				expectedRevision: 0,
-				text: {
-					providerId: "azure",
-					modelId: "gpt-5",
-					authMode: "deployment-identity",
-					settings: { baseURL: "https://example.openai.azure.com" },
-					credentials: { apiKey: "sk-dropped" },
-				},
-				embedding: {
-					providerId: "openai",
-					modelId: "text-embedding-3-small",
-					authMode: "static",
-					settings: {},
-					credentialSource: "text",
-				},
-			}),
-		})
-
-		expect(response.status).toBe(400)
-		expect(await response.text()).not.toContain("sk-dropped")
-	})
+const models = (id: string, expectedRevision = 0) => ({
+	expectedRevision,
+	text: { connectionId: id, modelId: "gpt-5", reasoningEffort: "high" },
+	embedding: { connectionId: id, modelId: "text-embedding-3-small", reasoningEffort: null },
+	smallText: null,
 })
-
-const SEED_ENV_KEYS = [
-	"TALQO_SEED_AI_BASE_URL",
-	"TALQO_SEED_AI_API_KEY",
-	"TALQO_SEED_TEXT_MODEL",
-	"TALQO_SEED_EMBEDDING_MODEL",
-] as const
-
-function clearSeedEnvironment(): void {
-	for (const key of SEED_ENV_KEYS) delete Bun.env[key]
+function request(path: string, token: string, method = "GET", body?: unknown) {
+	return app.request(`/api${path}`, {
+		method,
+		headers: { Cookie: token, ...(body ? { "Content-Type": "application/json" } : {}) },
+		...(body ? { body: JSON.stringify(body) } : {}),
+	})
 }
 
-describe("AI provider seed", () => {
+describe("AI provider management", () => {
 	beforeEach(async () => {
-		await sql`DELETE FROM ai_provider_config`
-		clearSeedEnvironment()
+		await sql`TRUNCATE ai_provider_selections, ai_provider_settings, ai_provider_connections, permission_grant, invitation, session, "user" CASCADE`
 	})
-
-	afterAll(() => {
-		clearSeedEnvironment()
+	it("protects every management endpoint with the existing permission", async () => {
+		const token = await cookie(false)
+		const { expectedRevision: _revision, ...testDraft } = models("missing")
+		for (const [path, method, body] of [
+			["/ai-provider-connections", "GET", undefined],
+			["/ai-provider-connections", "POST", input],
+			["/ai-provider-configuration/test", "POST", testDraft],
+			["/ai-provider-configuration", "PUT", models("missing")],
+		] as const) {
+			const response = await request(path, token, method, body)
+			expect(response.status, `${method} ${path}: ${await response.text()}`).toBe(403)
+		}
 	})
-
-	it("skips seeding while no provider variables are configured", async () => {
-		await aiProviderSeed.seed()
-
-		const rows = await sql`SELECT id FROM ai_provider_config`
-		expect(rows).toHaveLength(0)
+	it("persists encrypted connections independently and atomically saves selections", async () => {
+		const token = await cookie()
+		const created = await request("/ai-provider-connections", token, "POST", input)
+		expect(created.status).toBe(200)
+		const connection = (await created.json()) as { id: string }
+		expect(JSON.stringify(connection)).not.toContain("database-secret")
+		expect(JSON.stringify(await sql`SELECT credentials FROM ai_provider_connections`)).not.toContain("database-secret")
+		expect((await service.getConfiguration()).revision).toBe(0)
+		expect((await request("/ai-provider-configuration", token, "PUT", models(connection.id))).status).toBe(200)
+		expect((await request("/ai-provider-configuration", token, "PUT", models(connection.id))).status).toBe(409)
+		expect((await request("/ai-provider-connections", token, "POST", { ...input, name: "Other" })).status).toBe(200)
+		expect((await service.getConfiguration()).revision).toBe(1)
+		const invalid = models(connection.id, 1)
+		invalid.embedding.connectionId = "missing"
+		expect((await request("/ai-provider-configuration", token, "PUT", invalid)).status).toBe(400)
+		expect((await service.getConfiguration()).embedding?.connectionId).toBe(connection.id)
 	})
-
-	it("rejects a partially configured provider environment", async () => {
-		Bun.env.TALQO_SEED_AI_BASE_URL = "https://seed.example/v1"
-
-		await expect(aiProviderSeed.seed()).rejects.toThrow(/incomplete/)
-		expect(await sql`SELECT id FROM ai_provider_config`).toHaveLength(0)
+	it("serializes deletion against a concurrent model save and never cascades selections", async () => {
+		const connection = await service.createConnection(input)
+		const outcomes = await Promise.allSettled([
+			service.saveConfiguration(models(connection.id)),
+			service.removeConnection(connection.id, connection.revision),
+		])
+		expect(outcomes.filter(({ status }) => status === "fulfilled")).toHaveLength(1)
+		const configuration = await service.getConfiguration()
+		const remaining = await service.listConnections()
+		if (configuration.text) {
+			expect(remaining.some(({ id }) => id === configuration.text?.connectionId)).toBe(true)
+			await expect(service.removeConnection(connection.id, 1)).rejects.toThrow()
+		} else expect(remaining).toHaveLength(0)
 	})
-
-	it("seeds an OpenAI-compatible configuration with encrypted credentials", async () => {
-		Bun.env.TALQO_SEED_AI_BASE_URL = "https://seed.example/v1"
-		Bun.env.TALQO_SEED_AI_API_KEY = "seed-secret"
-		Bun.env.TALQO_SEED_TEXT_MODEL = "seed-text-model"
-		Bun.env.TALQO_SEED_EMBEDDING_MODEL = "seed-embedding-model"
-
-		await aiProviderSeed.seed()
-
-		const [row] = await sql<
-			Array<{ embedding: StoredEmbeddingConfiguration; revision: number; text: StoredTextConfiguration }>
-		>`SELECT revision, text_config AS text, embedding_config AS embedding FROM ai_provider_config`
-		expect(row?.revision).toBe(1)
-		expect(row?.text).toMatchObject({
+	it("hard deletes an unused connection and requires fresh credentials after endpoint edits", async () => {
+		const token = await cookie()
+		const connection = await service.createConnection({
+			...input,
 			providerId: "openai-compatible",
-			modelId: "seed-text-model",
+			settings: { baseURL: "https://old.test/v1" },
+		})
+		const { credentials: _credentials, ...edit } = input
+		const response = await request(`/ai-provider-connections/${connection.id}`, token, "PUT", {
+			...edit,
+			providerId: "openai-compatible",
+			settings: { baseURL: "https://new.test/v1" },
+			expectedRevision: 1,
+		})
+		expect(response.status).toBe(400)
+		expect(
+			(await request(`/ai-provider-connections/${connection.id}`, token, "DELETE", { expectedRevision: 1 })).status,
+		).toBe(200)
+		expect(await sql`SELECT credentials FROM ai_provider_connections`).toHaveLength(0)
+	})
+	it("can replace and remove a migrated connection without re-entering its obsolete credentials", async () => {
+		const previous = await service.createConnection(input)
+		await service.saveConfiguration(models(previous.id))
+		const embeddingIdentity = (await service.prepareEmbeddingOperation()).key
+		await sql`UPDATE ai_provider_connections SET credentials = NULL WHERE id = ${previous.id}`
+		expect(await service.canGenerateText()).toBe(false)
+		const replacement = await service.createConnection({ ...input, name: "Replacement" })
+		await service.saveConfiguration(models(replacement.id, 1))
+		expect(await service.canGenerateText()).toBe(true)
+		expect((await service.prepareEmbeddingOperation()).key).toBe(embeddingIdentity)
+		await service.removeConnection(previous.id, previous.revision)
+		expect((await service.listConnections()).map(({ id }) => id)).toEqual([replacement.id])
+	})
+	it("keeps seed variables and makes repeated seeding update the same connection", async () => {
+		const values = {
+			TALQO_SEED_AI_BASE_URL: "https://seed.test/v1",
+			TALQO_SEED_AI_API_KEY: "seed-secret",
+			TALQO_SEED_TEXT_MODEL: "text",
+			TALQO_SEED_EMBEDDING_MODEL: "embed",
+		}
+		const previous = Object.fromEntries(Object.keys(values).map((key) => [key, Bun.env[key]]))
+		try {
+			Object.assign(Bun.env, values)
+			await seed()
+			await seed()
+			expect(await service.listConnections()).toHaveLength(1)
+			expect(await service.canGenerateText()).toBe(true)
+			expect((await service.getConfiguration()).smallText).toBeNull()
+		} finally {
+			for (const [key, value] of Object.entries(previous)) {
+				if (value === undefined) delete Bun.env[key]
+				else Bun.env[key] = value
+			}
+		}
+	})
+	it.each(["text", "separate"])("migrates %s model selections and discards obsolete credentials", async (source) => {
+		const vault = createCredentialVault(env.APP_SECRET, "talqo:ai-provider-credentials:v1")
+		const text = {
+			providerId: "openai",
+			modelId: "gpt-5",
 			authMode: "static",
-			settings: { baseURL: "https://seed.example/v1" },
+			settings: {},
+			credentials: vault.encrypt({ apiKey: "old-text" }, { configId: "singleton", providerId: "openai", role: "text" }),
+		}
+		const embedding = {
+			...text,
+			modelId: "text-embedding-3-small",
+			credentialSource: source,
+			credentials:
+				source === "text"
+					? null
+					: vault.encrypt(
+							{ apiKey: "old-embedding" },
+							{ configId: "singleton", providerId: "openai", role: "embedding" },
+						),
+		}
+		const migration = await Bun.file(
+			new URL("../../../drizzle/0016_ai-provider-connections.sql", import.meta.url),
+		).text()
+		await sql.begin(async (tx) => {
+			await tx`CREATE SCHEMA migration_fixture`
+			await tx`SET LOCAL search_path TO migration_fixture`
+			await tx`CREATE TABLE ai_provider_config (id text, revision int, text_config jsonb, embedding_config jsonb, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now())`
+			await tx`INSERT INTO ai_provider_config (id, revision, text_config, embedding_config) VALUES ('singleton', 7, ${JSON.stringify(text)}::jsonb, ${JSON.stringify(embedding)}::jsonb)`
+			for (const statement of migration
+				.replaceAll('"public".', '"migration_fixture".')
+				.split("--> statement-breakpoint")) {
+				if (statement.trim()) await tx.unsafe(statement)
+			}
+			const rows = await tx<
+				Array<{ id: string; credentials: CredentialEnvelope | null; concurrency_limit: number }>
+			>`SELECT * FROM ai_provider_connections ORDER BY id`
+			expect(rows).toHaveLength(source === "text" ? 1 : 2)
+			for (const row of rows) {
+				expect(row.credentials).toBeNull()
+				expect(row.concurrency_limit).toBe(10)
+			}
+			const [selection] = await tx`SELECT * FROM ai_provider_selections WHERE role = 'embedding'`
+			expect(selection?.connection_id).toBe(source === "text" ? "legacy-text" : "legacy-embedding")
+			expect((await tx`SELECT revision FROM ai_provider_settings`)[0]?.revision).toBe(7)
+			await tx`DROP SCHEMA migration_fixture CASCADE`
 		})
-		expect(row?.text.credentials).not.toBeNull()
-		expect(row?.embedding).toMatchObject({
-			modelId: "seed-embedding-model",
-			credentialSource: "text",
-			credentials: null,
-		})
-		expect(JSON.stringify(row)).not.toContain("seed-secret")
 	})
 })

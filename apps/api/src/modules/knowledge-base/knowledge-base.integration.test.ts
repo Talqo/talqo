@@ -247,23 +247,15 @@ function redirectDoclingFetch(doclingUrl: URL, stubUrl: URL) {
 }
 
 type SaveConfigurationInput = Parameters<typeof aiProvider.saveConfiguration>[0]
-function providerConfiguration(baseURL: string, modelId: string): Omit<SaveConfigurationInput, "expectedRevision"> {
+function providerConfiguration(
+	textConnectionId: string,
+	embeddingConnectionId: string,
+	modelId: string,
+): Omit<SaveConfigurationInput, "expectedRevision"> {
 	return {
-		text: {
-			providerId: "openai",
-			modelId: "gpt-5-mini",
-			authMode: "static",
-			settings: {},
-			credentials: { apiKey: "sk-text" },
-		},
-		embedding: {
-			providerId: "openai-compatible",
-			modelId,
-			authMode: "static",
-			settings: { baseURL },
-			credentialSource: "separate",
-			credentials: { apiKey: "sk-embedding" },
-		},
+		text: { connectionId: textConnectionId, modelId: "gpt-5-mini", reasoningEffort: null },
+		embedding: { connectionId: embeddingConnectionId, modelId, reasoningEffort: null },
+		smallText: null,
 	}
 }
 
@@ -299,9 +291,25 @@ describe("ingestion worker", () => {
 		const orphanAgentId = crypto.randomUUID()
 		await mkdir(join(UPLOAD_ROOT, orphanAgentId), { recursive: true })
 		await writeFile(join(UPLOAD_ROOT, orphanAgentId, "orphan.md"), "orphan")
+		const textConnection = await aiProvider.createConnection({
+			name: "Text",
+			providerId: "openai",
+			authMode: "static",
+			settings: {},
+			credentials: { apiKey: "sk-text" },
+			concurrencyLimit: 10,
+		})
+		const embeddingConnection = await aiProvider.createConnection({
+			name: "Embedding",
+			providerId: "openai-compatible",
+			authMode: "static",
+			settings: { baseURL: `${stub.url.origin}/v1` },
+			credentials: { apiKey: "sk-embedding" },
+			concurrencyLimit: 10,
+		})
 		await aiProvider.saveConfiguration({
 			expectedRevision: 0,
-			...providerConfiguration(`${stub.url.origin}/v1`, "test-embedding"),
+			...providerConfiguration(textConnection.id, embeddingConnection.id, "test-embedding"),
 		})
 		await uploadFile(owner.id, "guide.md", new TextEncoder().encode("content").buffer)
 
@@ -312,7 +320,7 @@ describe("ingestion worker", () => {
 		} finally {
 			fetchSpy.mockRestore()
 			await stub.stop(true)
-			await sql`DELETE FROM ai_provider_config`
+			await sql`TRUNCATE ai_provider_selections, ai_provider_settings, ai_provider_connections`
 			await agent.deleteAgent(owner.id)
 			await rm(join(UPLOAD_ROOT, orphanAgentId), { recursive: true, force: true })
 		}
@@ -339,7 +347,7 @@ describe("ingestion worker", () => {
 					if (embeddingRequests === 1) {
 						await aiProvider.saveConfiguration({
 							expectedRevision: 1,
-							...providerConfiguration(`${stub.url.origin}/v1`, "model-b"),
+							...providerConfiguration(textConnection.id, embeddingConnection.id, "model-b"),
 						})
 					}
 					return Response.json({ data: [{ embedding: [1, 0, 0] }] })
@@ -349,10 +357,26 @@ describe("ingestion worker", () => {
 		})
 		const fetchSpy = redirectDoclingFetch(doclingUrl, stub.url)
 		const owner = await createOwner("Worker")
+		const textConnection = await aiProvider.createConnection({
+			name: "Text",
+			providerId: "openai",
+			authMode: "static",
+			settings: {},
+			credentials: { apiKey: "sk-text" },
+			concurrencyLimit: 10,
+		})
+		const embeddingConnection = await aiProvider.createConnection({
+			name: "Embedding",
+			providerId: "openai-compatible",
+			authMode: "static",
+			settings: { baseURL: `${stub.url.origin}/v1` },
+			credentials: { apiKey: "sk-embedding" },
+			concurrencyLimit: 10,
+		})
 		try {
 			await aiProvider.saveConfiguration({
 				expectedRevision: 0,
-				...providerConfiguration(`${stub.url.origin}/v1`, "model-a"),
+				...providerConfiguration(textConnection.id, embeddingConnection.id, "model-a"),
 			})
 			await uploadFile(owner.id, "guide.md", new TextEncoder().encode("content").buffer)
 
@@ -362,7 +386,7 @@ describe("ingestion worker", () => {
 		} finally {
 			fetchSpy.mockRestore()
 			await stub.stop(true)
-			await sql`DELETE FROM ai_provider_config`
+			await sql`TRUNCATE ai_provider_selections, ai_provider_settings, ai_provider_connections`
 			await agent.deleteAgent(owner.id)
 		}
 	})

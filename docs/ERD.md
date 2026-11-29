@@ -20,7 +20,9 @@ erDiagram
     BLACKLIST_WORD
 
     MCP_SERVER
-    AI_PROVIDER_CONFIG
+    AI_PROVIDER_CONNECTION
+    AI_PROVIDER_SELECTION
+    AI_PROVIDER_SETTINGS
 
     CONVERSATION
     GENERATION_ATTEMPT
@@ -47,6 +49,7 @@ erDiagram
     AGENT ||--o{ EMBED : serves
     AGENT ||--o{ BLACKLIST_WORD : defines
     AGENT ||--o{ MCP_SERVER : configures
+    AI_PROVIDER_CONNECTION ||--o{ AI_PROVIDER_SELECTION : "selected through"
     AGENT ||--o{ AGENT_FILE : owns
     AGENT_FILE ||--o{ AGENT_FILE_CHUNK : contains
 

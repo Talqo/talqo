@@ -1286,20 +1286,9 @@ describe("conversation lifecycle", () => {
 
 	it("rejects unusable provider configuration before acceptance without charging or creating data", async () => {
 		const { createdEmbed } = await fixture()
-		const [savedConfig] = (await sql`
-			SELECT id, revision, text_config, embedding_config, created_at, updated_at FROM ai_provider_config
-		`) as [
-			{
-				id: string
-				revision: number
-				text_config: unknown
-				embedding_config: unknown
-				created_at: Date
-				updated_at: Date
-			}?,
-		]
+		const selections = await sql`SELECT * FROM ai_provider_selections`
 		try {
-			await sql`DELETE FROM ai_provider_config`
+			await sql`DELETE FROM ai_provider_selections`
 
 			await expect(
 				getConversationService().send({
@@ -1319,11 +1308,7 @@ describe("conversation lifecycle", () => {
 		`
 			expect(counts).toMatchObject({ conversations: 0, generation_attempts: 0, allowance: 0, usage_records: 0 })
 		} finally {
-			if (savedConfig) {
-				await sql`INSERT INTO ai_provider_config (id, revision, text_config, embedding_config, created_at, updated_at)
-					VALUES (${savedConfig.id}, ${savedConfig.revision}, ${JSON.stringify(savedConfig.text_config)}::jsonb, ${JSON.stringify(savedConfig.embedding_config)}::jsonb, ${savedConfig.created_at}, ${savedConfig.updated_at})
-					ON CONFLICT (id) DO NOTHING`
-			}
+			if (selections.length) await sql`INSERT INTO ai_provider_selections ${sql(selections)}`
 		}
 	})
 

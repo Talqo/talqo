@@ -404,7 +404,7 @@ function logWorkerFailure(error: unknown): void {
 }
 
 async function runIngestionBatch(connection: WorkerConnection): Promise<void> {
-	const model = await aiProvider.prepareEmbeddingOperation({ timeoutMs: EMBEDDING_TIMEOUT_MS })
+	const model = await aiProvider.prepareEmbeddingOperation({ timeoutMs: EMBEDDING_TIMEOUT_MS, background: true })
 	await repository.reindexChanged(model.key)
 	await processPendingFiles(ingestionDependencies(model, connection))
 }
