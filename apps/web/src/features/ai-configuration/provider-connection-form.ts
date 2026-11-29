@@ -30,7 +30,7 @@ export function useConnectionDraft(initialConnection?: ProviderConnection) {
 	const [confirmed, setConfirmed] = useState(false)
 	const changedSettings = !!connection && !sameStringRecord(connection.settings, draft.settings)
 	const replaceRequired = !connection?.hasCredentials || changedSettings || connection.authMode !== draft.authMode
-	const replacing = Object.values(draft.credentials).some((value) => value.trim())
+	const replacing = Object.values(draft.credentials).some((value) => value.length > 0)
 
 	return {
 		connection,

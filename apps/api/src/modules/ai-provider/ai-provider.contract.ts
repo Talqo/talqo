@@ -30,10 +30,18 @@ const connectionFields = {
 	providerId: z.enum(AI_PROVIDER_IDS),
 	authMode: z.enum(AUTH_MODES),
 	settings: stringRecord,
-	concurrencyLimit: z.number().int().nonnegative().max(MAX_CONCURRENCY_LIMIT).default(DEFAULT_CONCURRENCY_LIMIT),
+	concurrencyLimit: z.number().int().nonnegative().max(MAX_CONCURRENCY_LIMIT),
 }
-const createConnectionSchema = z.strictObject({ ...connectionFields, credentials: credentials.optional() })
-const updateConnectionSchema = createConnectionSchema.extend({ expectedRevision: revision })
+const createConnectionSchema = z.strictObject({
+	...connectionFields,
+	concurrencyLimit: connectionFields.concurrencyLimit.default(DEFAULT_CONCURRENCY_LIMIT),
+	credentials: credentials.optional(),
+})
+const updateConnectionSchema = z.strictObject({
+	...connectionFields,
+	credentials: credentials.optional(),
+	expectedRevision: revision,
+})
 export type CreateConnectionInput = z.infer<typeof createConnectionSchema>
 export type UpdateConnectionInput = z.infer<typeof updateConnectionSchema>
 

@@ -142,7 +142,7 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 
 	function credentialsFor(connection: StoredConnection) {
 		if (connection.authMode === "static" && !connection.credentials)
-			throw new UnusableConfigurationError("Provider credentials must be entered again")
+			throw new InvalidConfigurationError("Provider credentials must be entered again")
 		return connection.credentials
 			? vault.decrypt(connection.credentials, { connectionId: connection.id, providerId: connection.providerId })
 			: undefined
@@ -156,13 +156,16 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		return { connection, selection, credentials: credentialsFor(connection) }
 	}
 
-	function storeConnection(input: CreateConnectionInput, existing?: StoredConnection): StoredConnection {
+	function storeConnection(
+		input: CreateConnectionInput,
+		existing?: StoredConnection,
+		id = existing?.id ?? crypto.randomUUID(),
+	): StoredConnection {
 		try {
 			validateConnection(input, existing)
 		} catch (error) {
 			throw new InvalidConfigurationError(error instanceof Error ? error.message : undefined)
 		}
-		const id = existing?.id ?? crypto.randomUUID()
 		return {
 			id,
 			name: input.name,
@@ -315,8 +318,8 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		async listConnections() {
 			return (await repository.listConnections()).map(redact)
 		},
-		async createConnection(input: CreateConnectionInput) {
-			const saved = await repository.createConnection(storeConnection(input))
+		async createConnection(input: CreateConnectionInput, id?: string) {
+			const saved = await repository.createConnection(storeConnection(input, undefined, id))
 			configureAdmission(saved)
 			return redact(saved)
 		},
@@ -353,7 +356,7 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 			await validateDraft(input)
 			const existing = await repository.find()
 			const nextEmbedding = await connectionFor(input.embedding.connectionId)
-			let changed = false
+			let changed = !existing.embedding
 			if (existing.embedding) {
 				const oldEmbedding = await connectionFor(existing.embedding.connectionId)
 				changed = embeddingKey(oldEmbedding, existing.embedding) !== embeddingKey(nextEmbedding, input.embedding)
@@ -484,8 +487,8 @@ export async function getProviders() {
 export async function listConnections() {
 	return (await getDefaultService()).listConnections()
 }
-export async function createConnection(input: CreateConnectionInput) {
-	return (await getDefaultService()).createConnection(input)
+export async function createConnection(input: CreateConnectionInput, id?: string) {
+	return (await getDefaultService()).createConnection(input, id)
 }
 export async function updateConnection(id: string, input: UpdateConnectionInput) {
 	return (await getDefaultService()).updateConnection(id, input)

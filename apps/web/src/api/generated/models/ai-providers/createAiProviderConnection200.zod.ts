@@ -10,7 +10,6 @@ export const createAiProviderConnection200NameMax = 100;
 
 export const createAiProviderConnection200SettingsMaxOne = 2048;
 
-export const createAiProviderConnection200ConcurrencyLimitDefault = 10;
 export const createAiProviderConnection200ConcurrencyLimitMin = 0;
 export const createAiProviderConnection200ConcurrencyLimitMax = 2147483647;
 
@@ -23,7 +22,7 @@ export const CreateAiProviderConnection200 = zod.object({
   "providerId": zod.enum(['openai', 'anthropic', 'google', 'mistral', 'azure', 'amazon-bedrock', 'openai-compatible']),
   "authMode": zod.enum(['static', 'deployment-identity']),
   "settings": zod.record(zod.string(), zod.string().max(createAiProviderConnection200SettingsMaxOne)),
-  "concurrencyLimit": zod.int().min(createAiProviderConnection200ConcurrencyLimitMin).max(createAiProviderConnection200ConcurrencyLimitMax).default(createAiProviderConnection200ConcurrencyLimitDefault),
+  "concurrencyLimit": zod.int().min(createAiProviderConnection200ConcurrencyLimitMin).max(createAiProviderConnection200ConcurrencyLimitMax),
   "id": zod.string(),
   "revision": zod.int().min(createAiProviderConnection200RevisionMin).max(createAiProviderConnection200RevisionMax),
   "hasCredentials": zod.boolean()

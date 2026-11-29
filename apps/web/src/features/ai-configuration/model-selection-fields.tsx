@@ -3,6 +3,7 @@ import { Button } from "@talqo/ui/components/button"
 import { Label } from "@talqo/ui/components/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@talqo/ui/components/select"
 import { useQuery } from "@tanstack/react-query"
+import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { ProviderConnection, ProviderMetadata, Selection } from "./types.ts"
@@ -149,6 +150,8 @@ function ConnectionSelector({
 	)
 }
 
+const REASONING_DEBOUNCE_MS = 400
+
 function ReasoningField({
 	id,
 	connection,
@@ -163,10 +166,15 @@ function ReasoningField({
 	onChange: (selection: Selection) => void
 }) {
 	const { t } = useTranslation()
+	const [settledModelId, setSettledModelId] = useState(value.modelId)
+	useEffect(() => {
+		const timer = setTimeout(() => setSettledModelId(value.modelId), REASONING_DEBOUNCE_MS)
+		return () => clearTimeout(timer)
+	}, [value.modelId])
 	const reasoning = useQuery({
 		queryKey: ["ai-connection-reasoning", connection?.id, connection?.revision, value.modelId],
 		queryFn: ({ signal }) => discoverAiProviderReasoning(value.connectionId, { modelId: value.modelId }, { signal }),
-		enabled: !!connection && !!value.modelId,
+		enabled: !!connection && !!value.modelId && settledModelId === value.modelId,
 		staleTime: Infinity,
 		retry: false,
 	})

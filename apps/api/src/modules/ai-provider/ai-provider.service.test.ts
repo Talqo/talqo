@@ -267,6 +267,19 @@ describe("AI provider service", () => {
 		)
 	})
 
+	it("annotates the first embedding selection as changed", async () => {
+		const { service } = memoryService()
+		const connection = await service.createConnection(connectionInput)
+		const annotations: Array<unknown> = []
+		await service.saveConfiguration({ ...draft(connection.id), expectedRevision: 0 }, (fields) =>
+			annotations.push(fields),
+		)
+		await service.saveConfiguration({ ...draft(connection.id), expectedRevision: 1 }, (fields) =>
+			annotations.push(fields),
+		)
+		expect(annotations).toEqual([{ "ai.embedding.changed": true }, { "ai.embedding.changed": false }])
+	})
+
 	it("preserves secrets on rename but requires replacement after authentication context changes", async () => {
 		const { service, connections } = memoryService()
 		const connection = await service.createConnection(connectionInput)

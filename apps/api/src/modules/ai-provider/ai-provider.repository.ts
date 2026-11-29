@@ -54,21 +54,26 @@ export async function removeConnection(id: string, expectedRevision: number) {
 }
 
 export async function find(): Promise<StoredConfiguration> {
-	return db.transaction(async (tx) => {
-		await lockConfiguration(tx)
-		const [settings] = await tx.select().from(aiProviderSettings)
-		const selections = await tx.select().from(aiProviderSelections)
-		const selection = (role: "text" | "embedding" | "smallText") => {
-			const row = selections.find((item) => item.role === role)
-			return row ? { connectionId: row.connectionId, modelId: row.modelId, reasoningEffort: row.reasoningEffort } : null
-		}
-		return {
-			revision: settings?.revision ?? 0,
-			text: selection("text"),
-			embedding: selection("embedding"),
-			smallText: selection("smallText"),
-		}
-	})
+	// A repeatable-read snapshot keeps the revision and its selections on the same version without blocking writers.
+	return db.transaction(
+		async (tx) => {
+			const [settings] = await tx.select().from(aiProviderSettings)
+			const selections = await tx.select().from(aiProviderSelections)
+			const selection = (role: "text" | "embedding" | "smallText") => {
+				const row = selections.find((item) => item.role === role)
+				return row
+					? { connectionId: row.connectionId, modelId: row.modelId, reasoningEffort: row.reasoningEffort }
+					: null
+			}
+			return {
+				revision: settings?.revision ?? 0,
+				text: selection("text"),
+				embedding: selection("embedding"),
+				smallText: selection("smallText"),
+			}
+		},
+		{ isolationLevel: "repeatable read" },
+	)
 }
 
 export async function save(configuration: StoredConfiguration, expectedRevision: number) {

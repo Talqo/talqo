@@ -10,7 +10,6 @@ export const updateAiProviderConnectionBodyNameMax = 100;
 
 export const updateAiProviderConnectionBodySettingsMaxOne = 2048;
 
-export const updateAiProviderConnectionBodyConcurrencyLimitDefault = 10;
 export const updateAiProviderConnectionBodyConcurrencyLimitMin = 0;
 export const updateAiProviderConnectionBodyConcurrencyLimitMax = 2147483647;
 
@@ -25,7 +24,7 @@ export const UpdateAiProviderConnectionBody = zod.object({
   "providerId": zod.enum(['openai', 'anthropic', 'google', 'mistral', 'azure', 'amazon-bedrock', 'openai-compatible']),
   "authMode": zod.enum(['static', 'deployment-identity']),
   "settings": zod.record(zod.string(), zod.string().max(updateAiProviderConnectionBodySettingsMaxOne)),
-  "concurrencyLimit": zod.int().min(updateAiProviderConnectionBodyConcurrencyLimitMin).max(updateAiProviderConnectionBodyConcurrencyLimitMax).default(updateAiProviderConnectionBodyConcurrencyLimitDefault),
+  "concurrencyLimit": zod.int().min(updateAiProviderConnectionBodyConcurrencyLimitMin).max(updateAiProviderConnectionBodyConcurrencyLimitMax),
   "credentials": zod.record(zod.string(), zod.string().max(updateAiProviderConnectionBodyCredentialsMaxOne)).optional(),
   "expectedRevision": zod.int().min(updateAiProviderConnectionBodyExpectedRevisionMin).max(updateAiProviderConnectionBodyExpectedRevisionMax)
 })

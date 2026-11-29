@@ -31,6 +31,7 @@ let refreshGate: Promise<void> | undefined
 let refreshed: Array<string>
 let testResponse: (signal?: AbortSignal | null) => Promise<Response>
 let testedDrafts: Array<unknown>
+let reasoningRequests: number
 
 beforeEach(() => {
 	failedSave = false
@@ -40,6 +41,7 @@ beforeEach(() => {
 	refreshGate = undefined
 	refreshed = []
 	testedDrafts = []
+	reasoningRequests = 0
 	testResponse = async () =>
 		json({
 			results: [
@@ -70,7 +72,10 @@ beforeEach(() => {
 		fetch: (async (request, init) => {
 			const url = request instanceof Request ? request.url : request.toString()
 			if (url === "/api/ai-providers") return json({ providers: [provider] })
-			if (url.startsWith("/api/ai-provider-connections") && (init?.method === "POST" || init?.method === "PUT")) {
+			if (
+				(url === "/api/ai-provider-connections" && init?.method === "POST") ||
+				(url.startsWith("/api/ai-provider-connections/") && init?.method === "PUT")
+			) {
 				if (typeof init.body !== "string") throw new Error("Expected connection JSON")
 				const body =
 					init.method === "POST"
@@ -97,7 +102,10 @@ beforeEach(() => {
 				return json({ connections })
 			}
 			if (url.endsWith("/models")) return json({ models: ["chat", "other"], revision: 1 })
-			if (url.endsWith("/reasoning")) return json({ support: "unknown", levels: [] })
+			if (url.endsWith("/reasoning")) {
+				reasoningRequests++
+				return json({ support: "unknown", levels: [] })
+			}
 			if (url === "/api/ai-provider-configuration" && init?.method === "PUT") {
 				if (typeof init.body !== "string") throw new Error("Expected JSON request body")
 				const body = SaveAiProviderConfigurationBody.parse(JSON.parse(init.body))
@@ -204,6 +212,28 @@ describe("connection-based AI configuration", () => {
 		expect(harness.host.querySelector('input[type="password"]')).toBeNull()
 		expect(document.getElementById("ai-smallText-model")).toBeNull()
 		expect(harness.host.textContent).toContain(t("aiConfiguration.sameAsText"))
+	})
+	test("sends whitespace-only credentials instead of omitting them", async () => {
+		await render()
+		await click(t("aiConfiguration.addProvider"))
+		await type("connection-name", "Spaces")
+		await type("connection-apiKey", "   ")
+		await submitConnection()
+		expect(connectionSaves[0]).toMatchObject({ credentials: { apiKey: "   " } })
+	})
+	test("waits for the model id to settle before requesting reasoning levels", async () => {
+		await render()
+		const initial = reasoningRequests
+		await type("ai-text-model", "chat-")
+		await type("ai-text-model", "chat-m")
+		expect(reasoningRequests).toBe(initial)
+		await act(async () => {
+			await new Promise<void>((resolve) => {
+				setTimeout(resolve, 450)
+			})
+		})
+		await settle()
+		expect(reasoningRequests).toBe(initial + 1)
 	})
 	test("keeps the small text model off by default and restores inheritance", async () => {
 		await render()

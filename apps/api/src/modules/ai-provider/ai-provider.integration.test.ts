@@ -3,6 +3,7 @@ import type { CredentialEnvelope } from "@/lib/credential-vault.ts"
 import { app } from "@/app.ts"
 import { env } from "@/config/env.ts"
 import { sql } from "@/db/client.ts"
+import { PROBLEM_CODES } from "@/http/problem.ts"
 import { createCredentialVault } from "@/lib/credential-vault.ts"
 import * as identity from "@/modules/identity/identity.service.ts"
 import * as roles from "@/modules/roles/roles.service.ts"
@@ -81,6 +82,25 @@ describe("AI provider management", () => {
 		expect((await request("/ai-provider-configuration", token, "PUT", invalid)).status).toBe(400)
 		expect((await service.getConfiguration()).embedding?.connectionId).toBe(connection.id)
 	})
+	it("rejects an update that omits the request limit instead of resetting it", async () => {
+		const token = await cookie()
+		const connection = await service.createConnection({ ...input, concurrencyLimit: 25 })
+		const { concurrencyLimit: _limit, ...withoutLimit } = input
+		const response = await request(`/ai-provider-connections/${connection.id}`, token, "PUT", {
+			...withoutLimit,
+			expectedRevision: connection.revision,
+		})
+		expect(response.status).toBe(400)
+		expect((await service.listConnections()).find(({ id }) => id === connection.id)?.concurrencyLimit).toBe(25)
+	})
+	it("reports missing credentials as a client error when discovering models", async () => {
+		const token = await cookie()
+		const connection = await service.createConnection(input)
+		await sql`UPDATE ai_provider_connections SET credentials = NULL WHERE id = ${connection.id}`
+		const response = await request(`/ai-provider-connections/${connection.id}/models`, token, "POST")
+		expect(response.status).toBe(400)
+		expect(((await response.json()) as { code: string }).code).toBe(PROBLEM_CODES.INVALID_AI_PROVIDER_CONFIGURATION)
+	})
 	it("serializes deletion against a concurrent model save and never cascades selections", async () => {
 		const connection = await service.createConnection(input)
 		const outcomes = await Promise.allSettled([
@@ -128,7 +148,8 @@ describe("AI provider management", () => {
 		await service.removeConnection(previous.id, previous.revision)
 		expect((await service.listConnections()).map(({ id }) => id)).toEqual([replacement.id])
 	})
-	it("keeps seed variables and makes repeated seeding update the same connection", async () => {
+	it("reuses its own seeded connection and never overwrites an operator connection", async () => {
+		const operator = await service.createConnection({ ...input, name: "Production", concurrencyLimit: 3 })
 		const values = {
 			TALQO_SEED_AI_BASE_URL: "https://seed.test/v1",
 			TALQO_SEED_AI_API_KEY: "seed-secret",
@@ -140,7 +161,9 @@ describe("AI provider management", () => {
 			Object.assign(Bun.env, values)
 			await seed()
 			await seed()
-			expect(await service.listConnections()).toHaveLength(1)
+			const connections = await service.listConnections()
+			expect(connections).toHaveLength(2)
+			expect(connections.find(({ id }) => id === operator.id)?.concurrencyLimit).toBe(3)
 			expect(await service.canGenerateText()).toBe(true)
 			expect((await service.getConfiguration()).smallText).toBeNull()
 		} finally {
