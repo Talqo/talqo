@@ -25,17 +25,19 @@ export function useModelDraft(configuration: AiProviderConfiguration, connection
 		(item) => item.modelId.trim() && connections.some(({ id }) => id === item.connectionId),
 	)
 
-	async function commit() {
+	function commit() {
 		if (save.isPending) return
-		try {
-			const response = await save.mutateAsync({ data: { ...draft, expectedRevision: baseline.revision } })
-			setBaseline(response.data)
-			setDraft(configurationToDraft(response.data))
-			setConfirming(false)
-			await client.invalidateQueries({ queryKey: getGetAiProviderConfigurationQueryKey() })
-		} catch {
-			// The mutation owns the error shown next to the preserved draft.
-		}
+		save.mutate(
+			{ data: { ...draft, expectedRevision: baseline.revision } },
+			{
+				onSuccess: (response) => {
+					setBaseline(response.data)
+					setDraft(configurationToDraft(response.data))
+					setConfirming(false)
+					void client.invalidateQueries({ queryKey: getGetAiProviderConfigurationQueryKey() })
+				},
+			},
+		)
 	}
 
 	async function reload() {
@@ -61,7 +63,7 @@ export function useModelDraft(configuration: AiProviderConfiguration, connection
 		if (!ready) return
 		if (baseline.embedding && embeddingContextChanged(baseline.embedding, draft.embedding, connections))
 			setConfirming(true)
-		else void commit()
+		else commit()
 	}
 
 	return {

@@ -54,7 +54,6 @@ export async function updateConnection(
 	return row
 }
 
-// Selection saves and deletes share this lock, including the first settings save.
 async function lockConfiguration(tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) {
 	await tx.execute(sql`select pg_advisory_xact_lock(894731260)`)
 }
@@ -76,7 +75,7 @@ export async function removeConnection(id: string, expectedRevision: number) {
 }
 
 export async function find(): Promise<StoredConfiguration> {
-	// A repeatable-read snapshot keeps the revision and its selections on the same version without blocking writers.
+	// One snapshot keeps the revision consistent with its selections without blocking writers.
 	return db.transaction(
 		async (tx) => {
 			const [settings] = await tx.select().from(aiProviderSettings)

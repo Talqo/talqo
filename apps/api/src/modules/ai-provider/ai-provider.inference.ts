@@ -11,8 +11,7 @@ import type { AiProviderId } from "./ai-provider.registry.ts"
 import { createProviderModel } from "./ai-provider.models.ts"
 
 const portableEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const
-// No provider accepts this value; a rejection names the values it does accept.
-const REASONING_PROBE_EFFORT = "talqo-probe-effort"
+const UNSUPPORTED_REASONING_EFFORT = "talqo-probe-effort"
 const REASONING_PROBE_OUTPUT_TOKENS = 64
 const MAX_ERROR_CAUSE_DEPTH = 3
 const MAX_REASONING_LEVELS = 16
@@ -44,7 +43,7 @@ function levelsFromText(text: string): Array<string> {
 	const levels = match[1]
 		.split(/,|\band\b|\bor\b/i)
 		.map((value) => value.trim().replaceAll(/^['"`]+|['"`]+$/g, ""))
-		.filter((value) => REASONING_LEVEL_PATTERN.test(value) && value !== REASONING_PROBE_EFFORT)
+		.filter((value) => REASONING_LEVEL_PATTERN.test(value) && value !== UNSUPPORTED_REASONING_EFFORT)
 	return [...new Set(levels)].slice(0, MAX_REASONING_LEVELS)
 }
 
@@ -77,7 +76,7 @@ export const probeReasoning: ReasoningProbe = async (input) => {
 			maxOutputTokens: REASONING_PROBE_OUTPUT_TOKENS,
 			maxRetries: 0,
 			abortSignal: input.signal,
-			providerOptions: nativeReasoning[input.providerId](REASONING_PROBE_EFFORT),
+			providerOptions: nativeReasoning[input.providerId](UNSUPPORTED_REASONING_EFFORT),
 		})
 	} catch (error) {
 		const levels = reasoningLevelsFromError(error)

@@ -197,7 +197,7 @@ function ModelsEditor({
 							<Button variant="outline" disabled={save.isPending} onClick={() => setConfirming(false)}>
 								{t("common.cancel")}
 							</Button>
-							<Button disabled={save.isPending} onClick={() => void form.commit()}>
+							<Button disabled={save.isPending} onClick={() => form.commit()}>
 								{t("aiConfiguration.reembedConfirm")}
 							</Button>
 						</DialogFooter>
