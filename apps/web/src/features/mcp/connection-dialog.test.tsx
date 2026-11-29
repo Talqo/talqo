@@ -252,6 +252,8 @@ describe("ConnectionDialog", () => {
 
 		expect(element<HTMLInputElement>("#mcp-name").required).toBe(true)
 		expect(element<HTMLInputElement>("#mcp-url").required).toBe(true)
+		expect(element<HTMLLabelElement>('label[for="mcp-name"]').textContent).toContain("*")
+		expect(element<HTMLLabelElement>('label[for="mcp-url"]').textContent).toContain("*")
 	})
 
 	test("retries runtime and HTTP failures without losing its draft or secret", async () => {

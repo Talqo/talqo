@@ -379,7 +379,7 @@ function CredentialFields({ form, provider }: { form: ConnectionDraft; provider:
 	const { draft, setDraft } = form
 	const required = form.replaceRequired || form.replaceRequested || form.replacing
 	if (draft.authMode !== "static") return null
-	const saved = Boolean(form.connection?.hasCredentials) && !form.replaceRequired && !form.replaceRequested
+	const saved = !form.credentialsEditable
 	return (
 		<>
 			{form.replaceRequired && form.connection?.hasCredentials && (
