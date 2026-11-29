@@ -32,6 +32,21 @@ function canEditCredentials(
 	return !connection?.hasCredentials || replaceRequired || replaceRequested
 }
 
+function connectionPayload(
+	draft: ReturnType<typeof connectionDraft>,
+	credentialsEditable: boolean,
+	replacing: boolean,
+) {
+	return {
+		name: draft.name,
+		providerId: draft.providerId,
+		authMode: draft.authMode,
+		settings: draft.settings,
+		concurrencyLimit: Number(draft.limit),
+		...(draft.authMode === "static" && credentialsEditable && replacing ? { credentials: draft.credentials } : {}),
+	}
+}
+
 export function useConnectionDraft(initialConnection?: ProviderConnection) {
 	const [connection, setConnection] = useState(initialConnection)
 	const [draft, setDraft] = useState(() => connectionDraft(initialConnection))
@@ -60,14 +75,7 @@ export function useConnectionDraft(initialConnection?: ProviderConnection) {
 			setConfirmed(false)
 			setReplaceRequested(false)
 		},
-		input: {
-			name: draft.name,
-			providerId: draft.providerId,
-			authMode: draft.authMode,
-			settings: draft.settings,
-			concurrencyLimit: Number(draft.limit),
-			...(draft.authMode === "static" && credentialsEditable && replacing ? { credentials: draft.credentials } : {}),
-		},
+		input: connectionPayload(draft, credentialsEditable, replacing),
 	}
 }
 
