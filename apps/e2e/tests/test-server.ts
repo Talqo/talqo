@@ -9,6 +9,7 @@ type ProviderState = {
 	pendingStreams: Array<PendingStream>
 }
 const encoder = new TextEncoder()
+const TESTED_CHAT_MODELS = new Set(["chat-model", "chat-model-next", "small-manual-model"])
 
 function isChatMessage(value: unknown): value is ChatMessage {
 	return (
@@ -190,6 +191,7 @@ export function createTestServer(): Bun.Server<undefined> {
 				if (
 					completion.stream !== true &&
 					typeof completion.model === "string" &&
+					TESTED_CHAT_MODELS.has(completion.model) &&
 					Array.isArray(completion.messages) &&
 					completion.messages.every(isChatMessage)
 				) {
