@@ -18,7 +18,11 @@ import type { ModelSelection, StoredConnection } from "./ai-provider.types.ts"
 
 import { createAdmission } from "./ai-provider.admission.ts"
 import { validateConnection } from "./ai-provider.configuration.ts"
-import { discoverModels as discoverProviderModels, type DiscoveryRequest } from "./ai-provider.discovery.ts"
+import {
+	discoverModels as discoverProviderModels,
+	type DiscoveryRequest,
+	ModelDiscoveryError,
+} from "./ai-provider.discovery.ts"
 import {
 	admittedEmbeddingModel,
 	admittedTextModel,
@@ -380,7 +384,13 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		async discoverModels(input: DiscoverModelsInput) {
 			const connection = await connectionFor(input.connectionId)
 			const signal = AbortSignal.timeout(DISCOVERY_TIMEOUT_MS)
-			const release = await admission.acquire(connection.id, signal)
+			let release: () => void
+			try {
+				release = await admission.acquire(connection.id, signal)
+			} catch (error) {
+				if (!signal.aborted) throw error
+				throw new ModelDiscoveryError("unreachable", "Model discovery timed out", { cause: error })
+			}
 			try {
 				const models = await dependencies.discover({ ...connection, credentials: credentialsFor(connection), signal })
 				return { models, revision: connection.revision }

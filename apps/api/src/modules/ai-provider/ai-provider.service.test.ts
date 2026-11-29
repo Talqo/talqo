@@ -1,3 +1,4 @@
+import { HTTP_STATUS } from "@/http/status.ts"
 import { createCredentialVault } from "@/lib/credential-vault.ts"
 import { tool } from "ai"
 import { afterAll, describe, expect, it } from "bun:test"
@@ -7,6 +8,7 @@ import type { ModelDraft } from "./ai-provider.contract.ts"
 import type { ToolEvent } from "./ai-provider.service.ts"
 import type { StoredConfiguration, StoredConnection } from "./ai-provider.types.ts"
 
+import { ModelDiscoveryError } from "./ai-provider.discovery.ts"
 import { createAiProviderService, ProviderContextLimitError } from "./ai-provider.service.ts"
 
 const vault = createCredentialVault(Buffer.alloc(32, 1).toString("base64url"), "talqo:ai-provider-credentials:v1")
@@ -357,5 +359,21 @@ describe("AI provider service", () => {
 		const result = await service.testConfiguration(input)
 		expect(result.results).toContainEqual({ role: "smallText", outcome: "rejected" })
 		expect(JSON.stringify(result)).not.toContain("test-secret")
+	})
+	it("maps an expired discovery admission wait to a bounded discovery error", async () => {
+		const { service } = memoryService()
+		const connection = await service.createConnection(connectionInput)
+		const timeout = AbortSignal.timeout
+		AbortSignal.timeout = () => AbortSignal.abort(new DOMException("Timed out", "TimeoutError"))
+		try {
+			const error = (await service
+				.discoverModels({ connectionId: connection.id })
+				.catch((cause: unknown) => cause)) as ModelDiscoveryError
+			expect(error).toBeInstanceOf(ModelDiscoveryError)
+			expect(error.code).toBe("unreachable")
+			expect(error.status).toBe(HTTP_STATUS.BAD_GATEWAY)
+		} finally {
+			AbortSignal.timeout = timeout
+		}
 	})
 })
