@@ -62,7 +62,7 @@ export function ModelSelectionFields({
 				/>
 				{discovery.isError && (
 					<p className="text-muted-foreground text-xs">
-						{t("aiConfiguration.discovery.unavailableStored")}{" "}
+						{t("aiConfiguration.discovery.unavailable")}{" "}
 						<Button type="button" variant="link" size="sm" onClick={() => void discovery.refetch()}>
 							{t("aiConfiguration.discovery.retry")}
 						</Button>
@@ -178,6 +178,7 @@ function ReasoningField({
 		staleTime: Infinity,
 		retry: false,
 	})
+	const levels = reasoning.data?.data.levels ?? []
 	return (
 		<div className="space-y-2">
 			<Label htmlFor={id}>{t("aiConfiguration.reasoning")}</Label>
@@ -185,7 +186,8 @@ function ReasoningField({
 				id={id}
 				value={value.reasoningEffort ?? ""}
 				onChange={(effort) => onChange({ ...value, reasoningEffort: effort.trim() || null })}
-				models={reasoning.data?.data.levels ?? []}
+				models={levels.length ? levels : null}
+				loading={reasoning.isFetching}
 				placeholder={t("aiConfiguration.providerDefault")}
 				disabled={disabled || !connection}
 				emptyLabel={t("aiConfiguration.discovery.noResults")}

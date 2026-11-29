@@ -190,7 +190,7 @@
 			"noResults": "Žádné odpovídající modely",
 			"retry": "Zkusit znovu",
 			"showModels": "Zobrazit návrhy modelů",
-			"unavailableStored": "Seznam modelů se nepodařilo obnovit s uloženým připojením. Zadejte přihlašovací údaje znovu, nebo akci zopakujte."
+			"unavailable": "Modely se nepodařilo načíst."
 		},
 		"editProvider": "Upravit poskytovatele",
 		"editProviderNamed": "Upravit {{name}}",
@@ -249,7 +249,7 @@
 		"saved": "Konfigurace uložena.",
 		"saveFailed": "Konfiguraci se nepodařilo uložit.",
 		"saving": "Ukládání…",
-		"smallTextDescription": "Bude používán k analýze chatu, až bude tato funkce dostupná.",
+		"smallTextDescription": "Používá se k analýze chatu.",
 		"smallTextTitle": "Malý textový model",
 		"subheading": "Připojte poskytovatele a poté vyberte modely, které mají agenti používat.",
 		"testCancelled": "Zrušeno",

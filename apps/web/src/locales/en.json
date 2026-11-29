@@ -186,7 +186,7 @@
 			"noResults": "No matching models",
 			"retry": "Try again",
 			"showModels": "Show model suggestions",
-			"unavailableStored": "The model list could not be refreshed with the saved connection. Re-enter the credentials or try again."
+			"unavailable": "Could not load models."
 		},
 		"editProvider": "Edit provider",
 		"editProviderNamed": "Edit {{name}}",
@@ -245,7 +245,7 @@
 		"saved": "Configuration saved.",
 		"saveFailed": "Could not save the configuration.",
 		"saving": "Saving…",
-		"smallTextDescription": "Used for chat analysis when that feature becomes available.",
+		"smallTextDescription": "Used for chat analysis.",
 		"smallTextTitle": "Small text model",
 		"subheading": "Connect your providers, then choose the models your agents use.",
 		"testCancelled": "Cancelled",
