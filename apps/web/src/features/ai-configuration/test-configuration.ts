@@ -26,6 +26,7 @@ export function useConfigurationTest(draft: ModelDraft, connections: Array<Provi
 		const current = new AbortController()
 		controller.current = current
 		setTesting(true)
+		setTested(null)
 		try {
 			const response = await testAiProviderConfiguration(draft, { signal: current.signal })
 			const result = { signature, results: response.data.results }

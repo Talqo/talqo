@@ -180,6 +180,11 @@ function status(title: string) {
 	)
 	return section?.querySelector(".sr-only")?.textContent ?? null
 }
+function liveRegion() {
+	const element = document.querySelector('[aria-live="polite"]')
+	if (!(element instanceof HTMLElement)) throw new Error("Missing test announcement")
+	return element
+}
 function expectStatuses(text: string | null, embedding: string | null) {
 	expect(status(t("aiConfiguration.textTitle"))).toBe(text)
 	expect(status(t("aiConfiguration.embeddingTitle"))).toBe(embedding)
@@ -395,8 +400,9 @@ describe("connection-based AI configuration", () => {
 		])
 		expect(saves).toHaveLength(0)
 		expectStatuses(t("aiConfiguration.testSuccess"), t("aiConfiguration.testSuccess"))
+		expect(liveRegion().textContent).toContain(t("aiConfiguration.testSuccess"))
 		await type("ai-text-model", "another-draft")
-		expect(harness.host.querySelector('[aria-live="polite"]')).toBeNull()
+		expect(liveRegion().textContent).toBe("")
 		expectStatuses(null, null)
 		expect(input("ai-text-reasoning").value).toBe("")
 		await click(t("aiConfiguration.testConfiguration"))
@@ -405,7 +411,7 @@ describe("connection-based AI configuration", () => {
 			await harness.queryClient.refetchQueries()
 		})
 		await settle()
-		expect(harness.host.querySelector('[aria-live="polite"]')).toBeNull()
+		expect(liveRegion().textContent).toBe("")
 		expectStatuses(null, null)
 		expect(input("ai-text-model").value).toBe("another-draft")
 	})
@@ -438,15 +444,20 @@ describe("connection-based AI configuration", () => {
 	})
 	test("cancels draft tests without saving or losing input", async () => {
 		await render()
+		await type("ai-text-model", "cancelled-draft")
+		const region = liveRegion()
+		await click(t("aiConfiguration.testConfiguration"))
+		expectStatuses(t("aiConfiguration.testSuccess"), t("aiConfiguration.testSuccess"))
 		testResponse = (signal) =>
 			new Promise((_resolve, reject) => {
 				signal?.addEventListener("abort", () => reject(new DOMException("Cancelled", "AbortError")), { once: true })
 			})
-		await type("ai-text-model", "cancelled-draft")
 		await click(t("aiConfiguration.testConfiguration"))
 		expect(button(t("aiConfiguration.testing")).disabled).toBe(true)
+		expect(liveRegion()).toBe(region)
+		expect(region.textContent).toBe("")
 		await click(t("common.cancel"), harness.host)
-		expect(harness.host.querySelector('[aria-live="polite"]')).toBeNull()
+		expect(liveRegion().textContent).toBe("")
 		expectStatuses(null, null)
 		expect(input("ai-text-model").value).toBe("cancelled-draft")
 		expect(saves).toHaveLength(0)
@@ -468,7 +479,7 @@ describe("connection-based AI configuration", () => {
 			),
 		)
 		await settle()
-		expect(harness.host.querySelector('[aria-live="polite"]')).toBeNull()
+		expect(liveRegion().textContent).toBe("")
 		expectStatuses(null, null)
 		expect(saves).toHaveLength(0)
 		testResponse = async () => json({ code: "internal-error" }, 500)

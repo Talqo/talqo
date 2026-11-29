@@ -141,7 +141,7 @@ Add "Test configuration" and "Test & save" to the model container. "Test configu
 
 Run a minimal real text generation and embedding request, plus a small-text generation only when it has an explicit override. Use the draft reasoning settings, no tools, bounded output, and a bounded deadline. Do not add a usage-charge disclaimer below the test button.
 
-Report each tested selection through its model section icon: a green check for success and a red X for rejection, timeout, or an unreachable test endpoint. Do not render per-model error text. Keep an accessible, visually hidden announcement of each result. Preserve the draft after failures. An inherited small model does not duplicate the main text test. Changing a relevant model field or provider revision invalidates its previous result.
+Report each tested selection through its model section icon: a green check for success and a red X for rejection, timeout, or an unreachable test endpoint. Do not render per-model error text. Keep an accessible, visually hidden announcement of each result, updated in place so repeated tests are announced. Preserve the draft after failures. An inherited small model does not duplicate the main text test. Changing a relevant model field, provider revision, or starting a new test invalidates its previous result.
 
 Testing goes through the same module-owned inference, admission, reasoning, and retry implementation as ordinary calls. It is interactive work. A permission-protected management operation accepts the model draft and connection references, never returns credentials, and cannot accept arbitrary messages, tools, or unbounded generation settings.
 

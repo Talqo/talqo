@@ -378,15 +378,14 @@ function SmallTextSelection({
 
 function TestAnnouncement({ results }: { results: Array<TestResult> | null }) {
 	const { t } = useTranslation()
-	if (!results) return null
 	const roles = {
 		text: t("aiConfiguration.textTitle"),
 		embedding: t("aiConfiguration.embeddingTitle"),
 		smallText: t("aiConfiguration.smallTextTitle"),
 	}
 	return (
-		<p aria-live="polite" className="sr-only">
-			{results
+		<p aria-live="polite" aria-atomic="true" className="sr-only">
+			{(results ?? [])
 				.map(
 					({ role, outcome }) =>
 						`${roles[role]}: ${outcome === "success" ? t("aiConfiguration.testSuccess") : t("aiConfiguration.testFailed")}`,
