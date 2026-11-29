@@ -79,6 +79,6 @@ export function useModelDraft(configuration: AiProviderConfiguration, connection
 		reload,
 		commit,
 		submit,
-		conflict: configuration.revision !== baseline.revision || save.error?.status === CONFLICT_STATUS,
+		conflict: configuration.revision > baseline.revision || save.error?.status === CONFLICT_STATUS,
 	}
 }

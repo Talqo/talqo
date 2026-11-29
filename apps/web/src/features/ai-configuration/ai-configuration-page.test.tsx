@@ -213,6 +213,22 @@ describe("connection-based AI configuration", () => {
 		await click(t("aiConfiguration.reloadSettings"), harness.host)
 		expect(input("ai-text-model").value).toBe("chat")
 	})
+	test("keeps saved settings without reporting a conflict from a stale read", async () => {
+		await render()
+		await type("ai-text-reasoning", "custom-effort")
+		await act(async () =>
+			harness.host.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+		)
+		await settle()
+		expect(saves).toHaveLength(1)
+		configuration = { ...configuration, revision: 1 }
+		await act(async () => {
+			await harness.queryClient.refetchQueries()
+		})
+		await settle()
+		expect(harness.host.textContent).not.toContain(t("aiConfiguration.revisionConflict"))
+		expect(input("ai-text-reasoning").value).toBe("custom-effort")
+	})
 	test("keeps failed saves and custom reasoning in the draft", async () => {
 		await render()
 		failedSave = true
