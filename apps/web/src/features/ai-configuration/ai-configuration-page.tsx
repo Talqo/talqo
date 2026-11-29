@@ -11,7 +11,7 @@ import { ProblemAlert } from "@/components/problem-alert"
 import { useDirtyFormGuard } from "@/lib/use-dirty-form-guard"
 import { Badge } from "@talqo/ui/components/badge"
 import { Button } from "@talqo/ui/components/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@talqo/ui/components/card"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@talqo/ui/components/card"
 import {
 	Dialog,
 	DialogContent,
@@ -390,20 +390,20 @@ export function AiConfigurationPage() {
 				</p>
 			)}
 			<Card>
-				<CardHeader className="flex-row items-center justify-between">
+				<CardHeader>
 					<CardTitle level={2}>{t("aiConfiguration.providersTitle")}</CardTitle>
-					<ProviderConnectionDialog providers={metadata} />
+					<CardDescription>{t("aiConfiguration.providersDescription")}</CardDescription>
+					<CardAction>
+						<ProviderConnectionDialog providers={metadata} />
+					</CardAction>
 				</CardHeader>
 				<CardContent>
-					<div className="flex flex-col gap-3">
+					<div className="divide-y">
 						{connections.data.data.connections.length === 0 && (
-							<div className="space-y-3">
-								<p className="text-muted-foreground">{t("aiConfiguration.noProviders")}</p>
-								<ProviderConnectionDialog providers={metadata} />
-							</div>
+							<p className="text-muted-foreground">{t("aiConfiguration.noProviders")}</p>
 						)}
 						{connections.data.data.connections.map((connection) => (
-							<div key={connection.id} className="rounded-surface flex flex-wrap items-center gap-3 border p-4">
+							<div key={connection.id} className="flex flex-wrap items-center gap-3 py-4 first:pt-0 last:pb-0">
 								<ProviderBrand providerId={connection.providerId} />
 								<div className="min-w-0 flex-1">
 									<p className="font-medium">{connection.name}</p>
