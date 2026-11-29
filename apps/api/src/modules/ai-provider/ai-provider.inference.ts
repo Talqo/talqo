@@ -48,7 +48,9 @@ function errorTexts(error: unknown, depth = 0): Array<string> {
 
 function isReasoningError(error: unknown): boolean {
 	if (APICallError.isInstance(error) && error.statusCode !== HTTP_STATUS.BAD_REQUEST) return false
-	return errorTexts(error).some((text) => REASONING_PARAMETER_PATTERN.test(text))
+	return errorTexts(error).some((text) =>
+		REASONING_PARAMETER_PATTERN.test(text.replaceAll(UNSUPPORTED_REASONING_EFFORT, "")),
+	)
 }
 
 function levelsFromText(text: string): Array<string> {

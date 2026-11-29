@@ -450,6 +450,19 @@ describe("reasoning probe", () => {
 		}
 	})
 
+	it("reports unknown when a rejection only echoes the probe value", async () => {
+		const provider = Bun.serve({
+			port: 0,
+			fetch: () =>
+				Response.json({ error: { message: "Unsupported parameter: 'talqo-probe-effort'" } }, { status: 400 }),
+		})
+		try {
+			expect(await probeReasoning(probeInput(`${provider.url.origin}/v1`))).toEqual({ support: "unknown", levels: [] })
+		} finally {
+			await provider.stop(true)
+		}
+	})
+
 	it("reports unknown for an unrelated rejection", async () => {
 		const provider = Bun.serve({
 			port: 0,
