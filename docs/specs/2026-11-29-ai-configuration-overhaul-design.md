@@ -118,19 +118,16 @@ Discovery belongs to a saved connection, not a text or embedding credential role
 
 Share model-list results between selections using the same connection. Key results by connection and its current revision, and discard stale responses after a connection or selected model changes. Keep caches free of secrets.
 
-Reasoning discovery reports supported levels when documented provider metadata or a public SDK capability API supplies them, or when a provider names its accepted values in a rejection. It distinguishes known support, known lack of support, and unknown support. Unknown is not equivalent to unsupported. Do not import private SDK catalogs, add a required external catalog service, or infer capabilities solely from arbitrary deployment names. A rejection probe sends one minimal request, uses only the values the rejection names, ignores any generated output, and never retries.
+Discover only model identifiers. Reasoning effort is a free-text field: do not probe providers, parse rejection messages, import SDK or external catalogs, or infer levels from model names. Providers name efforts inconsistently and gateways remap model identifiers, so any discovered list is incomplete or wrong.
 
 The reasoning control:
 
-- Defaults to "Provider default", which sends no explicit effort override.
-- Offers detected levels when available.
-- Allows custom text entry, including when discovery fails, returns no levels, or cannot identify the model.
-- Preserves the configured value when discovery cannot confirm it.
+- Defaults to empty, which sends no explicit effort override.
+- Accepts any custom value.
+- Preserves the configured value.
 - Does not offer reasoning configuration for embeddings.
 
-Use the same selector interaction as the model field. Do not add a separate explanatory paragraph below the text-model row about detected levels or leaving the field empty. Represent "Provider default" within the control; show actual validation failures next to the relevant field.
-
-Detect available choices rather than automatically selecting a non-default effort. Changing metadata must not change saved behavior.
+Do not add a separate explanatory paragraph below the text-model row about detected levels or leaving the field empty. Show actual validation failures next to the relevant field.
 
 Use the installed SDK's portable reasoning parameter for its supported portable values. Custom values require a provider-specific encoding within `ai-provider`. A provider or SDK may reject an invalid value; expose a safe error rather than silently omitting, coercing, or falling back from the configured custom value.
 
@@ -207,7 +204,7 @@ Expose separate management operations for:
 - Supported provider metadata.
 - Listing, creating, updating, and removing redacted provider connections.
 - Reading and atomically saving model selections.
-- Discovering models and reasoning capabilities for a saved connection.
+- Discovering models for a saved connection.
 - Testing draft model selections through bounded inference without saving.
 
 Provider edits use that connection's revision. Model saves use the settings revision. Creating or editing an unrelated connection must not cause a spurious model-settings revision conflict.
@@ -256,7 +253,7 @@ Do not introduce a new module, shared inference package, event bus, generic plug
 
 Reuse and update existing coverage. Assign each risk to the smallest test layer that exercises the real behavior.
 
-- Service and adapter tests verify default/explicit/custom reasoning reaches the outgoing request, unknown capabilities permit entry, small-text inheritance, relevant-connection readiness, and stable operation identity.
+- Service and adapter tests verify default/explicit/custom reasoning reaches the outgoing request, small-text inheritance, relevant-connection readiness, and stable operation identity.
 - Admission tests use controlled concurrent requests and streams to prove shared limits, independent connections, interactive-before-background admission, FIFO order within each class, cancellation before admission, release on failure/abandonment, limit edits, and no slot held during tool execution or retry delay. Include chat retrieval embeddings so priority is not incorrectly determined from text versus embedding operation type. Exercise thousands of queued and cancelled waiters to catch ordering, cleanup, and listener leaks without timing-based performance assertions.
 - Provider-boundary tests exercise the real SDK against a controlled provider: a 429 followed by success, exhausted retries, supported retry headers, deadline/cancellation during backoff, wrapped context-limit errors, and no replay of completed tools or partial output.
 - The module integration suite verifies permissions, redaction, encrypted persistence, independent revisions, atomic model saves, reference/removal races, hard deletion of unused connections and credentials, and migration from shared and separate legacy credentials.
@@ -270,7 +267,7 @@ For implementation, run the affected quality, type/dead-code/duplication, unit, 
 
 ## Implementation plan
 
-1. Verify reasoning capability discovery and custom-value forwarding against the installed SDK's public provider APIs. Confirm the inference interfaces expose no caller-managed provider policy.
+1. Verify custom reasoning forwarding against the installed SDK's public provider APIs. Confirm the inference interfaces expose no caller-managed provider policy.
 2. Implement owned schemas and the single SQL migration. Discard obsolete credential envelopes, preserve embedding identity and seed behavior, and leave the migration runner unchanged.
 3. Implement independent connection management and atomic model selection, including conflicts, reference checks, confirmed hard deletion, and redaction.
 4. Implement connection resolution, reasoning translation, the internal chat-first limiter, and bounded SDK retries. Preserve deadlines, cancellation, identity, and error classification.

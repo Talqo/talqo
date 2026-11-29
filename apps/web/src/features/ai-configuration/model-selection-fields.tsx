@@ -1,9 +1,9 @@
-import { discoverAiProviderModels, discoverAiProviderReasoning } from "@/api/generated/ai-providers/ai-providers.ts"
+import { discoverAiProviderModels } from "@/api/generated/ai-providers/ai-providers.ts"
 import { Button } from "@talqo/ui/components/button"
+import { Input } from "@talqo/ui/components/input"
 import { Label } from "@talqo/ui/components/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@talqo/ui/components/select"
 import { useQuery } from "@tanstack/react-query"
-import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { ProviderConnection, ProviderMetadata, Selection } from "./types.ts"
@@ -70,13 +70,7 @@ export function ModelSelectionFields({
 				)}
 			</div>
 			{role !== "embedding" && (
-				<ReasoningField
-					id={`${prefix}-reasoning`}
-					connection={connection}
-					value={value}
-					disabled={disabled}
-					onChange={onChange}
-				/>
+				<ReasoningField id={`${prefix}-reasoning`} value={value} disabled={disabled} onChange={onChange} />
 			)}
 		</div>
 	)
@@ -150,48 +144,27 @@ function ConnectionSelector({
 	)
 }
 
-const REASONING_DEBOUNCE_MS = 400
-
 function ReasoningField({
 	id,
-	connection,
 	value,
 	disabled,
 	onChange,
 }: {
 	id: string
-	connection?: ProviderConnection
 	value: Selection
 	disabled: boolean
 	onChange: (selection: Selection) => void
 }) {
 	const { t } = useTranslation()
-	const [settledModelId, setSettledModelId] = useState(value.modelId)
-	useEffect(() => {
-		const timer = setTimeout(() => setSettledModelId(value.modelId), REASONING_DEBOUNCE_MS)
-		return () => clearTimeout(timer)
-	}, [value.modelId])
-	const reasoning = useQuery({
-		queryKey: ["ai-connection-reasoning", connection?.id, connection?.revision, value.modelId],
-		queryFn: ({ signal }) => discoverAiProviderReasoning(value.connectionId, { modelId: value.modelId }, { signal }),
-		enabled: !!connection && !!value.modelId && settledModelId === value.modelId,
-		staleTime: Infinity,
-		retry: false,
-	})
-	const levels = reasoning.data?.data.levels ?? []
 	return (
 		<div className="space-y-2">
 			<Label htmlFor={id}>{t("aiConfiguration.reasoning")}</Label>
-			<ModelAutocomplete
+			<Input
 				id={id}
 				value={value.reasoningEffort ?? ""}
-				onChange={(effort) => onChange({ ...value, reasoningEffort: effort.trim() || null })}
-				models={levels.length ? levels : null}
-				loading={reasoning.isFetching}
+				onChange={(event) => onChange({ ...value, reasoningEffort: event.target.value.trim() || null })}
 				placeholder={t("aiConfiguration.providerDefault")}
-				disabled={disabled || !connection}
-				emptyLabel={t("aiConfiguration.discovery.noResults")}
-				triggerLabel={t("aiConfiguration.reasoningChoices")}
+				disabled={disabled || !value.connectionId}
 			/>
 		</div>
 	)

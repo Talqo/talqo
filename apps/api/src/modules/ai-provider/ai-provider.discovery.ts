@@ -201,39 +201,3 @@ export async function discoverModels(
 	)
 	return openAiResponseSchema.parse(response).data.map(({ id }) => id)
 }
-
-export type ReasoningCapabilities = { support: "supported" | "unsupported" | "unknown"; levels: Array<string> }
-const capabilitySchema = z.object({ supported: z.boolean() })
-const effortSchema = z.object({ supported: z.boolean() }).catchall(capabilitySchema.nullable())
-const anthropicModelSchema = z.object({
-	capabilities: z
-		.object({
-			effort: effortSchema.nullish(),
-			thinking: capabilitySchema.nullish(),
-		})
-		.nullish(),
-})
-
-export async function discoverReasoning(
-	input: DiscoveryRequest & { modelId: string },
-	fetcher: ModelDiscoveryFetch = fetch,
-): Promise<ReasoningCapabilities> {
-	if (input.providerId !== "anthropic") return { support: "unknown", levels: [] }
-	const response = await fetchJson(
-		`https://api.anthropic.com/v1/models/${encodeURIComponent(input.modelId)}`,
-		discoveryHeaders(input.providerId, requireApiKey(input)),
-		fetcher,
-		input.signal,
-	)
-	const { capabilities } = anthropicModelSchema.parse(response)
-	const effort = capabilities?.effort
-	if (effort) {
-		return {
-			support: effort.supported ? "supported" : "unsupported",
-			levels: Object.entries(effort).flatMap(([level, capability]) =>
-				capability && typeof capability === "object" && capability.supported ? [level] : [],
-			),
-		}
-	}
-	return { support: capabilities?.thinking?.supported === false ? "unsupported" : "unknown", levels: [] }
-}

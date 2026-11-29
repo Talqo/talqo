@@ -36,12 +36,6 @@ export const aiProviderRoutes = new OpenAPIHono()
 	.openapi(contract.discoverAiProviderModelsRoute, async (c) =>
 		c.json(await service.discoverModels(c.req.valid("param")), HTTP_STATUS.OK),
 	)
-	.openapi(contract.discoverAiProviderReasoningRoute, async (c) =>
-		c.json(
-			await service.discoverReasoning(c.req.valid("param").connectionId, c.req.valid("json").modelId),
-			HTTP_STATUS.OK,
-		),
-	)
 	.openapi(contract.testAiProviderConfigurationRoute, async (c) =>
 		c.json(await service.testConfiguration(c.req.valid("json"), c.req.raw.signal), HTTP_STATUS.OK),
 	)

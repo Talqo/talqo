@@ -18,19 +18,12 @@ import type { ModelSelection, StoredConnection } from "./ai-provider.types.ts"
 
 import { createAdmission } from "./ai-provider.admission.ts"
 import { validateConnection } from "./ai-provider.configuration.ts"
-import {
-	discoverModels as discoverProviderModels,
-	discoverReasoning as discoverProviderReasoning,
-	type DiscoveryRequest,
-} from "./ai-provider.discovery.ts"
+import { discoverModels as discoverProviderModels, type DiscoveryRequest } from "./ai-provider.discovery.ts"
 import {
 	admittedEmbeddingModel,
 	admittedTextModel,
-	canProbeReasoning,
 	isProviderContextLimit,
-	probeReasoning as probeProviderReasoning,
 	reasoningOptions,
-	type ReasoningProbe,
 } from "./ai-provider.inference.ts"
 import { createProviderModel } from "./ai-provider.models.ts"
 import { getProviderDefinition, PROVIDER_DEFINITIONS } from "./ai-provider.registry.ts"
@@ -63,7 +56,6 @@ const MAX_TOOL_STEPS = 5
 type Vault = ReturnType<typeof createCredentialVault>
 type ServiceDependencies = {
 	discover(input: DiscoveryRequest): Promise<Array<string>>
-	probeReasoning: ReasoningProbe
 	repository: Repository
 	vault: Vault
 }
@@ -396,26 +388,6 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 				release()
 			}
 		},
-		async discoverReasoning(id: string, modelId: string) {
-			const connection = await connectionFor(id)
-			const signal = AbortSignal.timeout(DISCOVERY_TIMEOUT_MS)
-			const release = await admission.acquire(connection.id, signal)
-			try {
-				const request = {
-					authMode: connection.authMode,
-					credentials: credentialsFor(connection),
-					modelId,
-					providerId: connection.providerId,
-					settings: connection.settings,
-					signal,
-				}
-				return canProbeReasoning(connection.providerId)
-					? await dependencies.probeReasoning(request)
-					: await discoverProviderReasoning(request)
-			} finally {
-				release()
-			}
-		},
 		async testConfiguration(input: ModelDraft, callerSignal?: AbortSignal) {
 			await validateDraft(input)
 			const results = await Promise.all(
@@ -496,7 +468,6 @@ async function getDefaultService() {
 	]).then(([{ env }, repository, { createCredentialVault }]) =>
 		createAiProviderService({
 			discover: discoverProviderModels,
-			probeReasoning: probeProviderReasoning,
 			repository,
 			vault: createCredentialVault(env.APP_SECRET, "talqo:ai-provider-credentials:v1"),
 		}),
@@ -532,9 +503,6 @@ export async function canGenerateText() {
 }
 export async function discoverModels(input: DiscoverModelsInput) {
 	return (await getDefaultService()).discoverModels(input)
-}
-export async function discoverReasoning(id: string, modelId: string) {
-	return (await getDefaultService()).discoverReasoning(id, modelId)
 }
 export async function testConfiguration(input: ModelDraft, signal?: AbortSignal) {
 	return (await getDefaultService()).testConfiguration(input, signal)

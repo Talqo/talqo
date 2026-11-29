@@ -4,7 +4,6 @@ import { afterAll, describe, expect, it } from "bun:test"
 import { z } from "zod"
 
 import type { ModelDraft } from "./ai-provider.contract.ts"
-import type { ReasoningProbe } from "./ai-provider.inference.ts"
 import type { ToolEvent } from "./ai-provider.service.ts"
 import type { StoredConfiguration, StoredConnection } from "./ai-provider.types.ts"
 
@@ -12,13 +11,12 @@ import { createAiProviderService, ProviderContextLimitError } from "./ai-provide
 
 const vault = createCredentialVault(Buffer.alloc(32, 1).toString("base64url"), "talqo:ai-provider-credentials:v1")
 
-function memoryService(probeReasoning: ReasoningProbe = async () => ({ support: "unknown", levels: [] })) {
+function memoryService() {
 	let configuration: StoredConfiguration = { revision: 0, text: null, embedding: null, smallText: null }
 	const connections = new Map<string, StoredConnection>()
 	const service = createAiProviderService({
 		vault,
 		discover: async () => ["discovered-model"],
-		probeReasoning,
 		repository: {
 			find: async () => structuredClone(configuration),
 			listConnections: async () => [...connections.values()],
@@ -359,35 +357,5 @@ describe("AI provider service", () => {
 		const result = await service.testConfiguration(input)
 		expect(result.results).toContainEqual({ role: "smallText", outcome: "rejected" })
 		expect(JSON.stringify(result)).not.toContain("test-secret")
-	})
-})
-
-describe("reasoning discovery", () => {
-	it("uses a provider rejection for providers that forward custom efforts", async () => {
-		let probed: { modelId?: string; providerId?: string } = {}
-		const { service } = memoryService(async (input) => {
-			probed = input
-			return { support: "supported", levels: ["low", "medium"] }
-		})
-		const connection = await service.createConnection(connectionInput)
-		expect(await service.discoverReasoning(connection.id, "gpt-test")).toEqual({
-			support: "supported",
-			levels: ["low", "medium"],
-		})
-		expect(probed).toMatchObject({ modelId: "gpt-test", providerId: "openai-compatible" })
-	})
-
-	it("keeps metadata discovery for providers that validate efforts locally", async () => {
-		let probes = 0
-		const { service } = memoryService(async () => {
-			probes++
-			return { support: "supported", levels: ["low"] }
-		})
-		const connection = await service.createConnection({ ...connectionInput, providerId: "mistral" })
-		expect(await service.discoverReasoning(connection.id, "mistral-large")).toEqual({
-			support: "unknown",
-			levels: [],
-		})
-		expect(probes).toBe(0)
 	})
 })

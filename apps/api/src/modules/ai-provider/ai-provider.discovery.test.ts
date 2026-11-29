@@ -4,7 +4,7 @@ import { describe, expect, it } from "bun:test"
 
 import type { ModelDiscoveryFetch } from "./ai-provider.discovery.ts"
 
-import { discoverModels, discoverReasoning, ModelDiscoveryError } from "./ai-provider.discovery.ts"
+import { discoverModels, ModelDiscoveryError } from "./ai-provider.discovery.ts"
 
 const openAiFetcher: ModelDiscoveryFetch = async () =>
 	new Response(JSON.stringify({ data: [{ id: "gpt-5-mini" }, { id: "text-embedding-3-small" }] }))
@@ -30,52 +30,6 @@ const mistralCases: Array<{ expected: string; name: string; settings: Record<str
 ]
 
 const staticOpenAi = { providerId: "openai", authMode: "static", settings: {} } as const
-
-describe("reasoning discovery", () => {
-	it("uses documented model metadata rather than guessing from model names", async () => {
-		const input = {
-			providerId: "anthropic",
-			authMode: "static",
-			settings: {},
-			credentials: { apiKey: "test" },
-			modelId: "custom/model",
-		} as const
-		let url = ""
-		const result = await discoverReasoning(input, async (request) => {
-			url = fetchUrl(request)
-			return Response.json({
-				capabilities: {
-					effort: {
-						supported: true,
-						low: { supported: true },
-						medium: { supported: true },
-						high: { supported: false },
-						future: { supported: true },
-					},
-				},
-			})
-		})
-		expect(url).toBe("https://api.anthropic.com/v1/models/custom%2Fmodel")
-		expect(result).toEqual({ support: "supported", levels: ["low", "medium", "future"] })
-	})
-	it("distinguishes missing capabilities from explicit lack of support", async () => {
-		const input = {
-			providerId: "anthropic",
-			authMode: "static",
-			settings: {},
-			credentials: { apiKey: "test" },
-			modelId: "model",
-		} as const
-		expect(await discoverReasoning(input, async () => Response.json({}))).toEqual({ support: "unknown", levels: [] })
-		expect(
-			await discoverReasoning(input, async () => Response.json({ capabilities: { effort: { supported: false } } })),
-		).toEqual({ support: "unsupported", levels: [] })
-		expect(await discoverReasoning({ ...input, providerId: "azure" }, unreachableFetch)).toEqual({
-			support: "unknown",
-			levels: [],
-		})
-	})
-})
 
 const unsupportedDiscoveryCases: Array<{
 	name: string

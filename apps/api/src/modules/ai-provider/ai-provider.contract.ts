@@ -89,10 +89,6 @@ export const providerMetadataResponseSchema = z.object({
 	),
 })
 const modelDiscoveryResponseSchema = z.object({ models: z.array(z.string()), revision })
-const reasoningResponseSchema = z.object({
-	support: z.enum(["supported", "unsupported", "unknown"]),
-	levels: z.array(z.string()),
-})
 const testConfigurationResponseSchema = z.object({
 	results: z.array(
 		z.object({
@@ -194,17 +190,6 @@ export const discoverAiProviderModelsRoute = createRoute({
 	operationId: "discoverAiProviderModels",
 	request: { params: connectionParams },
 	responses: { 200: response(modelDiscoveryResponseSchema, "Discovered models"), ...errors },
-})
-export const discoverAiProviderReasoningRoute = createRoute({
-	...common,
-	method: "post",
-	path: "/ai-provider-connections/{connectionId}/reasoning",
-	operationId: "discoverAiProviderReasoning",
-	request: {
-		params: connectionParams,
-		body: body(z.strictObject({ modelId: z.string().trim().min(1).max(MODEL_MAX_LENGTH) })),
-	},
-	responses: { 200: response(reasoningResponseSchema, "Reasoning capabilities"), ...errors },
 })
 export const testAiProviderConfigurationRoute = createRoute({
 	...common,
