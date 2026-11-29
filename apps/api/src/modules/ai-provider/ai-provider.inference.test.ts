@@ -337,6 +337,15 @@ const rejectionCases: Array<{ levels: Array<string>; message: string }> = [
 		message: "Unsupported parameter: 'reasoning_effort' is not supported with this model",
 		levels: [],
 	},
+	{
+		message:
+			"litellm.UnsupportedParamsError: Invalid `reasoning_effort`: 'talqo-probe-effort'. Must be one of: 'minimal', 'low', 'medium', 'high', 'none', 'disable'.",
+		levels: ["minimal", "low", "medium", "high", "none", "disable"],
+	},
+	{
+		message: "Invalid reasoning_effort: 'talqo-probe-effort'. Must be one of: ['low', 'medium', 'high']",
+		levels: ["low", "medium", "high"],
+	},
 ]
 
 describe("reasoning rejection parsing", () => {
@@ -393,6 +402,30 @@ describe("reasoning probe", () => {
 			})
 			expect(body.reasoning_effort).toBe("talqo-probe-effort")
 			expect(body.max_tokens).toBe(64)
+		} finally {
+			await provider.stop(true)
+		}
+	})
+
+	it("reads levels from a LiteLLM rejection", async () => {
+		const provider = Bun.serve({
+			port: 0,
+			fetch: () =>
+				Response.json(
+					{
+						error: {
+							message:
+								"litellm.UnsupportedParamsError: Invalid `reasoning_effort`: 'talqo-probe-effort'. Must be one of: 'minimal', 'low', 'medium', 'high', 'none', 'disable'.",
+						},
+					},
+					{ status: 400 },
+				),
+		})
+		try {
+			expect(await probeReasoning(probeInput(`${provider.url.origin}/v1`))).toEqual({
+				support: "supported",
+				levels: ["minimal", "low", "medium", "high", "none", "disable"],
+			})
 		} finally {
 			await provider.stop(true)
 		}

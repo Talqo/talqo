@@ -15,8 +15,11 @@ const UNSUPPORTED_REASONING_EFFORT = "talqo-probe-effort"
 const REASONING_PROBE_OUTPUT_TOKENS = 64
 const MAX_ERROR_CAUSE_DEPTH = 3
 const MAX_REASONING_LEVELS = 16
-const REASONING_VALUES_PATTERN =
-	/\b(?:supported|valid|allowed|permitted)\s+values?\s*(?:are\s*:?|is\s*:?|:)\s*([^.;\n]+)/i
+const REASONING_VALUES_PATTERNS = [
+	/\b(?:supported|valid|allowed|permitted)\s+values?\s*(?:are\s*:?|is\s*:?|:)\s*([^.;\n]+)/i,
+	/\b(?:must|should|expected)(?:\s+to)?\s+be\s+one\s+of\s*:?\s*([^.;\n]+)/i,
+	/\bone\s+of\s*:\s*([^.;\n]+)/i,
+]
 const REASONING_PARAMETER_PATTERN = /reasoning[_-]?effort|\bthinking\b|\beffort\b/i
 const UNSUPPORTED_REASONING_PATTERN =
 	/unsupported|not supported|does(?:n't| not) support|not available|unknown parameter|unrecognized/i
@@ -49,11 +52,11 @@ function isReasoningError(error: unknown): boolean {
 }
 
 function levelsFromText(text: string): Array<string> {
-	const match = text.match(REASONING_VALUES_PATTERN)
-	if (!match?.[1]) return []
-	const levels = match[1]
+	const values = REASONING_VALUES_PATTERNS.map((pattern) => text.match(pattern)?.[1]).find(Boolean)
+	if (!values) return []
+	const levels = values
 		.split(/,|\band\b|\bor\b/i)
-		.map((value) => value.trim().replaceAll(/^['"`]+|['"`]+$/g, ""))
+		.map((value) => value.trim().replaceAll(/^[["'`\s]+|[\]"'`\s]+$/g, ""))
 		.filter((value) => REASONING_LEVEL_PATTERN.test(value) && value !== UNSUPPORTED_REASONING_EFFORT)
 	return [...new Set(levels)].slice(0, MAX_REASONING_LEVELS)
 }
