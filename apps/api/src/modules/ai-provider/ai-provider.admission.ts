@@ -1,5 +1,3 @@
-import { DEFAULT_CONCURRENCY_LIMIT } from "./ai-provider.registry.ts"
-
 type Priority = "interactive" | "background"
 type Waiter = {
 	previous?: Waiter
@@ -22,10 +20,12 @@ class ConnectionAdmission {
 	private active = 0
 	private operations = 0
 	retired = false
-	private limit = DEFAULT_CONCURRENCY_LIMIT
 	private queues: Record<Priority, Queue> = { interactive: {}, background: {} }
 
-	constructor(private onIdle: () => void) {}
+	constructor(
+		private limit: number,
+		private onIdle: () => void,
+	) {}
 
 	retain() {
 		this.operations++
@@ -93,7 +93,7 @@ export function createAdmission() {
 		update(id: string, limit: number) {
 			let connection = connections.get(id)
 			if (!connection) {
-				connection = new ConnectionAdmission(() => {
+				connection = new ConnectionAdmission(limit, () => {
 					const current = connections.get(id)
 					if (current?.retired && current.idle) connections.delete(id)
 				})

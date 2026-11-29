@@ -1,10 +1,4 @@
-import {
-	createConnection,
-	getConfiguration,
-	listConnections,
-	saveConfiguration,
-	updateConnection,
-} from "./ai-provider.service.ts"
+import { ensureConnection, getConfiguration, saveConfiguration } from "./ai-provider.service.ts"
 
 const SEED_CONNECTION_ID = "22222222-2222-4222-8222-222222222222"
 
@@ -16,18 +10,17 @@ export async function seed(): Promise<void> {
 	if (![baseURL, apiKey, textModel, embeddingModel].some(Boolean)) return
 	if (!baseURL || !apiKey || !textModel || !embeddingModel)
 		throw new Error("Seed AI provider configuration is incomplete; set all TALQO_SEED_AI_* variables")
-	const existing = (await listConnections()).find((connection) => connection.id === SEED_CONNECTION_ID)
-	const input = {
-		name: "Production",
-		providerId: "openai-compatible" as const,
-		authMode: "static" as const,
-		settings: { baseURL },
-		credentials: { apiKey },
-		concurrencyLimit: 10,
-	}
-	const connection = existing
-		? await updateConnection(existing.id, { ...input, expectedRevision: existing.revision })
-		: await createConnection(input, SEED_CONNECTION_ID)
+	const connection = await ensureConnection(
+		{
+			name: "Production",
+			providerId: "openai-compatible" as const,
+			authMode: "static" as const,
+			settings: { baseURL },
+			credentials: { apiKey },
+			concurrencyLimit: 10,
+		},
+		SEED_CONNECTION_ID,
+	)
 	const configuration = await getConfiguration()
 	await saveConfiguration({
 		expectedRevision: configuration.revision,

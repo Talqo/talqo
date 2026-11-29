@@ -43,7 +43,14 @@ export type PrepareTextOperationInput = { maxOutputTokens: number; messages: Arr
 
 type Repository = Pick<
 	typeof repositoryModule,
-	"find" | "save" | "listConnections" | "findConnection" | "createConnection" | "updateConnection" | "removeConnection"
+	| "find"
+	| "save"
+	| "listConnections"
+	| "findConnection"
+	| "createConnection"
+	| "upsertConnection"
+	| "updateConnection"
+	| "removeConnection"
 >
 const EMBEDDING_TIMEOUT_MS = 30_000
 const DISCOVERY_TIMEOUT_MS = 10_000
@@ -318,8 +325,13 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		async listConnections() {
 			return (await repository.listConnections()).map(redact)
 		},
-		async createConnection(input: CreateConnectionInput, id?: string) {
-			const saved = await repository.createConnection(storeConnection(input, undefined, id))
+		async createConnection(input: CreateConnectionInput) {
+			const saved = await repository.createConnection(storeConnection(input))
+			configureAdmission(saved)
+			return redact(saved)
+		},
+		async ensureConnection(input: CreateConnectionInput, id: string) {
+			const saved = await repository.upsertConnection(storeConnection(input, undefined, id))
 			configureAdmission(saved)
 			return redact(saved)
 		},
@@ -487,8 +499,11 @@ export async function getProviders() {
 export async function listConnections() {
 	return (await getDefaultService()).listConnections()
 }
-export async function createConnection(input: CreateConnectionInput, id?: string) {
-	return (await getDefaultService()).createConnection(input, id)
+export async function createConnection(input: CreateConnectionInput) {
+	return (await getDefaultService()).createConnection(input)
+}
+export async function ensureConnection(input: CreateConnectionInput, id: string) {
+	return (await getDefaultService()).ensureConnection(input, id)
 }
 export async function updateConnection(id: string, input: UpdateConnectionInput) {
 	return (await getDefaultService()).updateConnection(id, input)

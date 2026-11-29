@@ -20,6 +20,28 @@ export async function createConnection(connection: StoredConnection): Promise<St
 	return row
 }
 
+export async function upsertConnection(connection: StoredConnection): Promise<StoredConnection> {
+	const [row] = await db
+		.insert(aiProviderConnections)
+		.values(connection)
+		.onConflictDoUpdate({
+			target: aiProviderConnections.id,
+			set: {
+				name: connection.name,
+				providerId: connection.providerId,
+				authMode: connection.authMode,
+				settings: connection.settings,
+				credentials: connection.credentials,
+				concurrencyLimit: connection.concurrencyLimit,
+				revision: sql`${aiProviderConnections.revision} + 1`,
+				updatedAt: new Date(),
+			},
+		})
+		.returning()
+	if (!row) throw new Error("Connection upsert returned no record")
+	return row
+}
+
 export async function updateConnection(
 	connection: StoredConnection,
 	expectedRevision: number,

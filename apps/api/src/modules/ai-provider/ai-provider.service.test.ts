@@ -25,6 +25,11 @@ function memoryService() {
 				connections.set(connection.id, connection)
 				return connection
 			},
+			upsertConnection: async (connection) => {
+				const saved = { ...connection, revision: (connections.get(connection.id)?.revision ?? 0) + 1 }
+				connections.set(saved.id, saved)
+				return saved
+			},
 			updateConnection: async (connection, revision) => {
 				if (connections.get(connection.id)?.revision !== revision) return undefined
 				const saved = { ...connection, revision: revision + 1 }
