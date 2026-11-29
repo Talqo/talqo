@@ -347,6 +347,10 @@ describe("reasoning rejection parsing", () => {
 	it("ignores values named by a non-validation failure", () => {
 		expect(reasoningLevelsFromError(rejection(500, "Valid values are: low, high"))).toEqual([])
 	})
+
+	it("ignores values named by an unrelated rejection", () => {
+		expect(reasoningLevelsFromError(rejection(400, "Invalid model. Supported values are: mini, full"))).toEqual([])
+	})
 })
 
 const probeInput = (baseURL: string) => ({
@@ -378,6 +382,38 @@ describe("reasoning probe", () => {
 			})
 			expect(body.reasoning_effort).toBe("talqo-probe-effort")
 			expect(body.max_tokens).toBe(64)
+		} finally {
+			await provider.stop(true)
+		}
+	})
+
+	it("reports unsupported when the provider rejects the parameter", async () => {
+		const provider = Bun.serve({
+			port: 0,
+			fetch: () =>
+				Response.json(
+					{ error: { message: "Unsupported parameter: 'reasoning_effort' is not supported with this model" } },
+					{ status: 400 },
+				),
+		})
+		try {
+			expect(await probeReasoning(probeInput(`${provider.url.origin}/v1`))).toEqual({
+				support: "unsupported",
+				levels: [],
+			})
+		} finally {
+			await provider.stop(true)
+		}
+	})
+
+	it("reports unknown for an unrelated rejection", async () => {
+		const provider = Bun.serve({
+			port: 0,
+			fetch: () =>
+				Response.json({ error: { message: "Invalid model. Supported values are: mini, full" } }, { status: 400 }),
+		})
+		try {
+			expect(await probeReasoning(probeInput(`${provider.url.origin}/v1`))).toEqual({ support: "unknown", levels: [] })
 		} finally {
 			await provider.stop(true)
 		}

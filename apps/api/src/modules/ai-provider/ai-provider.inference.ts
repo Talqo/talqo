@@ -17,6 +17,9 @@ const MAX_ERROR_CAUSE_DEPTH = 3
 const MAX_REASONING_LEVELS = 16
 const REASONING_VALUES_PATTERN =
 	/\b(?:supported|valid|allowed|permitted)\s+values?\s*(?:are\s*:?|is\s*:?|:)\s*([^.;\n]+)/i
+const REASONING_PARAMETER_PATTERN = /reasoning[_-]?effort|\bthinking\b|\beffort\b/i
+const UNSUPPORTED_REASONING_PATTERN =
+	/unsupported|not supported|does(?:n't| not) support|not available|unknown parameter|unrecognized/i
 const REASONING_LEVEL_PATTERN = /^[a-z][a-z0-9_-]{0,39}$/i
 const CUSTOM_REASONING_PROVIDERS: ReadonlySet<AiProviderId> = new Set([
 	"openai",
@@ -38,6 +41,7 @@ function errorTexts(error: unknown, depth = 0): Array<string> {
 }
 
 function levelsFromText(text: string): Array<string> {
+	if (!REASONING_PARAMETER_PATTERN.test(text)) return []
 	const match = text.match(REASONING_VALUES_PATTERN)
 	if (!match?.[1]) return []
 	const levels = match[1]
@@ -54,6 +58,14 @@ export function reasoningLevelsFromError(error: unknown): Array<string> {
 		if (levels.length) return levels
 	}
 	return []
+}
+
+function rejectsReasoning(error: unknown): boolean {
+	if (APICallError.isInstance(error) && error.statusCode !== HTTP_STATUS.BAD_REQUEST) return false
+	return errorTexts(error).some((text) => {
+		const withoutProbeValue = text.replaceAll(UNSUPPORTED_REASONING_EFFORT, "")
+		return REASONING_PARAMETER_PATTERN.test(withoutProbeValue) && UNSUPPORTED_REASONING_PATTERN.test(withoutProbeValue)
+	})
 }
 
 export type ReasoningProbe = (
@@ -81,6 +93,7 @@ export const probeReasoning: ReasoningProbe = async (input) => {
 	} catch (error) {
 		const levels = reasoningLevelsFromError(error)
 		if (levels.length) return { support: "supported", levels }
+		if (rejectsReasoning(error)) return { support: "unsupported", levels: [] }
 	}
 	return { support: "unknown", levels: [] }
 }
