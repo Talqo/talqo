@@ -147,7 +147,7 @@ Testing goes through the same module-owned inference, admission, reasoning, and 
 
 ## Request admission
 
-The limit belongs to a saved connection. Text, embeddings, and any future small-text inference on that connection share its capacity. Different connections have independent capacity, even when they use the same provider type. Explain this scope in the operator-facing helper text.
+The limit belongs to a saved connection. Text, embeddings, and any future small-text inference on that connection share its capacity. Different connections have independent capacity, even when they use the same provider type. The operator-facing helper text states the concurrency limit and that zero means unlimited, without restating that the connection's requests share it.
 
 Accept safe nonnegative integers within the persisted integer range. Default new and migrated connections to 10. Reject negative, fractional, non-finite, and out-of-range values. Zero disables the connection's limit.
 

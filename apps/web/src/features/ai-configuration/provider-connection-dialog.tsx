@@ -20,7 +20,7 @@ import { Input } from "@talqo/ui/components/input"
 import { Label } from "@talqo/ui/components/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@talqo/ui/components/select"
 import { useQueryClient } from "@tanstack/react-query"
-import { Pencil, Plus } from "lucide-react"
+import { Lock, Pencil, Plus } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -377,14 +377,26 @@ function AuthenticationModeField({ form, provider }: { form: ConnectionDraft; pr
 function CredentialFields({ form, provider }: { form: ConnectionDraft; provider: ProviderMetadata }) {
 	const { t } = useTranslation()
 	const { draft, setDraft } = form
-	const required = form.replaceRequired || form.replacing
+	const required = form.replaceRequired || form.replaceRequested || form.replacing
 	if (draft.authMode !== "static") return null
+	if (form.connection?.hasCredentials && !form.replaceRequired && !form.replaceRequested) {
+		return (
+			<div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
+				<span className="text-muted-foreground flex items-center gap-2 text-sm">
+					<Lock aria-hidden className="size-4" />
+					{t("aiConfiguration.savedCredentials")}
+				</span>
+				<Button type="button" variant="ghost" size="sm" onClick={form.requestReplace}>
+					<Pencil aria-hidden className="size-4" />
+					{t("aiConfiguration.replaceCredentials")}
+				</Button>
+			</div>
+		)
+	}
 	return (
 		<>
-			{form.connection?.hasCredentials && (
-				<p className="text-muted-foreground text-xs">
-					{form.replaceRequired ? t("aiConfiguration.replaceRequired") : t("aiConfiguration.keepCredentialsNote")}
-				</p>
+			{form.replaceRequired && form.connection?.hasCredentials && (
+				<p className="text-muted-foreground text-xs">{t("aiConfiguration.replaceRequired")}</p>
 			)}
 			{provider.credentialFields.map((field) => (
 				<div key={field} className="space-y-2">

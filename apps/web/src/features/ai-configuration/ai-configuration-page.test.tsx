@@ -149,6 +149,15 @@ async function type(id: string, value: string) {
 	})
 	await settle()
 }
+async function typeCharacter(id: string, character: string) {
+	await act(async () => {
+		const element = input(id)
+		const next = element.value + character
+		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(element, next)
+		element.dispatchEvent(new Event("input", { bubbles: true }))
+	})
+	await settle()
+}
 function button(name: string, scope: ParentNode = document) {
 	const element = [...scope.querySelectorAll("button")].find(
 		(item) => item.getAttribute("aria-label") === name || item.textContent?.trim() === name,
@@ -216,6 +225,14 @@ describe("connection-based AI configuration", () => {
 		expect(input("ai-text-model").required).toBe(true)
 		expect(input("ai-text-reasoning").required).toBe(false)
 		expect(document.getElementById("ai-text-connection")?.getAttribute("aria-required")).toBe("true")
+	})
+	test("keeps spaces while typing a reasoning effort and trims it on blur", async () => {
+		await render()
+		for (const character of "high effort ") await typeCharacter("ai-text-reasoning", character)
+		expect(input("ai-text-reasoning").value).toBe("high effort ")
+		await act(async () => input("ai-text-reasoning").dispatchEvent(new FocusEvent("focusout", { bubbles: true })))
+		await settle()
+		expect(input("ai-text-reasoning").value).toBe("high effort")
 	})
 	test("never renders saved credentials in the model container", async () => {
 		await render()
@@ -297,14 +314,19 @@ describe("connection-based AI configuration", () => {
 		await render()
 		const edit = t("aiConfiguration.editProviderNamed", { name: "Primary" })
 		await click(edit)
+		expect(document.getElementById("connection-apiKey")).toBeNull()
+		expect(dialog().textContent).toContain(t("aiConfiguration.savedCredentials"))
+		await click(t("aiConfiguration.replaceCredentials"), dialog())
 		expect(input("connection-apiKey").value).toBe("")
-		expect(input("connection-apiKey").required).toBe(false)
+		expect(input("connection-apiKey").required).toBe(true)
 		expect(document.getElementById("connection-provider")?.hasAttribute("disabled")).toBe(true)
 		expect(document.getElementById("connection-provider")?.textContent).toContain(t("aiConfiguration.providers.openai"))
 		expect(document.getElementById("connection-provider")?.querySelector("img")).not.toBeNull()
 		await type("connection-apiKey", "discarded-secret")
 		await click(t("common.cancel"), dialog())
 		await click(edit)
+		expect(document.getElementById("connection-apiKey")).toBeNull()
+		await click(t("aiConfiguration.replaceCredentials"), dialog())
 		expect(input("connection-apiKey").value).toBe("")
 		await type("connection-name", "Renamed")
 		await submitConnection()
@@ -346,8 +368,9 @@ describe("connection-based AI configuration", () => {
 		await click(t("aiConfiguration.reloadSettings"), dialog())
 		expect(input("connection-name").value).toBe("Remote name")
 		expect(input("connection-project").value).toBe("")
-		expect(input("connection-apiKey").value).toBe("")
+		expect(document.getElementById("connection-apiKey")).toBeNull()
 		failedConnectionSave = false
+		await click(t("aiConfiguration.replaceCredentials"), dialog())
 		await type("connection-apiKey", "new-replacement")
 		await submitConnection()
 		expect(connectionSaves[1]).toMatchObject({
