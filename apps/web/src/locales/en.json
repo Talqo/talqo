@@ -225,6 +225,7 @@
 			"openaiCompatible": "OpenAI-compatible"
 		},
 		"providersDescription": "Manage connections and credentials in one place.",
+		"providersEmptyDescription": "Add a provider to choose models.",
 		"providersTitle": "Providers",
 		"reasoning": "Reasoning effort",
 		"reasoningChoices": "Show reasoning levels",

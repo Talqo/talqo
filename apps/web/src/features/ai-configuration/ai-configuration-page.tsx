@@ -21,8 +21,9 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "@talqo/ui/components/dialog"
+import { EmptyState } from "@talqo/ui/components/empty-state"
 import { useQueryClient } from "@tanstack/react-query"
-import { Layers, Link2, MessageSquareText, ScanText, Trash2 } from "lucide-react"
+import { Layers, Link2, MessageSquareText, Plug, ScanText, Trash2 } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -398,39 +399,47 @@ export function AiConfigurationPage() {
 					</CardAction>
 				</CardHeader>
 				<CardContent>
-					<div className="divide-y">
-						{connections.data.data.connections.length === 0 && (
-							<p className="text-muted-foreground">{t("aiConfiguration.noProviders")}</p>
-						)}
-						{connections.data.data.connections.map((connection) => (
-							<div key={connection.id} className="flex flex-wrap items-center gap-3 py-4 first:pt-0 last:pb-0">
-								<ProviderBrand providerId={connection.providerId} />
-								<div className="min-w-0 flex-1">
-									<p className="font-medium">{connection.name}</p>
-									<p className="text-muted-foreground text-xs wrap-anywhere">
-										{t(providerLabelKeys[connection.providerId])}
-										{connection.settings.baseURL ? ` · ${connection.settings.baseURL.replace(/^https?:\/\//, "")}` : ""}
-									</p>
+					{connections.data.data.connections.length === 0 ? (
+						<EmptyState
+							icon={Plug}
+							title={t("aiConfiguration.noProviders")}
+							description={t("aiConfiguration.providersEmptyDescription")}
+							actions={<ProviderConnectionDialog providers={metadata} />}
+						/>
+					) : (
+						<div className="divide-y">
+							{connections.data.data.connections.map((connection) => (
+								<div key={connection.id} className="flex flex-wrap items-center gap-3 py-4 first:pt-0 last:pb-0">
+									<ProviderBrand providerId={connection.providerId} />
+									<div className="min-w-0 flex-1">
+										<p className="font-medium">{connection.name}</p>
+										<p className="text-muted-foreground text-xs wrap-anywhere">
+											{t(providerLabelKeys[connection.providerId])}
+											{connection.settings.baseURL
+												? ` · ${connection.settings.baseURL.replace(/^https?:\/\//, "")}`
+												: ""}
+										</p>
+									</div>
+									<div className="text-right">
+										<p className="text-muted-foreground text-xs">{t("aiConfiguration.requestLimit")}</p>
+										<p className="text-sm">
+											{connection.concurrencyLimit === 0
+												? t("aiConfiguration.unlimited")
+												: t("aiConfiguration.atOnce", { count: connection.concurrencyLimit })}
+										</p>
+									</div>
+									<div className="flex">
+										<ProviderConnectionDialog
+											connection={connection}
+											providers={metadata}
+											embeddingConnectionId={saved.embedding?.connectionId}
+										/>
+										<RemoveConnection connection={connection} configuration={saved} />
+									</div>
 								</div>
-								<div className="text-right">
-									<p className="text-muted-foreground text-xs">{t("aiConfiguration.requestLimit")}</p>
-									<p className="text-sm">
-										{connection.concurrencyLimit === 0
-											? t("aiConfiguration.unlimited")
-											: t("aiConfiguration.atOnce", { count: connection.concurrencyLimit })}
-									</p>
-								</div>
-								<div className="flex">
-									<ProviderConnectionDialog
-										connection={connection}
-										providers={metadata}
-										embeddingConnectionId={saved.embedding?.connectionId}
-									/>
-									<RemoveConnection connection={connection} configuration={saved} />
-								</div>
-							</div>
-						))}
-					</div>
+							))}
+						</div>
+					)}
 				</CardContent>
 			</Card>
 			<ModelsEditor configuration={saved} connections={connections.data.data.connections} providers={metadata} />

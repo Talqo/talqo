@@ -229,6 +229,7 @@
 			"openaiCompatible": "Kompatibilní s OpenAI"
 		},
 		"providersDescription": "Spravujte připojení a přihlašovací údaje na jednom místě.",
+		"providersEmptyDescription": "Přidejte poskytovatele a vyberte modely.",
 		"providersTitle": "Poskytovatelé",
 		"reasoning": "Úroveň uvažování",
 		"reasoningChoices": "Zobrazit úrovně uvažování",
