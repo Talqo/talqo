@@ -1,5 +1,6 @@
 export const AI_PROVIDER_ROLES = ["text", "embedding"] as const
 export const DEFAULT_CONCURRENCY_LIMIT = 10
+// PostgreSQL `integer` upper bound; JavaScript has no named int32 maximum.
 export const MAX_CONCURRENCY_LIMIT = 2_147_483_647
 export type AiProviderRole = (typeof AI_PROVIDER_ROLES)[number]
 
