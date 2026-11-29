@@ -381,7 +381,7 @@ function CredentialFields({ form, provider }: { form: ConnectionDraft; provider:
 	if (draft.authMode !== "static") return null
 	if (form.connection?.hasCredentials && !form.replaceRequired && !form.replaceRequested) {
 		return (
-			<div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
+			<div className="h-control rounded-control px-control-padding flex items-center justify-between gap-3 border">
 				<span className="text-muted-foreground flex items-center gap-2 text-sm">
 					<Lock aria-hidden className="size-4" />
 					{t("aiConfiguration.savedCredentials")}
