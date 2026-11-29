@@ -14,7 +14,13 @@ import { describe, expect, it } from "bun:test"
 import type { AiProviderId } from "./ai-provider.registry.ts"
 
 import { createAdmission } from "./ai-provider.admission.ts"
-import { admittedTextModel, isProviderContextLimit, reasoningOptions } from "./ai-provider.inference.ts"
+import {
+	admittedTextModel,
+	isProviderContextLimit,
+	probeReasoning,
+	reasoningLevelsFromError,
+	reasoningOptions,
+} from "./ai-provider.inference.ts"
 
 type Transport = (input: string | Request | URL, init?: RequestInit) => Promise<Response>
 function transport(handler: Transport): typeof fetch {
@@ -314,5 +320,86 @@ describe("inference admission", () => {
 		const release = await pending
 		expect(cancelled).toBe(true)
 		release()
+	})
+})
+
+const rejectionCases: Array<{ levels: Array<string>; message: string }> = [
+	{
+		message:
+			"Unsupported value: 'reasoning_effort' does not support 'talqo-probe-effort' with this model. Supported values are: 'none', 'low', 'medium', 'high', and 'xhigh'.",
+		levels: ["none", "low", "medium", "high", "xhigh"],
+	},
+	{
+		message: "Invalid reasoning_effort: talqo-probe-effort. Valid values are: high, low, medium, none",
+		levels: ["high", "low", "medium", "none"],
+	},
+	{
+		message: "Unsupported parameter: 'reasoning_effort' is not supported with this model",
+		levels: [],
+	},
+]
+
+describe("reasoning rejection parsing", () => {
+	it.each(rejectionCases)("reads named levels from a rejection", ({ message, levels }) => {
+		expect(reasoningLevelsFromError(rejection(400, message))).toEqual(levels)
+	})
+
+	it("ignores values named by a non-validation failure", () => {
+		expect(reasoningLevelsFromError(rejection(500, "Valid values are: low, high"))).toEqual([])
+	})
+})
+
+const probeInput = (baseURL: string) => ({
+	providerId: "openai-compatible" as const,
+	authMode: "static" as const,
+	settings: { baseURL },
+	credentials: { apiKey: "test-secret" },
+	modelId: "model",
+	signal: AbortSignal.timeout(2000),
+})
+
+describe("reasoning probe", () => {
+	it("reads levels from a compatible provider rejection", async () => {
+		let body: Record<string, unknown> = {}
+		const provider = Bun.serve({
+			port: 0,
+			async fetch(request) {
+				body = (await request.json()) as Record<string, unknown>
+				return Response.json(
+					{ error: { message: "Invalid reasoning_effort. Valid values are: low, medium, high" } },
+					{ status: 400 },
+				)
+			},
+		})
+		try {
+			expect(await probeReasoning(probeInput(`${provider.url.origin}/v1`))).toEqual({
+				support: "supported",
+				levels: ["low", "medium", "high"],
+			})
+			expect(body.reasoning_effort).toBe("talqo-probe-effort")
+			expect(body.max_tokens).toBe(64)
+		} finally {
+			await provider.stop(true)
+		}
+	})
+
+	it("reports unknown when the provider accepts the probe", async () => {
+		const provider = Bun.serve({
+			port: 0,
+			fetch: () =>
+				Response.json({
+					id: "test",
+					object: "chat.completion",
+					created: 1,
+					model: "model",
+					choices: [{ index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
+					usage: { prompt_tokens: 1, completion_tokens: 1 },
+				}),
+		})
+		try {
+			expect(await probeReasoning(probeInput(`${provider.url.origin}/v1`))).toEqual({ support: "unknown", levels: [] })
+		} finally {
+			await provider.stop(true)
+		}
 	})
 })

@@ -26,8 +26,11 @@ import {
 import {
 	admittedEmbeddingModel,
 	admittedTextModel,
+	canProbeReasoning,
 	isProviderContextLimit,
+	probeReasoning as probeProviderReasoning,
 	reasoningOptions,
+	type ReasoningProbe,
 } from "./ai-provider.inference.ts"
 import { createProviderModel } from "./ai-provider.models.ts"
 import { getProviderDefinition, PROVIDER_DEFINITIONS } from "./ai-provider.registry.ts"
@@ -60,6 +63,7 @@ const MAX_TOOL_STEPS = 5
 type Vault = ReturnType<typeof createCredentialVault>
 type ServiceDependencies = {
 	discover(input: DiscoveryRequest): Promise<Array<string>>
+	probeReasoning: ReasoningProbe
 	repository: Repository
 	vault: Vault
 }
@@ -397,12 +401,17 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 			const signal = AbortSignal.timeout(DISCOVERY_TIMEOUT_MS)
 			const release = await admission.acquire(connection.id, signal)
 			try {
-				return await discoverProviderReasoning({
-					...connection,
-					modelId,
+				const request = {
+					authMode: connection.authMode,
 					credentials: credentialsFor(connection),
+					modelId,
+					providerId: connection.providerId,
+					settings: connection.settings,
 					signal,
-				})
+				}
+				return canProbeReasoning(connection.providerId)
+					? await dependencies.probeReasoning(request)
+					: await discoverProviderReasoning(request)
 			} finally {
 				release()
 			}
@@ -487,6 +496,7 @@ async function getDefaultService() {
 	]).then(([{ env }, repository, { createCredentialVault }]) =>
 		createAiProviderService({
 			discover: discoverProviderModels,
+			probeReasoning: probeProviderReasoning,
 			repository,
 			vault: createCredentialVault(env.APP_SECRET, "talqo:ai-provider-credentials:v1"),
 		}),

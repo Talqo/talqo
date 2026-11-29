@@ -118,7 +118,7 @@ Discovery belongs to a saved connection, not a text or embedding credential role
 
 Share model-list results between selections using the same connection. Key results by connection and its current revision, and discard stale responses after a connection or selected model changes. Keep caches free of secrets.
 
-Reasoning discovery reports supported levels when documented provider metadata or a public SDK capability API supplies them. It distinguishes known support, known lack of support, and unknown support. Unknown is not equivalent to unsupported. Do not import private SDK catalogs, add a required external catalog service, infer capabilities solely from arbitrary deployment names, or send billable generation probes.
+Reasoning discovery reports supported levels when documented provider metadata or a public SDK capability API supplies them, or when a provider names its accepted values in a rejection. It distinguishes known support, known lack of support, and unknown support. Unknown is not equivalent to unsupported. Do not import private SDK catalogs, add a required external catalog service, or infer capabilities solely from arbitrary deployment names. A rejection probe sends one minimal request, uses only the values the rejection names, ignores any generated output, and never retries.
 
 The reasoning control:
 

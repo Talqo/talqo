@@ -2,12 +2,89 @@ import type { EmbeddingModelV4, LanguageModelV4, SharedV4ProviderOptions } from 
 
 import { HTTP_STATUS } from "@/http/status.ts"
 import { APICallError } from "@ai-sdk/provider"
-import { RetryError } from "ai"
+import { generateText, RetryError } from "ai"
 
 import type { createAdmission } from "./ai-provider.admission.ts"
+import type { DiscoveryRequest, ReasoningCapabilities } from "./ai-provider.discovery.ts"
 import type { AiProviderId } from "./ai-provider.registry.ts"
 
+import { createProviderModel } from "./ai-provider.models.ts"
+
 const portableEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const
+// No provider accepts this value; a rejection names the values it does accept.
+const REASONING_PROBE_EFFORT = "talqo-probe-effort"
+const REASONING_PROBE_OUTPUT_TOKENS = 64
+const MAX_ERROR_CAUSE_DEPTH = 3
+const MAX_REASONING_LEVELS = 16
+const REASONING_VALUES_PATTERN =
+	/\b(?:supported|valid|allowed|permitted)\s+values?\s*(?:are\s*:?|is\s*:?|:)\s*([^.;\n]+)/i
+const REASONING_LEVEL_PATTERN = /^[a-z][a-z0-9_-]{0,39}$/i
+const CUSTOM_REASONING_PROVIDERS: ReadonlySet<AiProviderId> = new Set([
+	"openai",
+	"azure",
+	"openai-compatible",
+	"amazon-bedrock",
+])
+
+export function canProbeReasoning(providerId: AiProviderId): boolean {
+	return CUSTOM_REASONING_PROVIDERS.has(providerId)
+}
+
+function errorTexts(error: unknown, depth = 0): Array<string> {
+	if (depth > MAX_ERROR_CAUSE_DEPTH || !(error instanceof Error)) return []
+	const texts = [error.message]
+	if (APICallError.isInstance(error) && error.responseBody) texts.push(error.responseBody)
+	if (error.cause) texts.push(...errorTexts(error.cause, depth + 1))
+	return texts
+}
+
+function levelsFromText(text: string): Array<string> {
+	const match = text.match(REASONING_VALUES_PATTERN)
+	if (!match?.[1]) return []
+	const levels = match[1]
+		.split(/,|\band\b|\bor\b/i)
+		.map((value) => value.trim().replaceAll(/^['"`]+|['"`]+$/g, ""))
+		.filter((value) => REASONING_LEVEL_PATTERN.test(value) && value !== REASONING_PROBE_EFFORT)
+	return [...new Set(levels)].slice(0, MAX_REASONING_LEVELS)
+}
+
+export function reasoningLevelsFromError(error: unknown): Array<string> {
+	if (APICallError.isInstance(error) && error.statusCode !== HTTP_STATUS.BAD_REQUEST) return []
+	for (const text of errorTexts(error)) {
+		const levels = levelsFromText(text)
+		if (levels.length) return levels
+	}
+	return []
+}
+
+export type ReasoningProbe = (
+	input: DiscoveryRequest & { modelId: string; signal: AbortSignal },
+) => Promise<ReasoningCapabilities>
+
+export const probeReasoning: ReasoningProbe = async (input) => {
+	const model = createProviderModel({
+		authMode: input.authMode,
+		credentials: input.credentials,
+		modelId: input.modelId,
+		providerId: input.providerId,
+		role: "text",
+		settings: input.settings,
+	})
+	try {
+		await generateText({
+			model,
+			prompt: "hi",
+			maxOutputTokens: REASONING_PROBE_OUTPUT_TOKENS,
+			maxRetries: 0,
+			abortSignal: input.signal,
+			providerOptions: nativeReasoning[input.providerId](REASONING_PROBE_EFFORT),
+		})
+	} catch (error) {
+		const levels = reasoningLevelsFromError(error)
+		if (levels.length) return { support: "supported", levels }
+	}
+	return { support: "unknown", levels: [] }
+}
 
 export function isProviderContextLimit(error: unknown): boolean {
 	if (
