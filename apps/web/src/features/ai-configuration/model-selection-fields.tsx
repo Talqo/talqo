@@ -167,7 +167,10 @@ function ReasoningField({
 			<Input
 				id={id}
 				value={value.reasoningEffort ?? ""}
-				onChange={(event) => onChange({ ...value, reasoningEffort: event.target.value || null })}
+				onChange={(event) => {
+					const reasoningEffort = event.target.value
+					onChange({ ...value, reasoningEffort: reasoningEffort.trim() ? reasoningEffort : null })
+				}}
 				onBlur={(event) => onChange({ ...value, reasoningEffort: event.target.value.trim() || null })}
 				placeholder={t("aiConfiguration.providerDefault")}
 				disabled={disabled || !value.connectionId}

@@ -239,6 +239,22 @@ describe("connection-based AI configuration", () => {
 		await settle()
 		expect(input("ai-text-reasoning").value).toBe("high effort")
 	})
+	test("drops a whitespace-only reasoning effort before testing", async () => {
+		await render()
+		await type("ai-text-reasoning", "   ")
+		expect(input("ai-text-reasoning").value).toBe("")
+		await act(async () =>
+			harness.host.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+		)
+		await settle()
+		expect(testedDrafts).toEqual([
+			{
+				text: { connectionId: "one", modelId: "chat", reasoningEffort: null },
+				embedding: { connectionId: "one", modelId: "embed", reasoningEffort: null },
+				smallText: null,
+			},
+		])
+	})
 	test("never renders saved credentials in the model container", async () => {
 		await render()
 		expect(harness.host.querySelector('input[type="password"]')).toBeNull()
@@ -347,6 +363,27 @@ describe("connection-based AI configuration", () => {
 			},
 		])
 		expect(harness.host.textContent).toContain("Renamed")
+	})
+	test("stops sending a typed secret once the credential fields hide", async () => {
+		connections = connections.map((connection) => ({ ...connection, settings: { project: "kept" } }))
+		await render()
+		await click(t("aiConfiguration.editProviderNamed", { name: "Primary" }))
+		await type("connection-project", "temporary")
+		await type("connection-apiKey", "stale-secret")
+		expect(input("connection-apiKey").value).toBe("stale-secret")
+		await type("connection-project", "kept")
+		expect(document.getElementById("connection-apiKey")).toBeNull()
+		await submitConnection()
+		expect(connectionSaves).toEqual([
+			{
+				name: "Primary",
+				providerId: "openai",
+				authMode: "static",
+				settings: { project: "kept" },
+				concurrencyLimit: 10,
+				expectedRevision: 1,
+			},
+		])
 	})
 	test("retains a failed replacement draft across refetches and reloads only explicitly", async () => {
 		await render()

@@ -32,6 +32,7 @@ export function useConnectionDraft(initialConnection?: ProviderConnection) {
 	const changedSettings = !!connection && !sameStringRecord(connection.settings, draft.settings)
 	const replaceRequired = !connection?.hasCredentials || changedSettings || connection.authMode !== draft.authMode
 	const replacing = Object.values(draft.credentials).some((value) => value.length > 0)
+	const credentialsVisible = !connection?.hasCredentials || replaceRequired || replaceRequested
 
 	return {
 		connection,
@@ -56,7 +57,7 @@ export function useConnectionDraft(initialConnection?: ProviderConnection) {
 			authMode: draft.authMode,
 			settings: draft.settings,
 			concurrencyLimit: Number(draft.limit),
-			...(draft.authMode === "static" && replacing ? { credentials: draft.credentials } : {}),
+			...(draft.authMode === "static" && credentialsVisible && replacing ? { credentials: draft.credentials } : {}),
 		},
 	}
 }
