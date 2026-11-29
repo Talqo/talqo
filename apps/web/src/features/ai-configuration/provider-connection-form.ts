@@ -24,14 +24,6 @@ function connectionDraft(connection?: ProviderConnection) {
 	}
 }
 
-function canEditCredentials(
-	connection: ProviderConnection | undefined,
-	replaceRequired: boolean,
-	replaceRequested: boolean,
-) {
-	return !connection?.hasCredentials || replaceRequired || replaceRequested
-}
-
 function connectionPayload(
 	draft: ReturnType<typeof connectionDraft>,
 	credentialsEditable: boolean,
@@ -55,7 +47,7 @@ export function useConnectionDraft(initialConnection?: ProviderConnection) {
 	const changedSettings = !!connection && !sameStringRecord(connection.settings, draft.settings)
 	const replaceRequired = !connection?.hasCredentials || changedSettings || connection.authMode !== draft.authMode
 	const replacing = Object.values(draft.credentials).some((value) => value.length > 0)
-	const credentialsEditable = canEditCredentials(connection, replaceRequired, replaceRequested)
+	const credentialsEditable = replaceRequired || replaceRequested
 
 	return {
 		connection,
