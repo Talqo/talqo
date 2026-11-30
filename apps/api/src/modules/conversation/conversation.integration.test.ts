@@ -1973,7 +1973,7 @@ async function testChat(
 	instance: ReturnType<typeof customService>,
 	input: { agentId: string; conversationId?: string; operatorId: string; requestId?: string; text?: string },
 ) {
-	const events: ChatEvent[] = []
+	const events: Array<ChatEvent> = []
 	const sent = await instance.sendFromDashboard(
 		{
 			agentId: input.agentId,

@@ -1,10 +1,10 @@
 import { expect } from "@playwright/test"
 
 import { test } from "./application"
-import { web } from "./i18n"
+import { web, widget } from "./i18n"
 import { ADMIN, openDashboard } from "./log-in"
 
-test("operator tests an agent without an embed, and the chat stays out of Conversations", async ({
+test("operator tests an agent in the embed's own chat, and the chat stays out of Conversations", async ({
 	page,
 	agent,
 	application,
@@ -13,18 +13,22 @@ test("operator tests an agent without an embed, and the chat stays out of Conver
 	const providerControl = `${application.providerOrigin}/control`
 	await expect(await adminRequest.post(`${providerControl}/reset`)).toBeOK()
 	try {
-		await openDashboard(page, ADMIN, `/dashboard/agent/${agent.id}?tab=test-chat`)
-		const message = page.getByRole("textbox", { name: web("testChat.messageLabel") })
+		await openDashboard(page, ADMIN, `/dashboard/agent/${agent.id}`)
+		await page.getByRole("button", { name: web("testChat.open") }).click()
+		const dialog = page.getByRole("dialog")
+		const message = dialog.getByRole("textbox", { name: widget("messageLabel") })
 
 		await message.fill("Give me the first answer")
 		await message.press("Enter")
-		await expect(page.getByText("First", { exact: true })).toBeVisible()
-		await expect(page.getByRole("button", { name: web("testChat.stop") })).toBeVisible()
-		await expect(await adminRequest.post(`${providerControl}/release`)).toBeOK()
+		await expect(dialog.getByText("First", { exact: true })).toBeVisible()
 
-		await expect(page.getByText("First streamed answer.", { exact: true })).toBeVisible()
-		await expect(page.getByText(web("testChat.you"), { exact: true })).toBeVisible()
-		await expect(message).toHaveValue("")
+		// Closing the chat and switching tabs keeps the reply streaming, like closing the widget on a site.
+		await page.keyboard.press("Escape")
+		await page.getByRole("tab", { name: web("agentConfig.tabMcp") }).click()
+		await expect(await adminRequest.post(`${providerControl}/release`)).toBeOK()
+		await page.getByRole("button", { name: widget("openChat") }).click()
+		await expect(dialog.getByText("First streamed answer.", { exact: true })).toBeVisible()
+
 		const conversations = await adminRequest.get("/api/conversations", { params: { agentId: agent.id } })
 		await expect(conversations).toBeOK()
 		expect(await conversations.json()).toMatchObject({ total: 0 })

@@ -2468,13 +2468,13 @@ describe("chat storage", () => {
 		}
 	})
 	test("keeps a transport-addressed chat without an embed token in memory only", async () => {
-		const writes: string[] = []
+		const writes: Array<string> = []
 		Object.defineProperty(globalThis, "localStorage", {
 			configurable: true,
 			value: { getItem: () => null, setItem: (name: string) => writes.push(name), removeItem: () => undefined },
 		})
 		try {
-			const contexts: (string | undefined)[] = []
+			const contexts: Array<string | undefined> = []
 			const client = createChatClient({
 				apiUrl: "https://api.example.test",
 				randomUUID: () => CREDENTIAL,

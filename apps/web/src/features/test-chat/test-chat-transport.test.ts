@@ -13,7 +13,7 @@ function requestUrl(input: RequestInfo | URL): string {
 
 describe("createTestChatTransport", () => {
 	test("addresses the agent's test-chat routes with the session cookie, never a bearer token", async () => {
-		const calls: { url: string; init: RequestInit | undefined }[] = []
+		const calls: Array<{ url: string; init: RequestInit | undefined }> = []
 		const responses = [
 			new Response(JSON.stringify({ messages: [] }), { headers: { "Content-Type": "application/json" } }),
 			new Response('event: chat\ndata: {"version":1,"type":"terminal","outcome":"completed"}\n\n', {

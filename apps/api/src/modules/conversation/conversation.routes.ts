@@ -69,7 +69,7 @@ async function streamChat(
 	c: Context,
 	start: (emit: (event: ChatEvent) => void) => Promise<StartedChat>,
 ): Promise<Response> {
-	const pending: Uint8Array[] = []
+	const pending: Array<Uint8Array> = []
 	let controller: ReadableStreamDefaultController<Uint8Array> | undefined
 	const toolCounts: ToolCounts = { calls: 0, failures: 0 }
 	const emit = (event: ChatEvent) => {

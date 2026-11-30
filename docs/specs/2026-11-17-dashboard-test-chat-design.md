@@ -11,8 +11,8 @@ Implement FR-2.13: an operator tests an agent through a live chat on the agent p
 | Access | `agents:manage` on the agent. Each test conversation is private to the operator who started it. |
 | Visibility | Stored through the normal conversation pipeline, but excluded from the Conversations list and from conversation and message statistics. Token usage counts toward the agent's usage because it is real provider spend. |
 | Limits | Exempt from the per-network daily question allowance. Keeps one active response per conversation, the input-length bound, and output caps. Concurrent generations per operator and agent are capped by the existing `TALQO_CHAT_MAX_CONCURRENT_GENERATIONS_PER_IP` value. |
-| UI | A "Test chat" tab on the agent detail page, built in `apps/web` on `@talqo/sdk`. It needs no embed, ignores embed appearance, and does not touch the widget. |
-| Persistence across reload | None. The dashboard uses SDK memory storage, so a reload starts a new test chat; the abandoned one remains hidden and keeps its usage. |
+| UI | A "Test chat" button on the agent page mounts the widget's own chat bundle (`widget-chat.js`), so operators test the exact chat visitors get. Only the transport differs. It needs no embed and uses the default appearance. |
+| Persistence | For the life of the agent page: switching tabs keeps the chat and any reply in progress. The client uses SDK memory storage, so a reload or leaving the agent starts a new test chat; the abandoned one remains hidden and keeps its usage. |
 
 ## Data Model
 
@@ -58,17 +58,15 @@ Repository queries backing `listConversations`, `findConversationByReference`, a
 
 ## Web
 
-- `features/test-chat/`: the SDK fetch transport with `endpoints` built from the generated route URLs and cookie credentials, plus a `TestChatCard` that owns the client for its subscription lifetime (StrictMode-safe).
-- The card reuses `Transcript` for messages and adds a composer, Stop, Retry, and New chat, with localized states for SDK errors (provider unavailable, conversation full, busy, lost access, generic failure) and tool activity. A rejected message keeps its draft.
-- Only `ai_provider:manage` can read provider health, so the tab does not pre-check it: a missing or failing provider surfaces on send as the provider error, with a pointer to the AI provider settings.
-- Unsaved configuration edits are not used; the tab says the chat uses the saved configuration.
+- `features/test-chat/test-chat-transport.ts`: the SDK fetch transport with `endpoints` built from the generated route URLs and cookie credentials.
+- `features/test-chat/test-chat-button.tsx`: loads `widget-chat.js` from the same place as the embed snippet's `widget.js` (`VITE_WIDGET_CDN_URL`, else the dashboard origin), then calls its `mount` in connected mode with a memory-only SDK client over that transport. The widget owns every chat state, control, and error message, so there is no dashboard-side chat UI. The mount lives until the agent page unmounts.
+- Only `ai_provider:manage` can read provider health, so there is no pre-check: a missing or failing provider surfaces on send through the widget's provider error.
 - The web Orval config disables `forceSuccessResponse` for the SSE operation only, because the generated success path cannot type an event stream.
-- Locale keys added to every web locale.
 
 ## Failure Behavior
 
 - Provider missing or unusable: pre-stream `provider-error`, rendered with a pointer to the AI provider settings; the draft is kept.
-- Lost `agents:manage` mid-session: next request answers 403; the tab shows the access-denied state.
+- Lost `agents:manage` mid-session: the next request answers 403, shown as the widget's generic error.
 - Agent deletion: conversations cascade as today; in-flight generations abort through the existing poller.
 - Operator deletion: conversation becomes unreachable, usage retained.
 
@@ -77,6 +75,6 @@ Repository queries backing `listConversations`, `findConversationByReference`, a
 - Integration (`conversation.integration.test.ts`): dashboard send streams and persists; daily allowance not consumed; per-operator concurrency; another operator and another agent get not-found; dashboard conversations absent from list, transcript lookup, and conversation/message counts; usage recorded; operator deletion keeps usage.
 - Access: route without `agents:manage` answers 403.
 - SDK unit tests: transport-only client without an embed token, memory storage enforced, fetch transport rejects a missing token.
-- Web component tests: send/stream/stop/retry/new chat, error states, provider-missing state.
-- E2E: operator opens an agent with no embeds, sends a message, receives the fake-provider reply.
+- Web component tests: the button mounts the widget chat bundle in connected mode, disposes it with the page, recovers from a failed bundle load, and is offered to managers only.
+- E2E: operator opens the test chat on an agent with no embeds, sends a message, closes the chat and switches tabs, and still receives the fake-provider reply.
 - Contracts regenerated for web and SDK clients; SRS FR-2.13 marked Done; ERD updated for the new columns.

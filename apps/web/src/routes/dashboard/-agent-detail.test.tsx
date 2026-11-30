@@ -572,7 +572,6 @@ describe("agent tabs", () => {
 			t("agentConfig.tabContext"),
 			t("agentConfig.tabEmbeds"),
 			t("agentConfig.tabMcp"),
-			t("agentConfig.tabTestChat"),
 		]) {
 			expect(button(label)).toBeDefined()
 		}
@@ -587,13 +586,15 @@ describe("agent tabs", () => {
 		expect(host.textContent).toContain(t("embedSetup.agentPanelDescription"))
 	})
 
-	test("hides test chat from readers and falls back to configuration for its link", async () => {
-		agentPermissions = ["agents:read"]
-		await renderPage(`/dashboard/agent/${AGENT_ID}?tab=test-chat`)
+	test("offers the test chat to managers", async () => {
+		await renderPage()
+		expect(button(t("testChat.open"))).toBeDefined()
+	})
 
-		expect(() => button(t("agentConfig.tabTestChat"))).toThrow()
-		expect(button(t("agentConfig.tabConfiguration")).getAttribute("aria-selected")).toBe("true")
-		expect(nameInput().readOnly).toBe(true)
+	test("hides the test chat from readers", async () => {
+		agentPermissions = ["agents:read"]
+		await renderPage()
+		expect(() => button(t("testChat.open"))).toThrow()
 	})
 })
 
