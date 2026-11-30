@@ -102,6 +102,7 @@
       "dependencies": {
         "@base-ui/react": "1.9.0",
         "@hookform/resolvers": "7.0.8",
+        "@talqo/sdk": "workspace:*",
         "@talqo/shared": "workspace:*",
         "@talqo/ui": "workspace:*",
         "@tanstack/react-query": "^5.108.2",
