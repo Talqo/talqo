@@ -11,6 +11,7 @@ import {
 	WIDGET_POSITIONS,
 	WIDGET_THEMES,
 } from "@talqo/shared/widget-appearance"
+import { isSvgDocument, WIDGET_ICON_MAX_BYTES, WIDGET_ICON_MAX_KB } from "@talqo/shared/widget-icon"
 
 import { EMBED_NAME_MAX_LENGTH } from "./embed.service.ts"
 
@@ -37,6 +38,15 @@ const schemeInputSchema = z
 		path: ["text"],
 	})
 
+const iconSchema = z
+	.string()
+	.refine((markup) => new TextEncoder().encode(markup).byteLength <= WIDGET_ICON_MAX_BYTES, {
+		message: `The icon must be at most ${WIDGET_ICON_MAX_KB} KB`,
+	})
+	.refine(isSvgDocument, { message: "The icon must be an SVG document" })
+	.nullable()
+	.openapi({ description: "SVG markup for the launcher icon, or null for the default mark" })
+
 const appearanceInputSchema = z.object({
 	light: schemeInputSchema,
 	dark: schemeInputSchema,
@@ -45,6 +55,7 @@ const appearanceInputSchema = z.object({
 	theme: z.enum(WIDGET_THEMES),
 	themeToggle: z.boolean(),
 	language: z.enum(SUPPORTED_LANGUAGES),
+	icon: iconSchema,
 })
 
 const schemeResponseSchema = z
@@ -67,6 +78,8 @@ const appearanceResponseSchema = z
 		theme: z.enum(WIDGET_THEMES),
 		themeToggle: z.boolean(),
 		language: z.string(),
+		// Render only as an image (`data:image/svg+xml,...`), never as inline markup.
+		icon: z.string().nullable(),
 	})
 	.openapi("EmbedAppearance")
 

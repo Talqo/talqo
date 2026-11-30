@@ -44,7 +44,8 @@ export const CreateEmbedBody = zod.object({
   "launcherSize": zod.enum(['small', 'medium', 'large']),
   "theme": zod.enum(['system', 'light', 'dark']),
   "themeToggle": zod.boolean(),
-  "language": zod.enum(['en', 'cs'])
+  "language": zod.enum(['en', 'cs']),
+  "icon": zod.string().nullable().describe('SVG markup for the launcher icon, or null for the default mark')
 })
 })
 
