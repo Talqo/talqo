@@ -34,6 +34,8 @@ const schemeInputSchema = z
 
 const iconSchema = z
 	.string()
+	// Characters never outnumber UTF-8 bytes, so this cheap cap runs before the exact byte check.
+	.max(WIDGET_ICON_MAX_BYTES)
 	.refine((markup) => new TextEncoder().encode(markup).byteLength <= WIDGET_ICON_MAX_BYTES, {
 		message: `The icon must be at most ${WIDGET_ICON_MAX_KB} KB`,
 	})

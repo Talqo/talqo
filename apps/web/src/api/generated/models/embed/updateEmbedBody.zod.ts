@@ -19,6 +19,8 @@ export const updateEmbedBodyAppearanceDarkTextOnPrimaryRegExp = new RegExp('^#[0
 export const updateEmbedBodyAppearanceDarkBackgroundRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const updateEmbedBodyAppearanceDarkSurfaceRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const updateEmbedBodyAppearanceDarkTextRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const updateEmbedBodyAppearanceIconMax = 65536;
+
 
 export const UpdateEmbedBody = zod.object({
   "agentId": zod.string().min(1),
@@ -42,7 +44,7 @@ export const UpdateEmbedBody = zod.object({
   "theme": zod.enum(['system', 'light', 'dark']),
   "themeToggle": zod.boolean(),
   "language": zod.enum(['en', 'cs']),
-  "icon": zod.string().nullable().describe('SVG markup for the launcher icon, or null for the default mark')
+  "icon": zod.string().max(updateEmbedBodyAppearanceIconMax).nullable().describe('SVG markup for the launcher icon, or null for the default mark')
 })
 })
 
