@@ -585,6 +585,17 @@ describe("agent tabs", () => {
 		expect(router.state.location.search).toEqual({ tab: "embeds" })
 		expect(host.textContent).toContain(t("embedSetup.agentPanelDescription"))
 	})
+
+	test("offers the test chat to managers", async () => {
+		await renderPage()
+		expect(button(t("testChat.open"))).toBeDefined()
+	})
+
+	test("hides the test chat from readers", async () => {
+		agentPermissions = ["agents:read"]
+		await renderPage()
+		expect(() => button(t("testChat.open"))).toThrow()
+	})
 })
 
 describe("agent embeds panel", () => {

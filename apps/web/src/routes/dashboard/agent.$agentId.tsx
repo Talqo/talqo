@@ -31,6 +31,7 @@ import { EMBED_FORM_DEFAULTS } from "@/features/embeds/embed-appearance-form"
 import { McpConnectionsCard } from "@/features/mcp/mcp-connections-card"
 import { clearAgentContent } from "@/features/permissions/clear-agent-content"
 import { requirePermission } from "@/features/permissions/require-permission"
+import { TestChatButton } from "@/features/test-chat/test-chat-button"
 import { nextDefaultName } from "@/lib/default-name"
 import { getProblemMessage } from "@/lib/problem-message"
 import { useDirtyFormGuard } from "@/lib/use-dirty-form-guard"
@@ -739,7 +740,11 @@ function AgentConfigPage() {
 	return (
 		<div className="space-y-6">
 			<BackLink t={t} />
-			<PageHeader title={agent.name} description={canManage ? t("agentConfig.subheading") : undefined} />
+			<PageHeader
+				title={agent.name}
+				description={canManage ? t("agentConfig.subheading") : undefined}
+				actions={canManage && <TestChatButton key={agentId} agentId={agentId} title={agent.name} />}
+			/>
 			<AgentDetailTabs
 				agentId={agentId}
 				agent={agent}

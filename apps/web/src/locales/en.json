@@ -686,5 +686,9 @@
 		"savingRoles": "Saving…",
 		"subheading": "See who can sign in, what roles they have, and manage their accounts.",
 		"switcherLabel": "Team and roles"
+	},
+	"testChat": {
+		"loadFailed": "The chat could not be loaded. Reload the page and try again.",
+		"open": "Test chat"
 	}
 }

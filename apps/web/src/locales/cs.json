@@ -694,5 +694,9 @@
 		"savingRoles": "Ukládání…",
 		"subheading": "Zobrazte, kdo se může přihlásit, jaké má role, a spravujte jejich účty.",
 		"switcherLabel": "Tým a role"
+	},
+	"testChat": {
+		"loadFailed": "Chat se nepodařilo načíst. Obnovte stránku a zkuste to znovu.",
+		"open": "Vyzkoušet chat"
 	}
 }
