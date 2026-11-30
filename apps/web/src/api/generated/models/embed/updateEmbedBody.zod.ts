@@ -41,7 +41,8 @@ export const UpdateEmbedBody = zod.object({
   "position": zod.enum(['bottom-right', 'bottom-left']),
   "theme": zod.enum(['system', 'light', 'dark']),
   "themeToggle": zod.boolean(),
-  "language": zod.enum(['en', 'cs'])
+  "language": zod.enum(['en', 'cs']),
+  "icon": zod.string().nullable().describe('SVG markup for the launcher icon, or null for the default mark')
 })
 })
 

@@ -80,6 +80,7 @@ function toEmbed(row: EmbedRow): Embed {
 			themeToggle: row.themeToggleEnabled,
 			// Widened on read: a since-dropped language must not make the row unreadable.
 			language: isSupportedLanguage(row.language) ? row.language : DEFAULT_WIDGET_APPEARANCE.language,
+			icon: row.iconSvg,
 		},
 	}
 }
@@ -100,6 +101,7 @@ function toColumns(appearance: WidgetAppearance) {
 		theme: appearance.theme,
 		themeToggleEnabled: appearance.themeToggle,
 		language: appearance.language,
+		iconSvg: appearance.icon,
 	}
 }
 

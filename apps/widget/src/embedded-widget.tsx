@@ -1,6 +1,7 @@
 import type { ActiveTool, ChatClient, ChatMessage, ChatSnapshot } from "@talqo/sdk"
 import type { WidgetAppearance, WidgetAppearanceInput, WidgetPosition } from "@talqo/shared/widget-appearance"
 
+import { svgDataUrl } from "@talqo/shared/widget-icon"
 import logoUrl from "@talqo/ui/assets/logo.svg"
 import { cn } from "@talqo/ui/lib/utils"
 import {
@@ -246,6 +247,29 @@ function createChatActions(
 	return { startNewChat, cancel, retry }
 }
 
+// An <img>, never inline markup, so an operator's SVG cannot run script; a broken one falls back to the Talqo mark.
+function LauncherIcon({ icon }: { icon: string | null }) {
+	const [failed, setFailed] = useState<string | null>(null)
+	if (icon && failed !== icon) {
+		return (
+			<img
+				src={svgDataUrl(icon)}
+				alt=""
+				aria-hidden="true"
+				className="tw:size-7 tw:object-contain"
+				onError={() => setFailed(icon)}
+			/>
+		)
+	}
+	return (
+		<span
+			aria-hidden="true"
+			className="tw:size-7 tw:bg-current tw:mask-(--talqo-logo) tw:mask-contain tw:mask-center tw:mask-no-repeat"
+			style={LOGO_MASK}
+		/>
+	)
+}
+
 function WidgetChat({
 	title,
 	appearance,
@@ -351,11 +375,7 @@ function WidgetChat({
 				aria-haspopup="dialog"
 				className="tw:flex tw:size-12 tw:items-center tw:justify-center tw:rounded-full tw:bg-primary tw:text-primary-foreground tw:shadow-lg tw:transition-transform tw:hover:scale-105"
 			>
-				<span
-					aria-hidden="true"
-					className="tw:size-7 tw:bg-current tw:mask-(--talqo-logo) tw:mask-contain tw:mask-center tw:mask-no-repeat"
-					style={LOGO_MASK}
-				/>
+				<LauncherIcon icon={appearance.icon} />
 			</button>
 		</div>
 	)

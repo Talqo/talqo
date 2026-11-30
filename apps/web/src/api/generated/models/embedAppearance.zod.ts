@@ -13,7 +13,8 @@ export const EmbedAppearance = zod.object({
   "position": zod.enum(['bottom-right', 'bottom-left']),
   "theme": zod.enum(['system', 'light', 'dark']),
   "themeToggle": zod.boolean(),
-  "language": zod.string()
+  "language": zod.string(),
+  "icon": zod.string().nullable()
 });
 
 export type EmbedAppearance = zod.input<typeof EmbedAppearance>;

@@ -23,6 +23,8 @@ export type WidgetAppearance = {
 	theme: WidgetTheme
 	themeToggle: boolean
 	language: SupportedLanguage
+	/** The operator's launcher icon as SVG markup, or null for the Talqo mark. Rendered only through `<img>`. */
+	icon: string | null
 }
 
 /** As it arrives from an untrusted source; nothing is validated until the widget resolves it. */
@@ -58,6 +60,7 @@ export const DEFAULT_WIDGET_APPEARANCE: WidgetAppearance = {
 	theme: "system",
 	themeToggle: false,
 	language: "en",
+	icon: null,
 }
 
 // Six-digit only: other notations would need normalising before reaching a custom property.
