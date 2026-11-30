@@ -42,6 +42,7 @@ const INITIAL_EMBED: Embed = {
 		theme: "system",
 		themeToggle: false,
 		language: "en",
+		icon: null,
 	},
 }
 const DEFAULT_AGENT_PERMISSIONS = ["agents:read", "agents:manage"]
@@ -125,8 +126,10 @@ async function respond(request: RequestInfo | URL, init?: RequestInit): Promise<
 		updates.push(JSON.parse(body))
 		const failure = updateFailures.shift()
 		if (failure) return failure
-		currentEmbed = SAVED_EMBED
-		return json({ embed: SAVED_EMBED })
+		// Like the API, the saved appearance is whatever was sent, icon included.
+		const sent = JSON.parse(body) as { appearance: Embed["appearance"] }
+		currentEmbed = { ...SAVED_EMBED, appearance: { ...SAVED_EMBED.appearance, icon: sent.appearance.icon } }
+		return json({ embed: currentEmbed })
 	}
 	throw new Error(`Unexpected request ${method} ${url}`)
 }
@@ -316,6 +319,7 @@ describe("embed appearance saving", () => {
 				theme: "system",
 				themeToggle: false,
 				language: "en",
+				icon: null,
 			},
 		})
 		expect(input("#widget-name").value).toBe("Saved by server")
@@ -716,6 +720,94 @@ describe("embed appearance controls", () => {
 				language: "cs",
 			},
 		})
+	})
+})
+
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg"/>'
+const SVG_SRC = "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E"
+
+function iconImage(): HTMLImageElement {
+	const found = host.querySelector<HTMLImageElement>(
+		`img[alt="${t("embedSetup.iconCustomAlt")}"], img[alt="${t("embedSetup.iconDefaultAlt")}"]`,
+	)
+	if (!found) throw new Error("Icon preview not rendered")
+	return found
+}
+
+async function pickIcon(file: File) {
+	const picker = input("input[type=file]")
+	Object.defineProperty(picker, "files", { configurable: true, value: [file] })
+	await act(async () => picker.dispatchEvent(new Event("change", { bubbles: true })))
+	await settle()
+	await settle()
+}
+
+function alerts(): Array<string> {
+	return [...host.querySelectorAll("[role='alert']")].map((element) => element.textContent ?? "")
+}
+
+function sentIcons(): Array<string | null> {
+	return updates.map((update) => (update as { appearance: Embed["appearance"] }).appearance.icon)
+}
+
+describe("embed launcher icon", () => {
+	test("previews a picked SVG and saves it with the rest of the form", async () => {
+		await renderPage()
+		expect(iconImage().alt).toBe(t("embedSetup.iconDefaultAlt"))
+
+		await pickIcon(new File([SVG], "logo.svg", { type: "image/svg+xml" }))
+
+		expect(updates).toHaveLength(0)
+		expect(iconImage().getAttribute("src")).toBe(SVG_SRC)
+
+		await submit(button(t("embedSetup.save")))
+
+		expect(sentIcons()).toEqual([SVG])
+		expect(iconImage().getAttribute("src")).toBe(SVG_SRC)
+		expect(formStatus()).toBe(t("embedSetup.saved"))
+	})
+
+	test("keeps a stored icon on an appearance-only save and clears it only on reset", async () => {
+		currentEmbed = { ...INITIAL_EMBED, appearance: { ...INITIAL_EMBED.appearance, icon: SVG } }
+		await renderPage()
+
+		await typeInto(input("#widget-name"), "Renamed")
+		await submit(button(t("embedSetup.save")))
+		await click(button(t("embedSetup.iconReset")))
+		await submit(button(t("embedSetup.save")))
+
+		expect(sentIcons()).toEqual([SVG, null])
+		expect(iconImage().alt).toBe(t("embedSetup.iconDefaultAlt"))
+	})
+
+	test.each([
+		["an oversized file", new File([" ".repeat(64 * 1024 + 1)], "huge.svg"), "embedSetup.iconTooLarge"],
+		["a file that is not SVG", new File(["not svg"], "logo.svg"), "embedSetup.iconInvalid"],
+	])("refuses %s without staging it, and a later save clears the error", async (_label, file, message) => {
+		await renderPage()
+
+		await pickIcon(file)
+
+		expect(alerts()).toEqual([t(message, { maxKB: 64 })])
+		expect(iconImage().alt).toBe(t("embedSetup.iconDefaultAlt"))
+		expect(button(t("embedSetup.save")).disabled).toBe(true)
+
+		await typeInto(input("#widget-name"), "Renamed")
+		await submit(button(t("embedSetup.save")))
+
+		expect(alerts()).toEqual([])
+		expect(sentIcons()).toEqual([null])
+	})
+
+	test("shows the icon without upload controls or help to readers", async () => {
+		agentPermissions = ["agents:read"]
+		currentEmbed = { ...INITIAL_EMBED, appearance: { ...INITIAL_EMBED.appearance, icon: SVG } }
+		await renderPage()
+
+		expect(iconImage().getAttribute("src")).toBe(SVG_SRC)
+		expect(host.querySelector("input[type=file]")).toBeNull()
+		expect(host.textContent).not.toContain(t("embedSetup.iconUpload"))
+		expect(host.textContent).not.toContain(t("embedSetup.iconHelp", { maxKB: 64 }))
 	})
 })
 

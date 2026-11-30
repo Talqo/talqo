@@ -25,6 +25,7 @@ import { type Control, Controller, useForm, useWatch } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 
 import { ColorField } from "./-color-field"
+import { EmbedIconField } from "./-embed-icon-field"
 import { EmbedPreviewCard } from "./-embed-preview-card"
 
 export type ColorSchemeTab = "light" | "dark"
@@ -154,14 +155,15 @@ export function EmbedAppearanceSection({
 		},
 	})
 
-	const { register, handleSubmit, reset, control, setFocus, formState } = useForm<EmbedFormValues>({
-		resolver: zodResolver(embedFormSchema),
-		// `values` lands one render after mount; without defaults the selects mount uncontrolled.
-		defaultValues: { name: "", ...EMBED_FORM_DEFAULTS },
-		// keepDirtyValues so a background refetch never discards the operator's typing.
-		values: toFormValues(embed),
-		resetOptions: { keepDirtyValues: true },
-	})
+	const { register, handleSubmit, reset, control, setFocus, setError, clearErrors, formState } =
+		useForm<EmbedFormValues>({
+			resolver: zodResolver(embedFormSchema),
+			// `values` lands one render after mount; without defaults the selects mount uncontrolled.
+			defaultValues: { name: "", ...EMBED_FORM_DEFAULTS },
+			// keepDirtyValues so a background refetch never discards the operator's typing.
+			values: toFormValues(embed),
+			resetOptions: { keepDirtyValues: true },
+		})
 	const dirtyGuard = useDirtyFormGuard(formState.isDirty)
 
 	// Follows the form, not the server, so the preview updates before a save.
@@ -204,6 +206,23 @@ export function EmbedAppearanceSection({
 					<CardContent>
 						<form onSubmit={handleSubmit(onValid, () => setFocus("name"))} className="space-y-4">
 							<fieldset className="space-y-4">
+								<Controller
+									control={control}
+									name="icon"
+									render={({ field, fieldState }) => (
+										<EmbedIconField
+											canManage={canManage}
+											value={field.value}
+											error={fieldState.error?.message}
+											onChange={(icon) => {
+												clearErrors("icon")
+												field.onChange(icon)
+											}}
+											onError={(message) => setError("icon", { message })}
+										/>
+									)}
+								/>
+
 								<div className="space-y-2">
 									<Label htmlFor="widget-name">{t("embedSetup.nameLabel")}</Label>
 									<Input

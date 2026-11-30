@@ -9,6 +9,7 @@ import {
 	type WidgetScheme,
 	type WidgetSchemeInput,
 } from "@talqo/shared/widget-appearance"
+import { isSvgDocument } from "@talqo/shared/widget-icon"
 
 const SCHEME_KEYS = ["primary", "textOnPrimary", "background", "surface", "text"] as const
 
@@ -38,6 +39,7 @@ export function resolveAppearance(appearance: WidgetAppearanceInput | undefined)
 			DEFAULT_WIDGET_APPEARANCE.themeToggle,
 		),
 		language: pick(appearance?.language, isSupportedLanguage, DEFAULT_WIDGET_APPEARANCE.language),
+		icon: typeof appearance?.icon === "string" && isSvgDocument(appearance.icon) ? appearance.icon : null,
 	}
 }
 

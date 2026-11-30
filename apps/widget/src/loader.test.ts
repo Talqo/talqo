@@ -215,4 +215,19 @@ describe("widget loader", () => {
 			globalThis.matchMedia = originalMatchMedia
 		}
 	})
+
+	test("paints the operator's icon on the launcher before the chat loads", () => {
+		const icon = '<svg xmlns="http://www.w3.org/2000/svg"/>'
+		const launcher = boot(() => fakeClient({ icon }))
+
+		expect(launcher.dataset.icon).toBe("custom")
+		expect(launcher.style.getPropertyValue("--talqo-loader-icon")).toContain("data:image/svg+xml,")
+	})
+
+	test("keeps the default mark without an icon", () => {
+		const launcher = boot(() => fakeClient({}))
+
+		expect(launcher.dataset.icon).toBeUndefined()
+		expect(launcher.style.getPropertyValue("--talqo-loader-icon")).toBe("")
+	})
 })

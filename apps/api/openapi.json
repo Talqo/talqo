@@ -1435,6 +1435,12 @@
           },
           "language": {
             "type": "string"
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -1443,7 +1449,8 @@
           "position",
           "theme",
           "themeToggle",
-          "language"
+          "language",
+          "icon"
         ]
       },
       "EmbedScheme": {
@@ -6076,6 +6083,14 @@
                           "en",
                           "cs"
                         ]
+                      },
+                      "icon": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 65536,
+                        "description": "SVG markup for the launcher icon, or null for the default mark"
                       }
                     },
                     "required": [
@@ -6084,7 +6099,8 @@
                       "position",
                       "theme",
                       "themeToggle",
-                      "language"
+                      "language",
+                      "icon"
                     ]
                   }
                 },
@@ -6388,6 +6404,14 @@
                           "en",
                           "cs"
                         ]
+                      },
+                      "icon": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 65536,
+                        "description": "SVG markup for the launcher icon, or null for the default mark"
                       }
                     },
                     "required": [
@@ -6396,7 +6420,8 @@
                       "position",
                       "theme",
                       "themeToggle",
-                      "language"
+                      "language",
+                      "icon"
                     ]
                   }
                 },

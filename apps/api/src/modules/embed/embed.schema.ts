@@ -38,6 +38,8 @@ export const embed = pgTable(
 		themeToggleEnabled: boolean("theme_toggle_enabled").notNull().default(false),
 		// text, not an enum: `@talqo/shared` owns the set, and an enum costs a migration per language.
 		language: text("language").notNull().default("en"),
+		// Inline markup, at most 64 KB: it ships in the public config, so the launcher paints it without another request.
+		iconSvg: text("icon_svg"),
 		createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
 		updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
 	},

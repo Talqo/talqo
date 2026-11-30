@@ -6,6 +6,7 @@ import type {
 } from "@talqo/shared/widget-appearance"
 
 import { type ChatClient, type ChatClientOptions, createChatClient } from "@talqo/sdk"
+import { svgDataUrl } from "@talqo/shared/widget-icon"
 import logoUrl from "@talqo/ui/assets/logo.svg"
 
 import { activeScheme, resolveAppearance } from "./lib/appearance"
@@ -134,6 +135,13 @@ function applyLauncher(button: HTMLButtonElement, appearance: WidgetAppearance, 
 	button.setAttribute("aria-label", loadFailed ? text.errorTransport : text.openChat)
 	button.title = loadFailed ? text.errorTransport : ""
 	button.style.setProperty("--talqo-loader-logo", `url("${logoUrl}")`)
+	if (appearance.icon) {
+		button.dataset.icon = "custom"
+		button.style.setProperty("--talqo-loader-icon", `url("${svgDataUrl(appearance.icon)}")`)
+	} else {
+		delete button.dataset.icon
+		button.style.removeProperty("--talqo-loader-icon")
+	}
 }
 
 function removeLauncher() {

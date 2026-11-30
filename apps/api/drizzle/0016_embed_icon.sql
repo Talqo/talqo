@@ -1,0 +1,1 @@
+ALTER TABLE "embed" ADD COLUMN "icon_svg" text;

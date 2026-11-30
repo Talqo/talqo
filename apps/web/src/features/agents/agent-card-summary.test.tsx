@@ -59,6 +59,7 @@ const EMBED = {
 		theme: "system",
 		themeToggle: false,
 		language: "en",
+		icon: null,
 	},
 }
 

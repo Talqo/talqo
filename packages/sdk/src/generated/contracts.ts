@@ -36,6 +36,8 @@ export interface EmbedAppearance {
   theme: EmbedAppearanceTheme;
   themeToggle: boolean;
   language: string;
+  /** @nullable */
+  icon: string | null;
 }
 
 export interface EmbedConfig {

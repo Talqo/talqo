@@ -99,6 +99,7 @@ describe("embed lifecycle", () => {
 			theme: "dark",
 			themeToggle: false,
 			language: "cs",
+			icon: '<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>',
 		} as const
 
 		const created = await createEmbed(agentId, { name: "Dark site", appearance })
@@ -376,6 +377,29 @@ describe("embed detail route", () => {
 		)
 		expect(await service.listVisibleEmbeds(await testAdminId())).toHaveLength(1)
 		expect(await service.getEmbed(created.id, await testAdminId())).toEqual(created)
+	})
+
+	it("stores a launcher icon with the appearance and rejects one that is not a small SVG", async () => {
+		const created = await createEmbed(await createAgent())
+		const cookie = await createManagerSession()
+		const put = (icon: string | null) =>
+			app.request(`/api/embeds/${created.id}`, {
+				method: "PUT",
+				headers: { Cookie: cookie, "Content-Type": "application/json" },
+				body: JSON.stringify({
+					agentId: created.agentId,
+					name: created.name,
+					appearance: { ...created.appearance, icon },
+				}),
+			})
+		const icon = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>'
+
+		expect((await put("<html></html>")).status).toBe(400)
+		expect((await put(`<svg>${" ".repeat(64 * 1024)}</svg>`)).status).toBe(400)
+		expect((await put(icon)).status).toBe(200)
+		expect((await service.getConfigByToken(created.embedToken)).appearance.icon).toBe(icon)
+		expect((await put(null)).status).toBe(200)
+		expect((await service.getConfigByToken(created.embedToken)).appearance.icon).toBeNull()
 	})
 
 	it("requires editing on both agents to reassign an embed", async () => {
