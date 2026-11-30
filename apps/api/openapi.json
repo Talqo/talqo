@@ -7777,6 +7777,7 @@
                           "string",
                           "null"
                         ],
+                        "maxLength": 65536,
                         "description": "SVG markup for the launcher icon, or null for the default mark"
                       }
                     },
@@ -8106,6 +8107,7 @@
                           "string",
                           "null"
                         ],
+                        "maxLength": 65536,
                         "description": "SVG markup for the launcher icon, or null for the default mark"
                       }
                     },
