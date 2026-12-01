@@ -60,7 +60,8 @@ const labels = {
 	},
 }
 
-const IGNORED_PAGE_ELEMENTS = '[data-talqo-hidden], iframe, input[type="password"], input[type="hidden"]'
+const IGNORED_PAGE_ELEMENTS =
+	'[data-talqo-hidden], iframe, input[type="password"], input[type="hidden"], [autocomplete*="cc-" i], [autocomplete~="one-time-code" i], [autocomplete*="password" i]'
 const SENSITIVE_ARIA_LABEL =
 	/password|secret|token|one[- ]time[- ]code|\bcc[-_]|\bpan\b|card.?number|credit.?card|debit.?card|cvv|cvc|security.?code/i
 

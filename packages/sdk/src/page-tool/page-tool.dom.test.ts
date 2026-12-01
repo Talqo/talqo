@@ -166,6 +166,8 @@ test("excludes private elements and sensitive ARIA labels while keeping ordinary
 		<form data-payment><input id="code" name="code"></form>
 		<section data-payment><div><input id="wrapped" name="number"></div></section>
 		<input id="hidden" type="hidden">
+		<input id="autofill-card" autocomplete="cc-number" value="4111111111111111">
+		<input id="autofill-code" autocomplete="one-time-code" value="123456">
 		<iframe id="frame" srcdoc="<p>Private frame content</p>"></iframe>
 		<section id="secrets" aria-label="API secrets"><p>Private credentials</p></section>
 		<input name="quantity" aria-label="Quantity">
@@ -176,7 +178,7 @@ test("excludes private elements and sensitive ARIA labels while keeping ordinary
 	controllerState.onState = () => {
 		expect(
 			new Set([...document.querySelectorAll("main [data-page-agent-ignore]")].map((element) => element.id)),
-		).toEqual(new Set(["password", "number", "saved", "hidden", "frame", "secrets"]))
+		).toEqual(new Set(["password", "number", "saved", "hidden", "autofill-card", "autofill-code", "frame", "secrets"]))
 	}
 	controllerState.element = document.querySelector<HTMLElement>("#buy")!
 	const page = newPage()
