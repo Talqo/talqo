@@ -1,0 +1,1205 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Talqo AI configuration demo</title>
+		<style>
+			:root {
+				--background: #fafafa;
+				--foreground: #191b1a;
+				--muted: #f1f3f1;
+				--muted-foreground: #686e69;
+				--card: #ffffff;
+				--popover: #ffffff;
+				--secondary: #f4f6f4;
+				--border: #dfe4df;
+				--ring: #27804a;
+				--primary: #267645;
+				--primary-foreground: #ffffff;
+				--accent: #edf7ef;
+				--accent-foreground: #22643b;
+				--destructive: #b8413c;
+				--success: #267645;
+				--warning: #956e26;
+				--radius: 14px;
+				--font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+				--font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+				color-scheme: light;
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--background: #171a18;
+					--foreground: #eff2ef;
+					--muted: #262c28;
+					--muted-foreground: #a0aaa2;
+					--card: #1e2320;
+					--popover: #232925;
+					--secondary: #29312b;
+					--border: #374039;
+					--ring: #69bf86;
+					--primary: #78cd93;
+					--primary-foreground: #15251a;
+					--accent: #243b2b;
+					--accent-foreground: #a3e0b6;
+					--destructive: #f08f86;
+					--success: #86d39f;
+					--warning: #e0c17c;
+					color-scheme: dark;
+				}
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				color: var(--foreground);
+				font: 14px/1.5 var(--font-sans);
+			}
+			button,
+			input,
+			select {
+				font: inherit;
+			}
+			button {
+				cursor: pointer;
+			}
+			button:disabled {
+				cursor: wait;
+				opacity: 0.6;
+			}
+			button,
+			input,
+			select {
+				-webkit-tap-highlight-color: transparent;
+			}
+			:focus-visible {
+				outline: 3px solid var(--ring);
+				outline-offset: 3px;
+			}
+			.page {
+				width: 100%;
+			}
+			.heading {
+				margin-bottom: 28px;
+			}
+			h1 {
+				font-size: 29px;
+				line-height: 1.2;
+				letter-spacing: -0.9px;
+				margin: 0 0 9px;
+				font-weight: 700;
+			}
+			h2 {
+				margin: 0;
+				font-size: 17px;
+				letter-spacing: -0.25px;
+				font-weight: 650;
+			}
+			h3 {
+				margin: 0;
+				font-size: 14px;
+				font-weight: 650;
+			}
+			p {
+				margin: 0;
+			}
+			.muted,
+			.hint {
+				color: var(--muted-foreground);
+			}
+			.hint {
+				font-size: 12px;
+				line-height: 1.55;
+			}
+			.section-heading {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 16px;
+				margin-bottom: 14px;
+			}
+			.section-heading p {
+				margin-top: 4px;
+			}
+			.icon {
+				width: 17px;
+				height: 17px;
+				fill: none;
+				stroke: currentColor;
+				stroke-width: 1.7;
+				stroke-linecap: round;
+				stroke-linejoin: round;
+				flex: none;
+			}
+			.icon-button {
+				display: inline-flex;
+				justify-content: center;
+				align-items: center;
+				width: 34px;
+				height: 34px;
+				border: 0;
+				border-radius: 50%;
+				background: transparent;
+				color: var(--muted-foreground);
+			}
+			.icon-button:hover {
+				background: var(--secondary);
+				color: var(--foreground);
+			}
+			.add-button {
+				background: var(--primary);
+				color: var(--primary-foreground);
+				width: auto;
+				height: 40px;
+				padding: 0 16px;
+				gap: 8px;
+				border-radius: 999px;
+				white-space: nowrap;
+				font-size: 12px;
+				font-weight: 600;
+				flex-shrink: 0;
+			}
+			.add-button:hover {
+				background: var(--primary);
+				color: var(--primary-foreground);
+				filter: brightness(1.06);
+			}
+			.provider-list {
+				display: flex;
+				flex-direction: column;
+				gap: 10px;
+			}
+			.provider-row {
+				display: flex;
+				align-items: center;
+				gap: 13px;
+				border: 1px solid var(--border);
+				border-radius: var(--radius);
+				padding: 16px;
+				background: var(--card);
+			}
+			.brand {
+				width: 37px;
+				height: 37px;
+				border: 1px solid var(--border);
+				border-radius: 11px;
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				flex: none;
+				background: var(--secondary);
+			}
+			.brand .icon {
+				width: 21px;
+				height: 21px;
+			}
+			.brand-openai {
+				color: var(--accent-foreground);
+				background: var(--accent);
+			}
+			.provider-copy {
+				flex: 1;
+				min-width: 0;
+			}
+			.provider-name {
+				font-weight: 620;
+				font-size: 14px;
+			}
+			.provider-detail {
+				margin-top: 3px;
+				color: var(--muted-foreground);
+				font-size: 12px;
+				overflow-wrap: anywhere;
+			}
+			.capacity {
+				text-align: right;
+				flex: none;
+				margin-right: 5px;
+			}
+			.capacity strong {
+				display: block;
+				font-size: 12px;
+				font-weight: 550;
+			}
+			.capacity span {
+				display: block;
+				font-size: 11px;
+				color: var(--muted-foreground);
+				margin-bottom: 2px;
+			}
+			.row-actions {
+				display: flex;
+				gap: 2px;
+			}
+			.provider-section {
+				margin-bottom: 29px;
+			}
+			.models-card {
+				background: var(--card);
+				border: 1px solid var(--border);
+				border-radius: var(--radius);
+				overflow: hidden;
+			}
+			.card-heading {
+				padding: 22px 24px 18px;
+				border-bottom: 1px solid var(--border);
+			}
+			.card-heading p {
+				margin-top: 5px;
+			}
+			.model-section {
+				padding: 20px 24px;
+			}
+			.model-section + .model-section {
+				border-top: 1px solid var(--border);
+			}
+			.model-intro {
+				display: flex;
+				gap: 11px;
+				align-items: flex-start;
+				margin-bottom: 16px;
+			}
+			.model-intro > .icon {
+				margin-top: 2px;
+				color: var(--muted-foreground);
+			}
+			.model-intro p {
+				margin-top: 3px;
+			}
+			.fields {
+				display: grid;
+				grid-template-columns: 1fr 1.2fr 0.9fr;
+				gap: 14px;
+			}
+			.fields.two {
+				grid-template-columns: 1fr 1.2fr;
+			}
+			label.field {
+				display: block;
+				min-width: 0;
+			}
+			.field > span {
+				display: block;
+				margin-bottom: 7px;
+				font-size: 12px;
+				font-weight: 550;
+			}
+			input,
+			select {
+				width: 100%;
+				min-width: 0;
+				height: 39px;
+				padding: 0 12px;
+				border: 1px solid color-mix(in srgb, var(--foreground) 38%, var(--card));
+				border-radius: 999px;
+				background: var(--card);
+				color: var(--foreground);
+				font-size: 12px;
+			}
+			input::placeholder {
+				color: var(--muted-foreground);
+				opacity: 1;
+			}
+			.model-input {
+				font-family: var(--font-mono);
+				font-size: 11px;
+			}
+			.autocomplete {
+				position: relative;
+			}
+			.autocomplete input {
+				padding-right: 30px;
+			}
+			.autocomplete > .icon {
+				position: absolute;
+				right: 11px;
+				top: 12px;
+				width: 14px;
+				height: 14px;
+				pointer-events: none;
+				color: var(--muted-foreground);
+			}
+			.inherit-row {
+				display: flex;
+				gap: 16px;
+				justify-content: space-between;
+				align-items: center;
+			}
+			.inherit-row .model-intro {
+				margin-bottom: 0;
+			}
+			.inherit-chip {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				border-radius: 999px;
+				background: var(--secondary);
+				padding: 5px 10px;
+				font-size: 11px;
+				color: var(--muted-foreground);
+				white-space: nowrap;
+			}
+			.inherit-chip .icon {
+				width: 12px;
+				height: 12px;
+			}
+			.text-button {
+				border: 0;
+				padding: 0;
+				background: transparent;
+				color: var(--accent-foreground);
+				font-size: 12px;
+				font-weight: 600;
+			}
+			.small-summary {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 10px;
+				justify-content: space-between;
+				align-items: center;
+				margin: 13px 0 0 28px;
+			}
+			.small-summary code {
+				font: 11px var(--font-mono);
+			}
+			#small-fields {
+				margin-top: 16px;
+			}
+			.footer {
+				padding: 18px 24px;
+				border-top: 1px solid var(--border);
+				background: color-mix(in srgb, var(--secondary) 45%, var(--card));
+			}
+			.footer-actions {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 16px;
+			}
+			.button {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				gap: 7px;
+				min-height: 38px;
+				padding: 8px 16px;
+				border: 1px solid var(--border);
+				border-radius: 999px;
+				background: var(--card);
+				color: var(--foreground);
+				font-size: 12px;
+				font-weight: 600;
+			}
+			.button:hover {
+				background: var(--secondary);
+			}
+			.button.primary {
+				background: var(--primary);
+				color: var(--primary-foreground);
+				border-color: var(--primary);
+			}
+			.button.danger {
+				background: var(--destructive);
+				color: var(--background);
+				border-color: var(--destructive);
+			}
+			.button .icon {
+				width: 14px;
+				height: 14px;
+			}
+			.save-group {
+				display: flex;
+				align-items: center;
+				gap: 12px;
+			}
+			.status {
+				font-size: 12px;
+				color: var(--muted-foreground);
+			}
+			.test-results {
+				display: grid;
+				gap: 7px;
+				margin-bottom: 15px;
+				font-size: 12px;
+			}
+			.test-result {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				color: var(--success);
+			}
+			.test-result .icon {
+				width: 14px;
+				height: 14px;
+			}
+			.demo-note {
+				margin-top: 14px;
+				font-size: 11px;
+				color: var(--muted-foreground);
+				display: flex;
+				align-items: center;
+				gap: 6px;
+			}
+			.demo-note .icon {
+				width: 13px;
+				height: 13px;
+			}
+			.notice {
+				margin-top: 10px;
+				font-size: 12px;
+				color: var(--accent-foreground);
+			}
+			dialog {
+				width: min(490px, calc(100% - 32px));
+				max-height: 780px;
+				position: fixed;
+				top: 24px;
+				bottom: auto;
+				margin: 0 auto;
+				padding: 25px;
+				border: 1px solid var(--border);
+				border-radius: var(--radius);
+				background: var(--popover);
+				color: var(--foreground);
+				box-shadow: 0 20px 90px color-mix(in srgb, var(--foreground) 20%, transparent);
+			}
+			dialog::backdrop {
+				background: color-mix(in srgb, var(--foreground) 30%, transparent);
+				backdrop-filter: blur(3px);
+			}
+			.dialog-heading {
+				display: flex;
+				justify-content: space-between;
+				align-items: start;
+				gap: 15px;
+				margin-bottom: 19px;
+			}
+			.dialog-heading h2 {
+				font-size: 20px;
+			}
+			.dialog-heading p {
+				font-size: 12px;
+				margin-top: 5px;
+			}
+			.dialog-heading .icon-button {
+				width: 26px;
+				height: 26px;
+			}
+			.dialog-fields {
+				display: grid;
+				gap: 16px;
+			}
+			.dialog-fields .field > span {
+				font-size: 12px;
+			}
+			.dialog-fields input,
+			.dialog-fields select {
+				height: 41px;
+				font-size: 13px;
+			}
+			.dialog-fields .hint {
+				margin-top: 6px;
+				font-size: 11px;
+			}
+			.secret-label {
+				display: flex !important;
+				align-items: center;
+				justify-content: space-between;
+				gap: 8px;
+			}
+			.secret-state {
+				font-weight: 400;
+				color: var(--muted-foreground);
+				font-size: 11px;
+			}
+			.dialog-footer {
+				display: flex;
+				justify-content: flex-end;
+				gap: 9px;
+				margin-top: 23px;
+				padding-top: 18px;
+				border-top: 1px solid var(--border);
+			}
+			.dialog-message {
+				color: var(--destructive);
+				font-size: 12px;
+				margin-top: 12px;
+			}
+			[hidden] {
+				display: none !important;
+			}
+			.sr-only {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				padding: 0;
+				margin: -1px;
+				overflow: hidden;
+				clip-path: inset(50%);
+				white-space: nowrap;
+				border: 0;
+			}
+			@media (max-width: 530px) {
+				.fields,
+				.fields.two {
+					grid-template-columns: 1fr;
+					gap: 12px;
+				}
+				.card-heading,
+				.model-section,
+				.footer {
+					padding: 18px 16px;
+				}
+				.provider-row {
+					gap: 8px 10px;
+					padding: 13px;
+					display: grid;
+					grid-template-columns: 37px minmax(0, 1fr) auto;
+					align-items: start;
+				}
+				.provider-row .brand {
+					grid-row: 1 / span 2;
+				}
+				.provider-copy {
+					grid-column: 2;
+				}
+				.row-actions {
+					grid-column: 3;
+					grid-row: 1;
+				}
+				.capacity {
+					grid-column: 2 / -1;
+					grid-row: 2;
+					text-align: left;
+					margin: 0;
+				}
+				.provider-detail {
+					font-size: 11px;
+				}
+				.provider-copy {
+					min-width: 0;
+				}
+				.inherit-row {
+					align-items: start;
+					gap: 8px;
+				}
+				.inherit-chip {
+					font-size: 10px;
+				}
+				.save-group {
+					display: contents;
+				}
+				.save-group .status {
+					grid-row: 2;
+					grid-column: 1 / -1;
+					text-align: right;
+				}
+				.status {
+					font-size: 10px;
+				}
+				.footer-actions {
+					display: grid;
+					grid-template-columns: 1fr 1fr;
+					gap: 10px;
+				}
+				.button {
+					white-space: nowrap;
+					padding-inline: 12px;
+				}
+				h1 {
+					font-size: 26px;
+				}
+				.heading {
+					margin-bottom: 24px;
+				}
+				dialog {
+					max-height: 700px;
+					padding: 20px;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<svg aria-hidden="true" width="0" height="0" style="position: absolute">
+			<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+			<symbol id="edit" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15z" /></symbol>
+			<symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6M14 10v6" /></symbol>
+			<symbol id="plug" viewBox="0 0 24 24">
+				<path d="m9 3 3 3M5 7l3 3M4 15l5-5 5 5-5 5a3.5 3.5 0 0 1-5-5ZM10 9l5-5 5 5-5 5M15 20l3 3M1 4l3 3" />
+			</symbol>
+			<symbol id="spark" viewBox="0 0 24 24">
+				<path d="m12 3 2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6z" />
+			</symbol>
+			<symbol id="text" viewBox="0 0 24 24"><path d="M4 5h16M12 5v15M8 20h8" /></symbol>
+			<symbol id="layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5" /></symbol>
+			<symbol id="analysis" viewBox="0 0 24 24"><path d="M5 4h14v12H9l-4 4zM9 8h6M9 12h4" /></symbol>
+			<symbol id="chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5" /></symbol>
+			<symbol id="link" viewBox="0 0 24 24">
+				<path
+					d="m10 14 4-4M8 16l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M16 8l1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0"
+					transform="translate(1 0) scale(.9)"
+				/>
+			</symbol>
+			<symbol id="test" viewBox="0 0 24 24">
+				<path d="M9 3h6M10 3v6L4 19a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2L14 9V3M7 15h10" />
+			</symbol>
+			<symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></symbol>
+			<symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></symbol>
+			<symbol id="info" viewBox="0 0 24 24">
+				<circle cx="12" cy="12" r="9" />
+				<path d="M12 11v6M12 7v.1" />
+			</symbol>
+		</svg>
+		<main class="page">
+			<header class="heading">
+				<h1>AI configuration</h1>
+				<p class="muted">Connect your providers, then choose the models your agents use.</p>
+			</header>
+			<section class="provider-section" aria-labelledby="providers-heading">
+				<div class="section-heading">
+					<div>
+						<h2 id="providers-heading">Providers</h2>
+						<p class="hint">Manage connections and credentials in one place.</p>
+					</div>
+					<button
+						class="icon-button add-button"
+						type="button"
+						id="add-provider"
+						aria-label="Add provider"
+						title="Add provider"
+					>
+						<svg class="icon" aria-hidden="true"><use href="#plus" /></svg>Add provider
+					</button>
+				</div>
+				<div class="provider-list" id="provider-list"></div>
+				<p class="notice" id="provider-status" role="status"></p>
+			</section>
+			<form class="models-card" id="models-form">
+				<div class="card-heading">
+					<h2>Models</h2>
+					<p class="hint">Choose a provider first. Model IDs and reasoning levels can also be entered manually.</p>
+				</div>
+				<section class="model-section" aria-labelledby="text-heading">
+					<div class="model-intro">
+						<svg class="icon" aria-hidden="true"><use href="#text" /></svg>
+						<div>
+							<h3 id="text-heading">Text model</h3>
+							<p class="hint">Answers your visitors and works with your connected tools.</p>
+						</div>
+					</div>
+					<div class="fields">
+						<label class="field"
+							><span>Provider</span
+							><select id="text-provider" required></select
+						></label>
+						<label class="field"
+							><span>Model</span>
+							<div class="autocomplete">
+								<input
+									id="text-model"
+									class="model-input"
+									list="text-models"
+									value="gpt-5-mini"
+									placeholder="Choose or enter a model"
+									required
+									autocomplete="off"
+								/><svg class="icon" aria-hidden="true"><use href="#chevron" /></svg></div
+						></label>
+						<label class="field"
+							><span>Reasoning effort</span>
+							<div class="autocomplete">
+								<input
+									id="text-effort"
+									list="efforts"
+									value="medium"
+									placeholder="Provider default"
+									autocomplete="off"
+								/><svg class="icon" aria-hidden="true"><use href="#chevron" /></svg></div
+						></label>
+					</div>
+				</section>
+				<section class="model-section" aria-labelledby="embedding-heading">
+					<div class="model-intro">
+						<svg class="icon" aria-hidden="true"><use href="#layers" /></svg>
+						<div>
+							<h3 id="embedding-heading">Embedding model</h3>
+							<p class="hint">Helps your agents find relevant information in the knowledge base.</p>
+						</div>
+					</div>
+					<div class="fields two">
+						<label class="field"
+							><span>Provider</span
+							><select id="embedding-provider" required></select
+						></label>
+						<label class="field"
+							><span>Model</span>
+							<div class="autocomplete">
+								<input
+									id="embedding-model"
+									class="model-input"
+									list="embedding-models"
+									value="text-embedding-3-small"
+									placeholder="Choose or enter a model"
+									required
+									autocomplete="off"
+								/><svg class="icon" aria-hidden="true"><use href="#chevron" /></svg></div
+						></label>
+					</div>
+				</section>
+				<section class="model-section" aria-labelledby="small-heading">
+					<div class="inherit-row">
+						<div class="model-intro">
+							<svg class="icon" aria-hidden="true"><use href="#analysis" /></svg>
+							<div>
+								<h3 id="small-heading">Small text model</h3>
+								<p class="hint">Used for chat analysis.</p>
+							</div>
+						</div>
+						<span class="inherit-chip" id="inherit-badge"
+							><svg class="icon" aria-hidden="true"><use href="#link" /></svg>Same as text model</span
+						>
+						<button class="text-button" type="button" id="reset-small" hidden>Use text model instead</button>
+					</div>
+					<div class="small-summary" id="small-summary">
+						<span class="hint" id="inherited-model"></span
+						><button class="text-button" type="button" id="customize-small">Choose a different model</button>
+					</div>
+					<div class="fields" id="small-fields" hidden>
+						<label class="field"
+							><span>Provider</span
+							><select id="small-provider" disabled></select
+						></label>
+						<label class="field"
+							><span>Model</span>
+							<div class="autocomplete">
+								<input
+									id="small-model"
+									class="model-input"
+									list="small-models"
+									placeholder="Choose or enter a model"
+									autocomplete="off"
+									disabled
+								/><svg class="icon" aria-hidden="true"><use href="#chevron" /></svg></div
+						></label>
+						<label class="field"
+							><span>Reasoning effort</span>
+							<div class="autocomplete">
+								<input
+									id="small-effort"
+									list="efforts"
+									placeholder="Provider default"
+									autocomplete="off"
+									disabled
+								/><svg class="icon" aria-hidden="true"><use href="#chevron" /></svg></div
+						></label>
+					</div>
+				</section>
+				<footer class="footer">
+					<div class="test-results" id="test-results" role="status" aria-live="polite" hidden></div>
+					<div class="footer-actions">
+						<button class="button" type="button" id="test-config">
+							<svg class="icon" aria-hidden="true"><use href="#test" /></svg>Test configuration
+						</button>
+						<div class="save-group">
+							<span class="status" id="save-status" role="status">All changes saved</span
+							><button class="button primary" type="submit" id="save-models" disabled>Save models</button>
+						</div>
+					</div>
+				</footer>
+			</form>
+			<p class="demo-note">
+				<svg class="icon" aria-hidden="true"><use href="#info" /></svg>UI reference, not a pixel-perfect design. Changes
+				stay on this page and tests are simulated.
+			</p>
+			<datalist id="text-models">
+				<option value="gpt-5-mini"></option>
+				<option value="gpt-5"></option>
+				<option value="gpt-4.1-mini"></option>
+			</datalist>
+			<datalist id="small-models"></datalist>
+			<datalist id="embedding-models">
+				<option value="text-embedding-3-small"></option>
+				<option value="text-embedding-3-large"></option>
+			</datalist>
+			<datalist id="efforts">
+				<option value="minimal"></option>
+				<option value="low"></option>
+				<option value="medium"></option>
+				<option value="high"></option>
+			</datalist>
+		</main>
+		<dialog id="provider-dialog" aria-labelledby="dialog-title" aria-describedby="dialog-description">
+			<form id="provider-form">
+				<div class="dialog-heading">
+					<div>
+						<h2 id="dialog-title">Add provider</h2>
+						<p class="muted" id="dialog-description">Save a connection to use with any of your models.</p>
+					</div>
+					<button class="icon-button" type="button" id="close-provider" aria-label="Close dialog">
+						<svg class="icon" aria-hidden="true"><use href="#close" /></svg>
+					</button>
+				</div>
+				<div class="dialog-fields">
+					<label class="field"
+						><span>Name</span
+						><input id="connection-name" placeholder="For example, OpenAI production" maxlength="100" required
+					/></label>
+					<label class="field"
+						><span>Provider</span
+						><select id="connection-type">
+							<option value="openai">OpenAI</option>
+							<option value="anthropic">Anthropic</option>
+							<option value="google">Google Gemini</option>
+							<option value="mistral">Mistral</option>
+							<option value="azure">Azure OpenAI</option>
+							<option value="amazon-bedrock">Amazon Bedrock</option>
+							<option value="openai-compatible">OpenAI-compatible</option>
+						</select></label
+					>
+					<label class="field" id="url-field" hidden
+						><span>Base URL</span><input id="connection-url" type="url" placeholder="https://models.example.com/v1"
+					/></label>
+					<label class="field" id="region-field" hidden
+						><span>Region</span><input id="connection-region" placeholder="us-east-1"
+					/></label>
+					<label class="field"
+						><span class="secret-label"
+							><span id="credential-label">API key</span><span class="secret-state" id="credential-state"></span></span
+						><input id="connection-key" type="password" placeholder="Enter your API key" autocomplete="new-password" />
+						<p class="hint" id="credential-hint">Stored securely. Saved credentials are never shown again.</p></label
+					>
+					<label class="field"
+						><span>Maximum concurrent requests</span
+						><input id="connection-limit" type="number" min="0" max="2147483647" step="1" value="10" required />
+						<p class="hint">
+							Shared by all models using this connection. Other requests wait, with chats served first. Set to 0 for no
+							limit.
+						</p></label
+					>
+				</div>
+				<p class="dialog-message" id="connection-error" role="alert" hidden></p>
+				<div class="dialog-footer">
+					<button class="button" type="button" id="cancel-provider">Cancel</button
+					><button class="button primary" type="submit" id="commit-provider">Add provider</button>
+				</div>
+			</form>
+		</dialog>
+		<dialog id="remove-dialog" aria-labelledby="remove-title">
+			<h2 id="remove-title">Remove provider?</h2>
+			<p class="muted" id="remove-description" style="margin-top: 10px; font-size: 13px"></p>
+			<div class="dialog-footer">
+				<button class="button" type="button" id="cancel-remove">Cancel</button
+				><button class="button danger" type="button" id="confirm-remove">Remove provider</button>
+			</div>
+		</dialog>
+		<script>
+			const $ = (id) => document.getElementById(id)
+			const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#${name}"/></svg>`
+			const escapeText = (text) =>
+				String(text).replace(
+					/[&<>"']/g,
+					(c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+				)
+			const names = {
+				openai: "OpenAI",
+				anthropic: "Anthropic",
+				google: "Google Gemini",
+				mistral: "Mistral",
+				azure: "Azure OpenAI",
+				"amazon-bedrock": "Amazon Bedrock",
+				"openai-compatible": "OpenAI-compatible",
+			}
+			let connections = [
+				{
+					id: "production",
+					name: "OpenAI production",
+					type: "openai",
+					url: "",
+					region: "",
+					limit: 10,
+					configured: true,
+				},
+				{
+					id: "private",
+					name: "Private models",
+					type: "openai-compatible",
+					url: "https://models.example.com/v1",
+					region: "",
+					limit: 4,
+					configured: true,
+				},
+			]
+			let editing = null
+			let removing = null
+			let customSmall = false
+			let testing = false
+			let testVersion = 0
+			let savedModels
+			const modelRoles = ["text", "embedding", "small"]
+			function syncModelOptions(role) {
+				const provider = connections.find((p) => p.id === $(role + "-provider").value)
+				const catalogs = {
+					openai: {
+						text: ["gpt-5-mini", "gpt-5", "gpt-4.1-mini"],
+						embedding: ["text-embedding-3-small", "text-embedding-3-large"],
+					},
+					"openai-compatible": { text: ["Qwen3-8B", "Qwen3-30B-A3B"], embedding: ["BAAI/bge-m3"] },
+					anthropic: { text: ["claude-sonnet-4-5", "claude-haiku-4-5"], embedding: [] },
+					google: { text: ["gemini-2.5-flash", "gemini-2.5-pro"], embedding: ["gemini-embedding-001"] },
+				}
+				const models = catalogs[provider?.type]?.[role === "embedding" ? "embedding" : "text"] || []
+				$(role + "-models").replaceChildren(...models.map((name) => new Option(name, name)))
+			}
+			function modelDraft() {
+				return JSON.stringify({
+					text: { provider: $("text-provider").value, model: $("text-model").value, effort: $("text-effort").value },
+					embedding: { provider: $("embedding-provider").value, model: $("embedding-model").value },
+					small: customSmall
+						? { provider: $("small-provider").value, model: $("small-model").value, effort: $("small-effort").value }
+						: null,
+				})
+			}
+			function invalidateResults() {
+				testVersion++
+				$("test-results").hidden = true
+				if (testing) {
+					testing = false
+					$("test-config").disabled = false
+					$("test-config").innerHTML = icon("test") + "Test configuration"
+				}
+			}
+			function changed() {
+				invalidateResults()
+				$("save-models").disabled = modelDraft() === savedModels
+				$("save-status").textContent = $("save-models").disabled ? "All changes saved" : "Unsaved changes"
+				inheritedSummary()
+			}
+			function inheritedSummary() {
+				const connection = connections.find((p) => p.id === $("text-provider").value)
+				$("inherited-model").textContent =
+					`${connection?.name || "Choose a text provider"} · ${$("text-model").value || "No model selected"} · ${$("text-effort").value || "Provider default"}`
+			}
+			function renderProviders() {
+				$("provider-list").innerHTML = connections.length
+					? connections
+							.map(
+								(p) => `
+        <article class="provider-row">
+          <span class="brand ${p.type === "openai" ? "brand-openai" : ""}">${icon(p.type === "openai" ? "spark" : "plug")}</span>
+          <div class="provider-copy"><p class="provider-name">${escapeText(p.name)}</p><p class="provider-detail">${escapeText(names[p.type])}${p.url ? " · " + escapeText(p.url.replace(/^https?:\/\//, "")) : ""}</p></div>
+          <div class="capacity"><span>Request limit</span><strong>${p.limit === 0 ? "Unlimited" : p.limit + " at once"}</strong></div>
+          <div class="row-actions"><button class="icon-button" type="button" data-edit="${p.id}" aria-label="Edit ${escapeText(p.name)}" title="Edit provider">${icon("edit")}</button><button class="icon-button" type="button" data-remove="${p.id}" aria-label="Remove ${escapeText(p.name)}" title="Remove provider">${icon("trash")}</button></div>
+        </article>`,
+							)
+							.join("")
+					: '<div><p class="hint" style="margin-bottom:12px">No providers yet.</p><button class="button primary" type="button" data-add>' +
+						icon("plus") +
+						"Add provider</button></div>"
+				for (const role of modelRoles) {
+					const select = $(role + "-provider")
+					const previous = select.value
+					const options = connections.filter((p) => role !== "embedding" || p.type !== "anthropic")
+					select.replaceChildren(new Option("Choose a provider", ""), ...options.map((p) => new Option(p.name, p.id)))
+					if (options.some((p) => p.id === previous)) select.value = previous
+					else if (previous) select.add(new Option("Provider no longer available", previous, true, true))
+					syncModelOptions(role)
+				}
+				inheritedSummary()
+			}
+			function providerTypeChanged() {
+				const type = $("connection-type").value
+				$("url-field").hidden = !["openai-compatible", "azure", "mistral"].includes(type)
+				$("connection-url").required = ["openai-compatible", "azure"].includes(type)
+				$("region-field").hidden = type !== "amazon-bedrock"
+				$("connection-region").required = type === "amazon-bedrock"
+				$("credential-label").textContent = type === "amazon-bedrock" ? "Credentials (demo field)" : "API key"
+			}
+			function openProvider(id = null) {
+				editing = id
+				const provider = connections.find((p) => p.id === id)
+				$("provider-form").reset()
+				$("dialog-title").textContent = provider ? "Edit provider" : "Add provider"
+				$("commit-provider").textContent = provider ? "Save provider" : "Add provider"
+				$("connection-name").value = provider?.name || ""
+				$("connection-type").value = provider?.type || "openai"
+				$("connection-type").disabled = !!provider
+				$("connection-url").value = provider?.url || ""
+				$("connection-region").value = provider?.region || ""
+				$("connection-limit").value = provider?.limit ?? 10
+				$("connection-key").required = !provider
+				$("connection-key").placeholder = provider ? "Leave empty to keep the saved credentials" : "Enter your API key"
+				$("credential-state").textContent = provider ? "Configured" : ""
+				$("credential-hint").textContent = provider
+					? "Enter replacement credentials only if you want to change them."
+					: "Stored securely. Saved credentials are never shown again."
+				$("connection-error").hidden = true
+				providerTypeChanged()
+				$("provider-dialog").showModal()
+			}
+			function closeProvider() {
+				$("provider-dialog").close()
+			}
+			$("provider-dialog").addEventListener("close", () => {
+				$("connection-key").value = ""
+				editing = null
+			})
+			$("add-provider").addEventListener("click", () => openProvider())
+			$("close-provider").addEventListener("click", closeProvider)
+			$("cancel-provider").addEventListener("click", closeProvider)
+			$("connection-type").addEventListener("change", providerTypeChanged)
+			$("provider-form").addEventListener("submit", (event) => {
+				event.preventDefault()
+				const old = connections.find((p) => p.id === editing)
+				const url = $("connection-url").value.trim()
+				const region = $("connection-region").value.trim()
+				if (old && (old.url !== url || old.region !== region) && !$("connection-key").value) {
+					$("connection-error").textContent = "Enter replacement credentials when changing connection settings."
+					$("connection-error").hidden = false
+					$("connection-key").focus()
+					return
+				}
+				if (url && !/^https?:\/\//i.test(url)) {
+					$("connection-error").textContent = "Use a URL beginning with http:// or https://."
+					$("connection-error").hidden = false
+					return
+				}
+				const provider = {
+					id: old?.id || crypto.randomUUID(),
+					name: $("connection-name").value.trim(),
+					type: $("connection-type").value,
+					url,
+					region,
+					limit: Number($("connection-limit").value),
+					configured: true,
+				}
+				if (!provider.name) {
+					$("connection-name").focus()
+					return
+				}
+				if (old) connections = connections.map((p) => (p.id === old.id ? provider : p))
+				else connections.push(provider)
+				renderProviders()
+				invalidateResults()
+				$("provider-status").textContent = `${provider.name} saved. Model selections have not been changed.`
+				closeProvider()
+			})
+			$("provider-list").addEventListener("click", (event) => {
+				if (event.target.closest("[data-add]")) return openProvider()
+				const edit = event.target.closest("[data-edit]")
+				const remove = event.target.closest("[data-remove]")
+				if (edit) return openProvider(edit.dataset.edit)
+				if (!remove) return
+				removing = remove.dataset.remove
+				const provider = connections.find((p) => p.id === removing)
+				const saved = JSON.parse(savedModels)
+				const usages = [
+					["Text model", saved.text],
+					["Embedding model", saved.embedding],
+					["Small text model", saved.small],
+				]
+					.filter(([, selection]) => selection?.provider === removing)
+					.map(([label]) => label)
+				$("remove-title").textContent = usages.length ? "This provider is in use" : "Remove provider?"
+				$("remove-description").textContent = usages.length
+					? `${provider.name} is selected for ${usages.join(" and ").toLowerCase()}. Choose another provider for those models and save before removing it.`
+					: `${provider.name} and its saved credentials will be permanently deleted. To use it again, add the connection and enter its credentials again.`
+				$("confirm-remove").hidden = usages.length > 0
+				$("cancel-remove").textContent = usages.length ? "Got it" : "Cancel"
+				$("remove-dialog").showModal()
+			})
+			$("cancel-remove").addEventListener("click", () => $("remove-dialog").close())
+			$("confirm-remove").addEventListener("click", () => {
+				connections = connections.filter((p) => p.id !== removing)
+				renderProviders()
+				changed()
+				$("provider-status").textContent = "Provider removed."
+				$("remove-dialog").close()
+			})
+			function setSmallOverride(enabled) {
+				customSmall = enabled
+				$("small-fields").hidden = !enabled
+				$("small-summary").hidden = enabled
+				$("inherit-badge").hidden = enabled
+				$("reset-small").hidden = !enabled
+				for (const id of ["small-provider", "small-model", "small-effort"]) $(id).disabled = !enabled
+				$("small-provider").required = enabled
+				$("small-model").required = enabled
+				if (enabled) {
+					$("small-provider").value = $("text-provider").value
+					syncModelOptions("small")
+					$("small-model").value = ""
+					$("small-effort").value = ""
+					$("small-model").focus()
+				}
+				changed()
+			}
+			$("customize-small").addEventListener("click", () => setSmallOverride(true))
+			$("reset-small").addEventListener("click", () => {
+				setSmallOverride(false)
+				$("customize-small").focus()
+			})
+			for (const role of modelRoles) {
+				$(role + "-provider").addEventListener("change", () => {
+					syncModelOptions(role)
+					$(role + "-model").value = ""
+					if (role !== "embedding") $(role + "-effort").value = ""
+					changed()
+				})
+				$(role + "-model").addEventListener("input", () => {
+					if (role !== "embedding") $(role + "-effort").value = ""
+					changed()
+				})
+				if (role !== "embedding") $(role + "-effort").addEventListener("input", changed)
+			}
+			function validModels() {
+				if (!$("models-form").reportValidity()) return false
+				const roles = customSmall ? modelRoles : ["text", "embedding"]
+				for (const role of roles) {
+					if (!connections.some((p) => p.id === $(role + "-provider").value)) {
+						$("save-status").textContent = "Choose an available provider."
+						$(role + "-provider").focus()
+						return false
+					}
+				}
+				return true
+			}
+			$("models-form").addEventListener("submit", (event) => {
+				event.preventDefault()
+				if (!validModels()) return
+				savedModels = modelDraft()
+				$("save-models").disabled = true
+				$("save-status").textContent = "Models saved"
+			})
+			$("test-config").addEventListener("click", async () => {
+				if (testing || !validModels()) return
+				testing = true
+				const version = ++testVersion
+				$("test-config").disabled = true
+				$("test-config").textContent = "Testing configuration…"
+				$("test-results").hidden = false
+				$("test-results").textContent = "Running simulated text and embedding checks…"
+				await new Promise((resolve) => setTimeout(resolve, 850))
+				if (version !== testVersion) return
+				const labels = ["Text model responded", "Embedding model returned a vector"]
+				if (customSmall) labels.push("Small text model responded")
+				$("test-results").innerHTML = labels
+					.map(
+						(label) =>
+							`<div class="test-result">${icon("check")}<span>${label} <span class="muted">· simulated</span></span></div>`,
+					)
+					.join("")
+				testing = false
+				$("test-config").disabled = false
+				$("test-config").innerHTML = icon("test") + "Test configuration"
+			})
+			renderProviders()
+			$("text-provider").value = "production"
+			$("embedding-provider").value = "production"
+			syncModelOptions("text")
+			syncModelOptions("embedding")
+			savedModels = modelDraft()
+			inheritedSummary()
+		</script>
+	</body>
+</html>

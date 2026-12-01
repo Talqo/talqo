@@ -24,16 +24,32 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  CreateAiProviderConnection200
+} from '../models/ai-providers/createAiProviderConnection200.zod';
+
+import type {
+  CreateAiProviderConnectionBody
+} from '../models/ai-providers/createAiProviderConnectionBody.zod';
+
+import type {
+  DeleteAiProviderConnection200
+} from '../models/ai-providers/deleteAiProviderConnection200.zod';
+
+import type {
+  DeleteAiProviderConnectionBody
+} from '../models/ai-providers/deleteAiProviderConnectionBody.zod';
+
+import type {
   DiscoverAiProviderModels200
 } from '../models/ai-providers/discoverAiProviderModels200.zod';
 
 import type {
-  DiscoverAiProviderModelsBody
-} from '../models/ai-providers/discoverAiProviderModelsBody.zod';
-
-import type {
   GetAiProviderConfiguration200
 } from '../models/ai-providers/getAiProviderConfiguration200.zod';
+
+import type {
+  ListAiProviderConnections200
+} from '../models/ai-providers/listAiProviderConnections200.zod';
 
 import type {
   ListAiProviders200
@@ -46,6 +62,22 @@ import type {
 import type {
   SaveAiProviderConfigurationBody
 } from '../models/ai-providers/saveAiProviderConfigurationBody.zod';
+
+import type {
+  TestAiProviderConfiguration200
+} from '../models/ai-providers/testAiProviderConfiguration200.zod';
+
+import type {
+  TestAiProviderConfigurationBody
+} from '../models/ai-providers/testAiProviderConfigurationBody.zod';
+
+import type {
+  UpdateAiProviderConnection200
+} from '../models/ai-providers/updateAiProviderConnection200.zod';
+
+import type {
+  UpdateAiProviderConnectionBody
+} from '../models/ai-providers/updateAiProviderConnectionBody.zod';
 
 import type {
   ProblemDetails
@@ -95,6 +127,11 @@ export type listAiProvidersResponse200 = {
   status: 200
 }
 
+export type listAiProvidersResponse400 = {
+  data: ProblemDetails
+  status: 400
+}
+
 export type listAiProvidersResponse401 = {
   data: ProblemDetails
   status: 401
@@ -105,15 +142,35 @@ export type listAiProvidersResponse403 = {
   status: 403
 }
 
+export type listAiProvidersResponse409 = {
+  data: ProblemDetails
+  status: 409
+}
+
+export type listAiProvidersResponse413 = {
+  data: ProblemDetails
+  status: 413
+}
+
+export type listAiProvidersResponse429 = {
+  data: ProblemDetails
+  status: 429
+}
+
 export type listAiProvidersResponse500 = {
   data: ProblemDetails
   status: 500
 }
 
+export type listAiProvidersResponse502 = {
+  data: ProblemDetails
+  status: 502
+}
+
 export type listAiProvidersResponseSuccess = (listAiProvidersResponse200) & {
   headers: Headers;
 };
-export type listAiProvidersResponseError = (listAiProvidersResponse401 | listAiProvidersResponse403 | listAiProvidersResponse500) & {
+export type listAiProvidersResponseError = (listAiProvidersResponse400 | listAiProvidersResponse401 | listAiProvidersResponse403 | listAiProvidersResponse409 | listAiProvidersResponse413 | listAiProvidersResponse429 | listAiProvidersResponse500 | listAiProvidersResponse502) & {
   headers: Headers;
 };
 
@@ -225,9 +282,578 @@ export function useListAiProviders<TData = Awaited<ReturnType<typeof listAiProvi
 
 
 
-export type getAiProviderConfigurationResponse200 = {
+export type listAiProviderConnectionsResponse200 = {
+  data: ListAiProviderConnections200
+  status: 200
+}
+
+export type listAiProviderConnectionsResponse400 = {
+  data: ProblemDetails
+  status: 400
+}
+
+export type listAiProviderConnectionsResponse401 = {
+  data: ProblemDetails
+  status: 401
+}
+
+export type listAiProviderConnectionsResponse403 = {
+  data: ProblemDetails
+  status: 403
+}
+
+export type listAiProviderConnectionsResponse409 = {
+  data: ProblemDetails
+  status: 409
+}
+
+export type listAiProviderConnectionsResponse413 = {
+  data: ProblemDetails
+  status: 413
+}
+
+export type listAiProviderConnectionsResponse429 = {
+  data: ProblemDetails
+  status: 429
+}
+
+export type listAiProviderConnectionsResponse500 = {
+  data: ProblemDetails
+  status: 500
+}
+
+export type listAiProviderConnectionsResponse502 = {
+  data: ProblemDetails
+  status: 502
+}
+
+export type listAiProviderConnectionsResponseSuccess = (listAiProviderConnectionsResponse200) & {
+  headers: Headers;
+};
+export type listAiProviderConnectionsResponseError = (listAiProviderConnectionsResponse400 | listAiProviderConnectionsResponse401 | listAiProviderConnectionsResponse403 | listAiProviderConnectionsResponse409 | listAiProviderConnectionsResponse413 | listAiProviderConnectionsResponse429 | listAiProviderConnectionsResponse500 | listAiProviderConnectionsResponse502) & {
+  headers: Headers;
+};
+
+export const getListAiProviderConnectionsUrl = () => {
+
+
+
+
+  return `/api/ai-provider-connections`
+}
+
+export const listAiProviderConnections = async ( options?: RequestInit): Promise<listAiProviderConnectionsResponseSuccess> => {
+
+  const res = await fetch(getListAiProviderConnectionsUrl(),
+  {
+      credentials: 'include',
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: listAiProviderConnectionsResponseError['data'], status?: number} = new globalThis.Error();
+    const data : listAiProviderConnectionsResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: listAiProviderConnectionsResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listAiProviderConnectionsResponseSuccess
+}
+
+
+
+
+
+export const getListAiProviderConnectionsQueryKey = () => {
+    return [
+    `/api/ai-provider-connections`
+    ] as const;
+    }
+
+
+export const getListAiProviderConnectionsQueryOptions = <TData = Awaited<ReturnType<typeof listAiProviderConnections>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAiProviderConnections>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAiProviderConnectionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAiProviderConnections>>> = ({ signal }) => listAiProviderConnections({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAiProviderConnections>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAiProviderConnectionsQueryResult = NonNullable<Awaited<ReturnType<typeof listAiProviderConnections>>>
+export type ListAiProviderConnectionsQueryError = globalThis.Error & { info?: ProblemDetails; status?: number }
+
+
+export function useListAiProviderConnections<TData = Awaited<ReturnType<typeof listAiProviderConnections>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAiProviderConnections>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAiProviderConnections>>,
+          TError,
+          Awaited<ReturnType<typeof listAiProviderConnections>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAiProviderConnections<TData = Awaited<ReturnType<typeof listAiProviderConnections>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAiProviderConnections>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAiProviderConnections>>,
+          TError,
+          Awaited<ReturnType<typeof listAiProviderConnections>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAiProviderConnections<TData = Awaited<ReturnType<typeof listAiProviderConnections>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAiProviderConnections>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAiProviderConnections<TData = Awaited<ReturnType<typeof listAiProviderConnections>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAiProviderConnections>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAiProviderConnectionsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type createAiProviderConnectionResponse200 = {
+  data: CreateAiProviderConnection200
+  status: 200
+}
+
+export type createAiProviderConnectionResponse400 = {
+  data: ProblemDetails
+  status: 400
+}
+
+export type createAiProviderConnectionResponse401 = {
+  data: ProblemDetails
+  status: 401
+}
+
+export type createAiProviderConnectionResponse403 = {
+  data: ProblemDetails
+  status: 403
+}
+
+export type createAiProviderConnectionResponse409 = {
+  data: ProblemDetails
+  status: 409
+}
+
+export type createAiProviderConnectionResponse413 = {
+  data: ProblemDetails
+  status: 413
+}
+
+export type createAiProviderConnectionResponse429 = {
+  data: ProblemDetails
+  status: 429
+}
+
+export type createAiProviderConnectionResponse500 = {
+  data: ProblemDetails
+  status: 500
+}
+
+export type createAiProviderConnectionResponse502 = {
+  data: ProblemDetails
+  status: 502
+}
+
+export type createAiProviderConnectionResponseSuccess = (createAiProviderConnectionResponse200) & {
+  headers: Headers;
+};
+export type createAiProviderConnectionResponseError = (createAiProviderConnectionResponse400 | createAiProviderConnectionResponse401 | createAiProviderConnectionResponse403 | createAiProviderConnectionResponse409 | createAiProviderConnectionResponse413 | createAiProviderConnectionResponse429 | createAiProviderConnectionResponse500 | createAiProviderConnectionResponse502) & {
+  headers: Headers;
+};
+
+export const getCreateAiProviderConnectionUrl = () => {
+
+
+
+
+  return `/api/ai-provider-connections`
+}
+
+export const createAiProviderConnection = async (createAiProviderConnectionBody: CreateAiProviderConnectionBody, options?: RequestInit): Promise<createAiProviderConnectionResponseSuccess> => {
+
+  const res = await fetch(getCreateAiProviderConnectionUrl(),
+  {
+      credentials: 'include',
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createAiProviderConnectionBody)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: createAiProviderConnectionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : createAiProviderConnectionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: createAiProviderConnectionResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createAiProviderConnectionResponseSuccess
+}
+
+
+
+
+
+export const getCreateAiProviderConnectionMutationKey = () => ['createAiProviderConnection'] as const;
+
+export const getCreateAiProviderConnectionMutationOptions = <TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAiProviderConnection>>, TError,CreateAiProviderConnectionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof createAiProviderConnection>>, TError,CreateAiProviderConnectionMutationVariables, TContext> => {
+
+const mutationKey = getCreateAiProviderConnectionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAiProviderConnection>>, CreateAiProviderConnectionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAiProviderConnection(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAiProviderConnectionMutationResult = NonNullable<Awaited<ReturnType<typeof createAiProviderConnection>>>
+    export type CreateAiProviderConnectionMutationBody = CreateAiProviderConnectionBody
+    export type CreateAiProviderConnectionMutationError = globalThis.Error & { info?: ProblemDetails; status?: number }
+    export type CreateAiProviderConnectionMutationVariables = {data: CreateAiProviderConnectionBody}
+
+    export const useCreateAiProviderConnection = <TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAiProviderConnection>>, TError,CreateAiProviderConnectionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createAiProviderConnection>>,
+        TError,
+        CreateAiProviderConnectionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateAiProviderConnectionMutationOptions(options), queryClient);
+    }
+    export type updateAiProviderConnectionResponse200 = {
+  data: UpdateAiProviderConnection200
+  status: 200
+}
+
+export type updateAiProviderConnectionResponse400 = {
+  data: ProblemDetails
+  status: 400
+}
+
+export type updateAiProviderConnectionResponse401 = {
+  data: ProblemDetails
+  status: 401
+}
+
+export type updateAiProviderConnectionResponse403 = {
+  data: ProblemDetails
+  status: 403
+}
+
+export type updateAiProviderConnectionResponse409 = {
+  data: ProblemDetails
+  status: 409
+}
+
+export type updateAiProviderConnectionResponse413 = {
+  data: ProblemDetails
+  status: 413
+}
+
+export type updateAiProviderConnectionResponse429 = {
+  data: ProblemDetails
+  status: 429
+}
+
+export type updateAiProviderConnectionResponse500 = {
+  data: ProblemDetails
+  status: 500
+}
+
+export type updateAiProviderConnectionResponse502 = {
+  data: ProblemDetails
+  status: 502
+}
+
+export type updateAiProviderConnectionResponseSuccess = (updateAiProviderConnectionResponse200) & {
+  headers: Headers;
+};
+export type updateAiProviderConnectionResponseError = (updateAiProviderConnectionResponse400 | updateAiProviderConnectionResponse401 | updateAiProviderConnectionResponse403 | updateAiProviderConnectionResponse409 | updateAiProviderConnectionResponse413 | updateAiProviderConnectionResponse429 | updateAiProviderConnectionResponse500 | updateAiProviderConnectionResponse502) & {
+  headers: Headers;
+};
+
+export const getUpdateAiProviderConnectionUrl = (connectionId: string,) => {
+
+
+
+
+  return `/api/ai-provider-connections/${connectionId}`
+}
+
+export const updateAiProviderConnection = async (connectionId: string,
+    updateAiProviderConnectionBody: UpdateAiProviderConnectionBody, options?: RequestInit): Promise<updateAiProviderConnectionResponseSuccess> => {
+
+  const res = await fetch(getUpdateAiProviderConnectionUrl(connectionId),
+  {
+      credentials: 'include',
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateAiProviderConnectionBody)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: updateAiProviderConnectionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : updateAiProviderConnectionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: updateAiProviderConnectionResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as updateAiProviderConnectionResponseSuccess
+}
+
+
+
+
+
+export const getUpdateAiProviderConnectionMutationKey = () => ['updateAiProviderConnection'] as const;
+
+export const getUpdateAiProviderConnectionMutationOptions = <TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAiProviderConnection>>, TError,UpdateAiProviderConnectionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAiProviderConnection>>, TError,UpdateAiProviderConnectionMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAiProviderConnectionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAiProviderConnection>>, UpdateAiProviderConnectionMutationVariables> = (props) => {
+          const {connectionId,data} = props ?? {};
+
+          return  updateAiProviderConnection(connectionId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAiProviderConnectionMutationResult = NonNullable<Awaited<ReturnType<typeof updateAiProviderConnection>>>
+    export type UpdateAiProviderConnectionMutationBody = UpdateAiProviderConnectionBody
+    export type UpdateAiProviderConnectionMutationError = globalThis.Error & { info?: ProblemDetails; status?: number }
+    export type UpdateAiProviderConnectionMutationVariables = {connectionId: string;data: UpdateAiProviderConnectionBody}
+
+    export const useUpdateAiProviderConnection = <TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAiProviderConnection>>, TError,UpdateAiProviderConnectionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAiProviderConnection>>,
+        TError,
+        UpdateAiProviderConnectionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAiProviderConnectionMutationOptions(options), queryClient);
+    }
+    export type deleteAiProviderConnectionResponse200 = {
+  data: DeleteAiProviderConnection200
+  status: 200
+}
+
+export type deleteAiProviderConnectionResponse400 = {
+  data: ProblemDetails
+  status: 400
+}
+
+export type deleteAiProviderConnectionResponse401 = {
+  data: ProblemDetails
+  status: 401
+}
+
+export type deleteAiProviderConnectionResponse403 = {
+  data: ProblemDetails
+  status: 403
+}
+
+export type deleteAiProviderConnectionResponse409 = {
+  data: ProblemDetails
+  status: 409
+}
+
+export type deleteAiProviderConnectionResponse413 = {
+  data: ProblemDetails
+  status: 413
+}
+
+export type deleteAiProviderConnectionResponse429 = {
+  data: ProblemDetails
+  status: 429
+}
+
+export type deleteAiProviderConnectionResponse500 = {
+  data: ProblemDetails
+  status: 500
+}
+
+export type deleteAiProviderConnectionResponse502 = {
+  data: ProblemDetails
+  status: 502
+}
+
+export type deleteAiProviderConnectionResponseSuccess = (deleteAiProviderConnectionResponse200) & {
+  headers: Headers;
+};
+export type deleteAiProviderConnectionResponseError = (deleteAiProviderConnectionResponse400 | deleteAiProviderConnectionResponse401 | deleteAiProviderConnectionResponse403 | deleteAiProviderConnectionResponse409 | deleteAiProviderConnectionResponse413 | deleteAiProviderConnectionResponse429 | deleteAiProviderConnectionResponse500 | deleteAiProviderConnectionResponse502) & {
+  headers: Headers;
+};
+
+export const getDeleteAiProviderConnectionUrl = (connectionId: string,) => {
+
+
+
+
+  return `/api/ai-provider-connections/${connectionId}`
+}
+
+export const deleteAiProviderConnection = async (connectionId: string,
+    deleteAiProviderConnectionBody: DeleteAiProviderConnectionBody, options?: RequestInit): Promise<deleteAiProviderConnectionResponseSuccess> => {
+
+  const res = await fetch(getDeleteAiProviderConnectionUrl(connectionId),
+  {
+      credentials: 'include',
+    ...options,
+    method: 'DELETE',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(deleteAiProviderConnectionBody)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: deleteAiProviderConnectionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : deleteAiProviderConnectionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: deleteAiProviderConnectionResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as deleteAiProviderConnectionResponseSuccess
+}
+
+
+
+
+
+export const getDeleteAiProviderConnectionMutationKey = () => ['deleteAiProviderConnection'] as const;
+
+export const getDeleteAiProviderConnectionMutationOptions = <TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAiProviderConnection>>, TError,DeleteAiProviderConnectionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAiProviderConnection>>, TError,DeleteAiProviderConnectionMutationVariables, TContext> => {
+
+const mutationKey = getDeleteAiProviderConnectionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAiProviderConnection>>, DeleteAiProviderConnectionMutationVariables> = (props) => {
+          const {connectionId,data} = props ?? {};
+
+          return  deleteAiProviderConnection(connectionId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAiProviderConnectionMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAiProviderConnection>>>
+    export type DeleteAiProviderConnectionMutationBody = DeleteAiProviderConnectionBody
+    export type DeleteAiProviderConnectionMutationError = globalThis.Error & { info?: ProblemDetails; status?: number }
+    export type DeleteAiProviderConnectionMutationVariables = {connectionId: string;data: DeleteAiProviderConnectionBody}
+
+    export const useDeleteAiProviderConnection = <TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAiProviderConnection>>, TError,DeleteAiProviderConnectionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAiProviderConnection>>,
+        TError,
+        DeleteAiProviderConnectionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteAiProviderConnectionMutationOptions(options), queryClient);
+    }
+    export type getAiProviderConfigurationResponse200 = {
   data: GetAiProviderConfiguration200
   status: 200
+}
+
+export type getAiProviderConfigurationResponse400 = {
+  data: ProblemDetails
+  status: 400
 }
 
 export type getAiProviderConfigurationResponse401 = {
@@ -240,15 +866,35 @@ export type getAiProviderConfigurationResponse403 = {
   status: 403
 }
 
+export type getAiProviderConfigurationResponse409 = {
+  data: ProblemDetails
+  status: 409
+}
+
+export type getAiProviderConfigurationResponse413 = {
+  data: ProblemDetails
+  status: 413
+}
+
+export type getAiProviderConfigurationResponse429 = {
+  data: ProblemDetails
+  status: 429
+}
+
 export type getAiProviderConfigurationResponse500 = {
   data: ProblemDetails
   status: 500
 }
 
+export type getAiProviderConfigurationResponse502 = {
+  data: ProblemDetails
+  status: 502
+}
+
 export type getAiProviderConfigurationResponseSuccess = (getAiProviderConfigurationResponse200) & {
   headers: Headers;
 };
-export type getAiProviderConfigurationResponseError = (getAiProviderConfigurationResponse401 | getAiProviderConfigurationResponse403 | getAiProviderConfigurationResponse500) & {
+export type getAiProviderConfigurationResponseError = (getAiProviderConfigurationResponse400 | getAiProviderConfigurationResponse401 | getAiProviderConfigurationResponse403 | getAiProviderConfigurationResponse409 | getAiProviderConfigurationResponse413 | getAiProviderConfigurationResponse429 | getAiProviderConfigurationResponse500 | getAiProviderConfigurationResponse502) & {
   headers: Headers;
 };
 
@@ -390,15 +1036,25 @@ export type saveAiProviderConfigurationResponse413 = {
   status: 413
 }
 
+export type saveAiProviderConfigurationResponse429 = {
+  data: ProblemDetails
+  status: 429
+}
+
 export type saveAiProviderConfigurationResponse500 = {
   data: ProblemDetails
   status: 500
 }
 
+export type saveAiProviderConfigurationResponse502 = {
+  data: ProblemDetails
+  status: 502
+}
+
 export type saveAiProviderConfigurationResponseSuccess = (saveAiProviderConfigurationResponse200) & {
   headers: Headers;
 };
-export type saveAiProviderConfigurationResponseError = (saveAiProviderConfigurationResponse400 | saveAiProviderConfigurationResponse401 | saveAiProviderConfigurationResponse403 | saveAiProviderConfigurationResponse409 | saveAiProviderConfigurationResponse413 | saveAiProviderConfigurationResponse500) & {
+export type saveAiProviderConfigurationResponseError = (saveAiProviderConfigurationResponse400 | saveAiProviderConfigurationResponse401 | saveAiProviderConfigurationResponse403 | saveAiProviderConfigurationResponse409 | saveAiProviderConfigurationResponse413 | saveAiProviderConfigurationResponse429 | saveAiProviderConfigurationResponse500 | saveAiProviderConfigurationResponse502) & {
   headers: Headers;
 };
 
@@ -504,6 +1160,11 @@ export type discoverAiProviderModelsResponse403 = {
   status: 403
 }
 
+export type discoverAiProviderModelsResponse409 = {
+  data: ProblemDetails
+  status: 409
+}
+
 export type discoverAiProviderModelsResponse413 = {
   data: ProblemDetails
   status: 413
@@ -527,27 +1188,27 @@ export type discoverAiProviderModelsResponse502 = {
 export type discoverAiProviderModelsResponseSuccess = (discoverAiProviderModelsResponse200) & {
   headers: Headers;
 };
-export type discoverAiProviderModelsResponseError = (discoverAiProviderModelsResponse400 | discoverAiProviderModelsResponse401 | discoverAiProviderModelsResponse403 | discoverAiProviderModelsResponse413 | discoverAiProviderModelsResponse429 | discoverAiProviderModelsResponse500 | discoverAiProviderModelsResponse502) & {
+export type discoverAiProviderModelsResponseError = (discoverAiProviderModelsResponse400 | discoverAiProviderModelsResponse401 | discoverAiProviderModelsResponse403 | discoverAiProviderModelsResponse409 | discoverAiProviderModelsResponse413 | discoverAiProviderModelsResponse429 | discoverAiProviderModelsResponse500 | discoverAiProviderModelsResponse502) & {
   headers: Headers;
 };
 
-export const getDiscoverAiProviderModelsUrl = () => {
+export const getDiscoverAiProviderModelsUrl = (connectionId: string,) => {
 
 
 
 
-  return `/api/ai-provider-models/discover`
+  return `/api/ai-provider-connections/${connectionId}/models`
 }
 
-export const discoverAiProviderModels = async (discoverAiProviderModelsBody: DiscoverAiProviderModelsBody, options?: RequestInit): Promise<discoverAiProviderModelsResponseSuccess> => {
+export const discoverAiProviderModels = async (connectionId: string, options?: RequestInit): Promise<discoverAiProviderModelsResponseSuccess> => {
 
-  const res = await fetch(getDiscoverAiProviderModelsUrl(),
+  const res = await fetch(getDiscoverAiProviderModelsUrl(connectionId),
   {
       credentials: 'include',
     ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(discoverAiProviderModelsBody)
+    method: 'POST'
+
+
   }
 )
 
@@ -586,9 +1247,9 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof discoverAiProviderModels>>, DiscoverAiProviderModelsMutationVariables> = (props) => {
-          const {data} = props ?? {};
+          const {connectionId} = props ?? {};
 
-          return  discoverAiProviderModels(data,fetchOptions)
+          return  discoverAiProviderModels(connectionId,fetchOptions)
         }
 
 
@@ -599,9 +1260,9 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type DiscoverAiProviderModelsMutationResult = NonNullable<Awaited<ReturnType<typeof discoverAiProviderModels>>>
-    export type DiscoverAiProviderModelsMutationBody = DiscoverAiProviderModelsBody
+
     export type DiscoverAiProviderModelsMutationError = globalThis.Error & { info?: ProblemDetails; status?: number }
-    export type DiscoverAiProviderModelsMutationVariables = {data: DiscoverAiProviderModelsBody}
+    export type DiscoverAiProviderModelsMutationVariables = {connectionId: string}
 
     export const useDiscoverAiProviderModels = <TError = globalThis.Error & { info?: ProblemDetails; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discoverAiProviderModels>>, TError,DiscoverAiProviderModelsMutationVariables, TContext>, fetch?: RequestInit}
@@ -612,4 +1273,138 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
         TContext
       > => {
       return useMutation(getDiscoverAiProviderModelsMutationOptions(options), queryClient);
+    }
+    export type testAiProviderConfigurationResponse200 = {
+  data: TestAiProviderConfiguration200
+  status: 200
+}
+
+export type testAiProviderConfigurationResponse400 = {
+  data: ProblemDetails
+  status: 400
+}
+
+export type testAiProviderConfigurationResponse401 = {
+  data: ProblemDetails
+  status: 401
+}
+
+export type testAiProviderConfigurationResponse403 = {
+  data: ProblemDetails
+  status: 403
+}
+
+export type testAiProviderConfigurationResponse409 = {
+  data: ProblemDetails
+  status: 409
+}
+
+export type testAiProviderConfigurationResponse413 = {
+  data: ProblemDetails
+  status: 413
+}
+
+export type testAiProviderConfigurationResponse429 = {
+  data: ProblemDetails
+  status: 429
+}
+
+export type testAiProviderConfigurationResponse500 = {
+  data: ProblemDetails
+  status: 500
+}
+
+export type testAiProviderConfigurationResponse502 = {
+  data: ProblemDetails
+  status: 502
+}
+
+export type testAiProviderConfigurationResponseSuccess = (testAiProviderConfigurationResponse200) & {
+  headers: Headers;
+};
+export type testAiProviderConfigurationResponseError = (testAiProviderConfigurationResponse400 | testAiProviderConfigurationResponse401 | testAiProviderConfigurationResponse403 | testAiProviderConfigurationResponse409 | testAiProviderConfigurationResponse413 | testAiProviderConfigurationResponse429 | testAiProviderConfigurationResponse500 | testAiProviderConfigurationResponse502) & {
+  headers: Headers;
+};
+
+export const getTestAiProviderConfigurationUrl = () => {
+
+
+
+
+  return `/api/ai-provider-configuration/test`
+}
+
+export const testAiProviderConfiguration = async (testAiProviderConfigurationBody: TestAiProviderConfigurationBody, options?: RequestInit): Promise<testAiProviderConfigurationResponseSuccess> => {
+
+  const res = await fetch(getTestAiProviderConfigurationUrl(),
+  {
+      credentials: 'include',
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(testAiProviderConfigurationBody)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: testAiProviderConfigurationResponseError['data'], status?: number} = new globalThis.Error();
+    const data : testAiProviderConfigurationResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: testAiProviderConfigurationResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as testAiProviderConfigurationResponseSuccess
+}
+
+
+
+
+
+export const getTestAiProviderConfigurationMutationKey = () => ['testAiProviderConfiguration'] as const;
+
+export const getTestAiProviderConfigurationMutationOptions = <TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof testAiProviderConfiguration>>, TError,TestAiProviderConfigurationMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof testAiProviderConfiguration>>, TError,TestAiProviderConfigurationMutationVariables, TContext> => {
+
+const mutationKey = getTestAiProviderConfigurationMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof testAiProviderConfiguration>>, TestAiProviderConfigurationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  testAiProviderConfiguration(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TestAiProviderConfigurationMutationResult = NonNullable<Awaited<ReturnType<typeof testAiProviderConfiguration>>>
+    export type TestAiProviderConfigurationMutationBody = TestAiProviderConfigurationBody
+    export type TestAiProviderConfigurationMutationError = globalThis.Error & { info?: ProblemDetails; status?: number }
+    export type TestAiProviderConfigurationMutationVariables = {data: TestAiProviderConfigurationBody}
+
+    export const useTestAiProviderConfiguration = <TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof testAiProviderConfiguration>>, TError,TestAiProviderConfigurationMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof testAiProviderConfiguration>>,
+        TError,
+        TestAiProviderConfigurationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getTestAiProviderConfigurationMutationOptions(options), queryClient);
     }

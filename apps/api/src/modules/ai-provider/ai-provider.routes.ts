@@ -1,41 +1,41 @@
 import { HTTP_STATUS } from "@/http/status.ts"
-import { annotate, annotator } from "@/http/wide-event.ts"
+import { annotator } from "@/http/wide-event.ts"
 import { OpenAPIHono } from "@hono/zod-openapi"
 
-import {
-	configurationResponseSchema,
-	discoverAiProviderModelsRoute,
-	getAiProviderConfigurationRoute,
-	listAiProvidersRoute,
-	modelDiscoveryResponseSchema,
-	providerMetadataResponseSchema,
-	saveAiProviderConfigurationRoute,
-} from "./ai-provider.contract.ts"
+import * as contract from "./ai-provider.contract.ts"
 import * as service from "./ai-provider.service.ts"
 
 export const aiProviderRoutes = new OpenAPIHono()
-	.openapi(listAiProvidersRoute, async (c) => {
-		const providers = await service.getProviders()
-		return c.json(providerMetadataResponseSchema.parse({ providers }), HTTP_STATUS.OK)
-	})
-	.openapi(getAiProviderConfigurationRoute, async (c) => {
-		const configuration = await service.getConfiguration()
-		return c.json(configurationResponseSchema.parse(configuration), HTTP_STATUS.OK)
-	})
-	.openapi(saveAiProviderConfigurationRoute, async (c) => {
-		const input = c.req.valid("json")
-		annotate(c, {
-			"ai.text.provider": input.text.providerId,
-			"ai.text.model": input.text.modelId,
-			"ai.embedding.provider": input.embedding.providerId,
-			"ai.embedding.model": input.embedding.modelId,
-		})
-		const configuration = await service.saveConfiguration(input, annotator(c))
-		return c.json(configurationResponseSchema.parse(configuration), HTTP_STATUS.OK)
-	})
-	.openapi(discoverAiProviderModelsRoute, async (c) => {
-		const input = c.req.valid("json")
-		annotate(c, { "gen_ai.provider.name": input.providerId })
-		const models = await service.discoverModels(input)
-		return c.json(modelDiscoveryResponseSchema.parse({ models }), HTTP_STATUS.OK)
-	})
+	.openapi(contract.listAiProvidersRoute, async (c) =>
+		c.json(contract.providerMetadataResponseSchema.parse({ providers: await service.getProviders() }), HTTP_STATUS.OK),
+	)
+	.openapi(contract.listAiProviderConnectionsRoute, async (c) =>
+		c.json({ connections: await service.listConnections() }, HTTP_STATUS.OK),
+	)
+	.openapi(contract.createAiProviderConnectionRoute, async (c) =>
+		c.json(await service.createConnection(c.req.valid("json")), HTTP_STATUS.OK),
+	)
+	.openapi(contract.updateAiProviderConnectionRoute, async (c) =>
+		c.json(await service.updateConnection(c.req.valid("param").connectionId, c.req.valid("json")), HTTP_STATUS.OK),
+	)
+	.openapi(contract.deleteAiProviderConnectionRoute, async (c) =>
+		c.json(
+			await service.removeConnection(c.req.valid("param").connectionId, c.req.valid("json").expectedRevision),
+			HTTP_STATUS.OK,
+		),
+	)
+	.openapi(contract.getAiProviderConfigurationRoute, async (c) =>
+		c.json(contract.configurationResponseSchema.parse(await service.getConfiguration()), HTTP_STATUS.OK),
+	)
+	.openapi(contract.saveAiProviderConfigurationRoute, async (c) =>
+		c.json(
+			contract.configurationResponseSchema.parse(await service.saveConfiguration(c.req.valid("json"), annotator(c))),
+			HTTP_STATUS.OK,
+		),
+	)
+	.openapi(contract.discoverAiProviderModelsRoute, async (c) =>
+		c.json(await service.discoverModels(c.req.valid("param")), HTTP_STATUS.OK),
+	)
+	.openapi(contract.testAiProviderConfigurationRoute, async (c) =>
+		c.json(await service.testConfiguration(c.req.valid("json"), c.req.raw.signal), HTTP_STATUS.OK),
+	)

@@ -6,57 +6,45 @@
  */
 import * as zod from 'zod';
 
+export const saveAiProviderConfigurationBodyTextConnectionIdMax = 100;
+
+export const saveAiProviderConfigurationBodyTextModelIdMax = 256;
+
+export const saveAiProviderConfigurationBodyTextReasoningEffortDefault = null;
+export const saveAiProviderConfigurationBodyTextReasoningEffortMax = 100;
+
+export const saveAiProviderConfigurationBodyEmbeddingConnectionIdMax = 100;
+
+export const saveAiProviderConfigurationBodyEmbeddingModelIdMax = 256;
+
+export const saveAiProviderConfigurationBodySmallTextConnectionIdMax = 100;
+
+export const saveAiProviderConfigurationBodySmallTextModelIdMax = 256;
+
+export const saveAiProviderConfigurationBodySmallTextReasoningEffortDefault = null;
+export const saveAiProviderConfigurationBodySmallTextReasoningEffortMax = 100;
+
 export const saveAiProviderConfigurationBodyExpectedRevisionMin = 0;
-
-export const saveAiProviderConfigurationBodyTextOneModelIdMax = 256;
-
-export const saveAiProviderConfigurationBodyTextOneSettingsMaxOne = 2048;
-
-export const saveAiProviderConfigurationBodyTextOneCredentialsMaxOne = 4096;
-
-export const saveAiProviderConfigurationBodyTextTwoModelIdMax = 256;
-
-export const saveAiProviderConfigurationBodyTextTwoSettingsMaxOne = 2048;
-
-export const saveAiProviderConfigurationBodyEmbeddingOneModelIdMax = 256;
-
-export const saveAiProviderConfigurationBodyEmbeddingOneSettingsMaxOne = 2048;
-
-export const saveAiProviderConfigurationBodyEmbeddingOneCredentialsMaxOne = 4096;
-
-export const saveAiProviderConfigurationBodyEmbeddingTwoModelIdMax = 256;
-
-export const saveAiProviderConfigurationBodyEmbeddingTwoSettingsMaxOne = 2048;
+export const saveAiProviderConfigurationBodyExpectedRevisionMax = 2147483646;
 
 
 export const SaveAiProviderConfigurationBody = zod.object({
-  "expectedRevision": zod.int().min(saveAiProviderConfigurationBodyExpectedRevisionMin),
-  "text": zod.union([zod.object({
-  "providerId": zod.enum(['openai', 'anthropic', 'google', 'mistral', 'azure', 'amazon-bedrock', 'openai-compatible']),
-  "modelId": zod.string().min(1).max(saveAiProviderConfigurationBodyTextOneModelIdMax),
-  "authMode": zod.enum(['static']),
-  "settings": zod.record(zod.string(), zod.string().max(saveAiProviderConfigurationBodyTextOneSettingsMaxOne)),
-  "credentials": zod.record(zod.string(), zod.string().max(saveAiProviderConfigurationBodyTextOneCredentialsMaxOne)).optional()
-}),zod.object({
-  "providerId": zod.enum(['openai', 'anthropic', 'google', 'mistral', 'azure', 'amazon-bedrock', 'openai-compatible']),
-  "modelId": zod.string().min(1).max(saveAiProviderConfigurationBodyTextTwoModelIdMax),
-  "authMode": zod.enum(['deployment-identity']),
-  "settings": zod.record(zod.string(), zod.string().max(saveAiProviderConfigurationBodyTextTwoSettingsMaxOne))
-})]),
-  "embedding": zod.union([zod.object({
-  "providerId": zod.enum(['openai', 'anthropic', 'google', 'mistral', 'azure', 'amazon-bedrock', 'openai-compatible']),
-  "modelId": zod.string().min(1).max(saveAiProviderConfigurationBodyEmbeddingOneModelIdMax),
-  "authMode": zod.enum(['static']),
-  "settings": zod.record(zod.string(), zod.string().max(saveAiProviderConfigurationBodyEmbeddingOneSettingsMaxOne)),
-  "credentials": zod.record(zod.string(), zod.string().max(saveAiProviderConfigurationBodyEmbeddingOneCredentialsMaxOne)).optional(),
-  "credentialSource": zod.enum(['text', 'separate', 'deployment-identity'])
-}),zod.object({
-  "providerId": zod.enum(['openai', 'anthropic', 'google', 'mistral', 'azure', 'amazon-bedrock', 'openai-compatible']),
-  "modelId": zod.string().min(1).max(saveAiProviderConfigurationBodyEmbeddingTwoModelIdMax),
-  "authMode": zod.enum(['deployment-identity']),
-  "settings": zod.record(zod.string(), zod.string().max(saveAiProviderConfigurationBodyEmbeddingTwoSettingsMaxOne)),
-  "credentialSource": zod.enum(['text', 'separate', 'deployment-identity'])
-})])
+  "text": zod.object({
+  "connectionId": zod.string().min(1).max(saveAiProviderConfigurationBodyTextConnectionIdMax),
+  "modelId": zod.string().min(1).max(saveAiProviderConfigurationBodyTextModelIdMax),
+  "reasoningEffort": zod.string().min(1).max(saveAiProviderConfigurationBodyTextReasoningEffortMax).nullish().default(saveAiProviderConfigurationBodyTextReasoningEffortDefault)
+}),
+  "embedding": zod.object({
+  "connectionId": zod.string().min(1).max(saveAiProviderConfigurationBodyEmbeddingConnectionIdMax),
+  "modelId": zod.string().min(1).max(saveAiProviderConfigurationBodyEmbeddingModelIdMax),
+  "reasoningEffort": zod.null().optional()
+}),
+  "smallText": zod.object({
+  "connectionId": zod.string().min(1).max(saveAiProviderConfigurationBodySmallTextConnectionIdMax),
+  "modelId": zod.string().min(1).max(saveAiProviderConfigurationBodySmallTextModelIdMax),
+  "reasoningEffort": zod.string().min(1).max(saveAiProviderConfigurationBodySmallTextReasoningEffortMax).nullish().default(saveAiProviderConfigurationBodySmallTextReasoningEffortDefault)
+}).nullable(),
+  "expectedRevision": zod.int().min(saveAiProviderConfigurationBodyExpectedRevisionMin).max(saveAiProviderConfigurationBodyExpectedRevisionMax)
 })
 
 export type SaveAiProviderConfigurationBody = zod.input<typeof SaveAiProviderConfigurationBody>;
