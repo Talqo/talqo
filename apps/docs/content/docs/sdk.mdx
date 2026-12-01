@@ -64,6 +64,7 @@ Context cannot contain the reserved boundary `\n\n---`; the SDK rejects it befor
 The hook accepts arbitrary site information, not only paths. Its value is ordinary untrusted model input, not a privileged system instruction. Never return secrets or personal data that the configured AI provider may not receive.
 
 For page context, validate `window.location.pathname` before returning `Current page path: ${pathname}`. Require a leading `/` and at most 2,048 characters, with no literal or percent-encoded whitespace, control characters, `?`, or `#`; return `undefined` for any other value. Decode percent escapes while validating so values such as `%0A` cannot bypass the check. Query strings and fragments are excluded by `pathname`. Enable this only when your paths contain no personal data, customer identifiers, reset tokens, or other secrets.
+
 ## Browser tools
 
 Pass ordinary AI SDK function tools when creating the client. Talqo includes no built-in browser tools.

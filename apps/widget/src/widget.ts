@@ -311,7 +311,12 @@ function mountConnected(target: HTMLElement, dataset: DOMStringMap | undefined, 
 	appearanceOverrides = appearanceFromDataset(dataset)
 	datasetTitle = dataset?.talqoTitle
 	const getSiteContext = isPageContextEnabled(dataset) ? currentSiteContext : undefined
-	client = (options.createClient ?? createChatClient)({ apiUrl: origin, embedToken, getSiteContext, tools: options.tools })
+	client = (options.createClient ?? createChatClient)({
+		apiUrl: origin,
+		embedToken,
+		getSiteContext,
+		tools: options.tools,
+	})
 	unsubscribe = client.subscribe(syncLauncher)
 	attachMediaListener()
 	syncLauncher()

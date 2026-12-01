@@ -196,7 +196,7 @@ afterEach(() => {
 
 describe("structured tool history", () => {
 	it("migrates existing text without changing message identity or losing empty messages", async () => {
-		const migration = await Bun.file(new URL("../../../drizzle/0016_marvelous_silver_fox.sql", import.meta.url)).text()
+		const migration = await Bun.file(new URL("../../../drizzle/0017_rich_rawhide_kid.sql", import.meta.url)).text()
 		await sql.begin(async (tx) => {
 			await tx`CREATE TEMP TABLE message (id text, text text NOT NULL) ON COMMIT DROP`
 			await tx`CREATE TEMP TABLE generation_attempt (id text) ON COMMIT DROP`

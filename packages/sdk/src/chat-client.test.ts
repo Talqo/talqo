@@ -378,10 +378,38 @@ describe("createChatClient", () => {
 			transport: baseTransport({
 				loadSession: async () => ({
 					messages: [
-						{ id: "u1", role: "user", text: raw, createdAt: "now", outcome: "completed" },
-						{ id: "a1", role: "assistant", text: raw, createdAt: "now", outcome: "completed" },
-						{ id: "u2", role: "user", text: malformed, createdAt: "now", outcome: "completed" },
-						{ id: "u3", role: "user", text: ordinary, createdAt: "now", outcome: "completed" },
+						{
+							id: "u1",
+							role: "user",
+							text: raw,
+							parts: [{ type: "text", text: raw }],
+							createdAt: "now",
+							outcome: "completed",
+						},
+						{
+							id: "a1",
+							role: "assistant",
+							text: raw,
+							parts: [{ type: "text", text: raw }],
+							createdAt: "now",
+							outcome: "completed",
+						},
+						{
+							id: "u2",
+							role: "user",
+							text: malformed,
+							parts: [{ type: "text", text: malformed }],
+							createdAt: "now",
+							outcome: "completed",
+						},
+						{
+							id: "u3",
+							role: "user",
+							text: ordinary,
+							parts: [{ type: "text", text: ordinary }],
+							createdAt: "now",
+							outcome: "completed",
+						},
 					],
 					activeGeneration: undefined,
 				}),
