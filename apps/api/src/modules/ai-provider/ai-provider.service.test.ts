@@ -333,6 +333,48 @@ describe("AI provider service", () => {
 			await provider.stop(true)
 		}
 	})
+	it("stops the tool loop at 64 steps only after the page tool runs", async () => {
+		for (const { limit, toolName } of [
+			{ limit: 64, toolName: "talqo_page" },
+			{ limit: 5, toolName: "lookup" },
+		]) {
+			let calls = 0
+			const provider = Bun.serve({
+				port: 0,
+				async fetch(request) {
+					await request.json()
+					calls++
+					const toolCalls = [
+						{ index: 0, id: `call-${calls}`, type: "function", function: { name: toolName, arguments: "{}" } },
+					]
+					return new Response(chunk({ tool_calls: toolCalls }, "tool_calls") + "data: [DONE]\n\n", {
+						headers: { "content-type": "text/event-stream" },
+					})
+				},
+			})
+			try {
+				const { service } = memoryService()
+				const connection = await service.createConnection({
+					...connectionInput,
+					settings: { baseURL: `${provider.url.origin}/v1` },
+				})
+				await service.saveConfiguration({ ...draft(connection.id), expectedRevision: 0 })
+				const operation = await service.prepareTextOperation({
+					messages: [{ role: "user", content: "Go" }],
+					maxOutputTokens: 10,
+					timeoutMs: 30_000,
+				})
+				for await (const event of operation.invoke(new AbortController().signal, {
+					names: new Map([[toolName, { source: "client", serverName: "", toolName }]]),
+					tools: { [toolName]: tool({ inputSchema: z.object({}), execute: async () => ({ ok: true }) }) },
+				}))
+					void event
+				expect(calls).toBe(limit)
+			} finally {
+				await provider.stop(true)
+			}
+		}
+	})
 	it("saves connections independently, redacts secrets, and protects independent revisions", async () => {
 		const { service, connections } = memoryService()
 		const first = await service.createConnection(connectionInput)
