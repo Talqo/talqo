@@ -240,7 +240,7 @@ describe("embed snippet discovery", () => {
 		})
 		using fetchSpy = spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected fetch"))
 		using warning = spyOn(console, "warn").mockImplementation(() => {})
-		const calls: Array<{ apiUrl: string; embedToken: string }> = []
+		const calls: Array<{ apiUrl: string; embedToken: string; getSiteContext?: () => string | undefined }> = []
 		const client = fakeClient()
 		const chat = fakeChat()
 		replaceChat(chat.module)
@@ -257,7 +257,9 @@ describe("embed snippet discovery", () => {
 			}),
 		)
 
-		expect(calls).toEqual([{ apiUrl: "https://api.example.com", embedToken: "token-1" }])
+		expect(calls).toHaveLength(1)
+		expect(calls[0]).toMatchObject({ apiUrl: "https://api.example.com", embedToken: "token-1" })
+		expect(calls[0]?.getSiteContext?.()).toBe("Current page path: /")
 		expect(target.querySelector(".talqo-widget-loader")).not.toBeNull()
 		expect(chat.mounts).toHaveLength(0)
 		expect(warning).not.toHaveBeenCalled()

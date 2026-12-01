@@ -266,7 +266,7 @@ describe("createChatClient", () => {
 
 	test("adds fresh site context only to outgoing user messages", async () => {
 		const contexts = ["Current page path: /account", "Current page path: /product/guitar", undefined]
-		const sent: string[] = []
+		const sent: Array<string> = []
 		const ids = [
 			"11111111-1111-4111-8111-111111111111",
 			"22222222-2222-4222-8222-222222222222",

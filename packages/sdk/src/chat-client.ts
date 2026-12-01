@@ -29,8 +29,7 @@ const HTTP_CLIENT_ERROR = 400
 const HTTP_UNAUTHORIZED = 401
 const HTTP_SERVER_ERROR = 500
 const SITE_CONTEXT_PREFIX = "Site context:\n"
-const SITE_CONTEXT_BOUNDARY = "\n\n---"
-const SITE_CONTEXT_SEPARATOR = `${SITE_CONTEXT_BOUNDARY}\n`
+const SITE_CONTEXT_SEPARATOR = "\n\n---\n"
 const NEW_CHAT_ERRORS = new Set(["chat-conversation-too-long", "chat-context-limit", "chat-session-unauthorized"])
 type GenerationState = "idle" | "sending" | "streaming" | "recovery" | "recovery-exhausted" | "cancelling"
 const GENERATION_ACTIVITIES: Record<Exclude<GenerationState, "idle" | "cancelling">, ChatSnapshot["activity"]> = {
@@ -145,7 +144,8 @@ function findSiteContextSeparator(text: string): number {
 function composeUserText(text: string, siteContext: string | undefined): string {
 	if (findSiteContextSeparator(text) !== -1) throw new Error("Message text contains the reserved site context envelope")
 	if (!siteContext) return text
-	if (siteContext.includes(SITE_CONTEXT_BOUNDARY)) throw new Error("Site context contains the reserved separator")
+	if (siteContext.includes(SITE_CONTEXT_SEPARATOR.slice(0, -1)))
+		throw new Error("Site context contains the reserved separator")
 	return `${SITE_CONTEXT_PREFIX}${siteContext}${SITE_CONTEXT_SEPARATOR}${text}`
 }
 
