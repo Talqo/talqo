@@ -132,12 +132,17 @@ function openAiCompatibleModel({
 	configuration,
 	credentials,
 	baseUrl,
-}: ModelBuilderContext): LanguageModelV4 | EmbeddingModelV4 {
+	fetch,
+	headers,
+	name = "openai-compatible",
+}: ModelBuilderContext & { headers?: Record<string, string>; name?: string }): LanguageModelV4 | EmbeddingModelV4 {
 	if (!baseUrl) throw new Error("OpenAI-compatible base URL is required")
 	const provider = createOpenAICompatible({
-		name: "openai-compatible",
+		name,
 		baseURL: baseUrl,
 		apiKey: credentials.apiKey,
+		...(fetch ? { fetch } : {}),
+		...(headers ? { headers } : {}),
 	})
 	return selectModel(
 		configuration,
@@ -157,24 +162,14 @@ function openCodeGoFetch(fetchImpl: typeof fetch = fetch): typeof fetch {
 	return Object.assign(wrapped, { preconnect: fetchImpl.preconnect })
 }
 
-function openCodeGoModel({
-	configuration,
-	credentials,
-	fetch,
-	sessionId,
-}: ModelBuilderContext): LanguageModelV4 | EmbeddingModelV4 {
-	const provider = createOpenAICompatible({
+function openCodeGoModel(context: ModelBuilderContext): LanguageModelV4 | EmbeddingModelV4 {
+	return openAiCompatibleModel({
+		...context,
+		baseUrl: OPENCODE_GO_BASE_URL,
+		fetch: openCodeGoFetch(context.fetch),
+		headers: context.sessionId ? { "x-opencode-session": context.sessionId } : undefined,
 		name: "opencode-go",
-		baseURL: OPENCODE_GO_BASE_URL,
-		apiKey: credentials.apiKey,
-		fetch: openCodeGoFetch(fetch),
-		...(sessionId ? { headers: { "x-opencode-session": sessionId } } : {}),
 	})
-	return selectModel(
-		configuration,
-		() => provider(configuration.modelId),
-		() => provider.embeddingModel(configuration.modelId),
-	)
 }
 
 const MODEL_BUILDERS: Record<AiProviderId, (context: ModelBuilderContext) => LanguageModelV4 | EmbeddingModelV4> = {
