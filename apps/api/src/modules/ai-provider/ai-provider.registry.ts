@@ -11,8 +11,8 @@ export const AI_PROVIDER_IDS = [
 	"mistral",
 	"azure",
 	"amazon-bedrock",
-	"openai-compatible",
 	"opencode-go",
+	"openai-compatible",
 ] as const
 export type AiProviderId = (typeof AI_PROVIDER_IDS)[number]
 
@@ -100,22 +100,22 @@ export const PROVIDER_DEFINITIONS = [
 		discovery: false,
 	},
 	{
-		id: "openai-compatible",
-		roles: ["text", "embedding"],
-		authModes: ["static"],
-		settingFields: ["baseURL"],
-		credentialFields: ["apiKey"],
-		requiredSettingFields: ["baseURL"],
-		requiredCredentialFields: ["apiKey"],
-		discovery: true,
-	},
-	{
 		id: "opencode-go",
 		roles: ["text", "embedding"],
 		authModes: ["static"],
 		settingFields: [],
 		credentialFields: ["apiKey"],
 		requiredSettingFields: [],
+		requiredCredentialFields: ["apiKey"],
+		discovery: true,
+	},
+	{
+		id: "openai-compatible",
+		roles: ["text", "embedding"],
+		authModes: ["static"],
+		settingFields: ["baseURL"],
+		credentialFields: ["apiKey"],
+		requiredSettingFields: ["baseURL"],
 		requiredCredentialFields: ["apiKey"],
 		discovery: true,
 	},

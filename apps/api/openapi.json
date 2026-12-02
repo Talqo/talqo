@@ -2671,8 +2671,8 @@
                               "mistral",
                               "azure",
                               "amazon-bedrock",
-                              "openai-compatible",
-                              "opencode-go"
+                              "opencode-go",
+                              "openai-compatible"
                             ]
                           },
                           "roles": {
@@ -2864,8 +2864,8 @@
                               "mistral",
                               "azure",
                               "amazon-bedrock",
-                              "openai-compatible",
-                              "opencode-go"
+                              "opencode-go",
+                              "openai-compatible"
                             ]
                           },
                           "authMode": {
@@ -3032,8 +3032,8 @@
                       "mistral",
                       "azure",
                       "amazon-bedrock",
-                      "openai-compatible",
-                      "opencode-go"
+                      "opencode-go",
+                      "openai-compatible"
                     ]
                   },
                   "authMode": {
@@ -3097,8 +3097,8 @@
                         "mistral",
                         "azure",
                         "amazon-bedrock",
-                        "openai-compatible",
-                        "opencode-go"
+                        "opencode-go",
+                        "openai-compatible"
                       ]
                     },
                     "authMode": {
@@ -3273,8 +3273,8 @@
                       "mistral",
                       "azure",
                       "amazon-bedrock",
-                      "openai-compatible",
-                      "opencode-go"
+                      "opencode-go",
+                      "openai-compatible"
                     ]
                   },
                   "authMode": {
@@ -3344,8 +3344,8 @@
                         "mistral",
                         "azure",
                         "amazon-bedrock",
-                        "openai-compatible",
-                        "opencode-go"
+                        "opencode-go",
+                        "openai-compatible"
                       ]
                     },
                     "authMode": {

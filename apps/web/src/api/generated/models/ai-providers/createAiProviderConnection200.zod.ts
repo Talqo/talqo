@@ -19,7 +19,7 @@ export const createAiProviderConnection200RevisionMax = 2147483646;
 
 export const CreateAiProviderConnection200 = zod.object({
   "name": zod.string().min(1).max(createAiProviderConnection200NameMax),
-  "providerId": zod.enum(['openai', 'anthropic', 'google', 'mistral', 'azure', 'amazon-bedrock', 'openai-compatible', 'opencode-go']),
+  "providerId": zod.enum(['openai', 'anthropic', 'google', 'mistral', 'azure', 'amazon-bedrock', 'opencode-go', 'openai-compatible']),
   "authMode": zod.enum(['static', 'deployment-identity']),
   "settings": zod.record(zod.string(), zod.string().max(createAiProviderConnection200SettingsMaxOne)),
   "concurrencyLimit": zod.int().min(createAiProviderConnection200ConcurrencyLimitMin).max(createAiProviderConnection200ConcurrencyLimitMax),
