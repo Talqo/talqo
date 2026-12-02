@@ -720,8 +720,10 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		try {
 			composedText = composeUserText(text, options.getSiteContext?.())
 		} catch (cause) {
-			error = { code: "invalid-request", retriable: false }
-			publish()
+			if (error === undefined) {
+				error = { code: "invalid-request", retriable: false }
+				publish()
+			}
 			throw cause
 		}
 		await sendText(composedText)

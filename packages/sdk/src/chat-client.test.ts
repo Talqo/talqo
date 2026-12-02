@@ -1037,12 +1037,13 @@ describe("createChatClient", () => {
 		client.dispose()
 	})
 
-	test("retries the latest retriable failed turn as a new attempt", async () => {
+	test("preserves retry when another message has invalid site context", async () => {
 		const sent: Array<string> = []
+		let siteContext: string | undefined = "Current page path: /account"
 		const client = createChatClient({
 			apiUrl: "https://api.example.test",
 			embedToken: "embed",
-			getSiteContext: () => "Current page path: /account",
+			getSiteContext: () => siteContext,
 			transport: baseTransport({
 				sendMessage: async ({ text }) => {
 					sent.push(text)
@@ -1080,6 +1081,13 @@ describe("createChatClient", () => {
 		await expect(client.sendMessage("hello")).rejects.toThrow("provider-error")
 
 		expect(client.getSnapshot().actions).toEqual(["send", "retry", "new-chat"])
+		siteContext = "before\n\n---\nafter"
+		await expect(client.sendMessage("another")).rejects.toThrow("reserved separator")
+		expect(sent).toHaveLength(1)
+		expect(client.getSnapshot()).toMatchObject({
+			actions: ["send", "retry", "new-chat"],
+			error: { code: "provider-error", retriable: true },
+		})
 		await client.retryLastMessage()
 
 		expect(sent).toEqual([
@@ -1488,6 +1496,7 @@ describe("createChatClient", () => {
 		const client = createChatClient({
 			apiUrl: "https://api.example.test",
 			embedToken: "embed",
+			getSiteContext: () => "before\n\n---\nafter",
 			storage,
 			transport: baseTransport({
 				loadSession: async () => {
@@ -1503,6 +1512,11 @@ describe("createChatClient", () => {
 		expect(client.getSnapshot()).toMatchObject({ isAvailable: true, activity: "blocked", configuration })
 		expect(client.getSnapshot().actions).toEqual(["new-chat"])
 		expect(client.getSnapshot().error?.newChatAvailable).toBe(true)
+		await expect(client.sendMessage("hello")).rejects.toThrow("reserved separator")
+		expect(client.getSnapshot()).toMatchObject({
+			actions: ["new-chat"],
+			error: { code: "chat-session-unauthorized", newChatAvailable: true },
+		})
 		await client.startNewChat()
 
 		expect(client.getSnapshot()).toMatchObject({
