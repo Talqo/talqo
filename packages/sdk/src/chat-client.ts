@@ -715,6 +715,8 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	}
 
 	async function sendMessage(text: string): Promise<void> {
+		requireReadyToSend()
+		requireIdleSend()
 		if (text.length === 0) throw new Error("Message text must not be empty")
 		let composedText: string
 		try {

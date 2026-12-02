@@ -546,6 +546,7 @@ describe("createChatClient", () => {
 	test("allows only one send and never regenerates after an uncertain transport failure", async () => {
 		const pending = deferred<AsyncIterable<ChatEvent>>()
 		let sends = 0
+		let siteContext = ""
 		const transport = baseTransport({
 			sendMessage: () => {
 				sends += 1
@@ -555,13 +556,17 @@ describe("createChatClient", () => {
 		const client = createChatClient({
 			apiUrl: "https://api.example.test",
 			embedToken: "embed",
+			getSiteContext: () => siteContext,
 			transport,
 			randomUUID: () => "11111111-1111-4111-8111-111111111111",
 		})
 		await client.initialize()
 		const first = client.sendMessage("first")
 		expect(client.getSnapshot()).toMatchObject({ activity: "sending", actions: ["stop", "new-chat"] })
+		const errorBeforeSecond = client.getSnapshot().error
+		siteContext = "before\n\n---\nafter"
 		await expect(client.sendMessage("second")).rejects.toThrow("already active")
+		expect(client.getSnapshot().error).toBe(errorBeforeSecond)
 		pending.reject(new Error("connection lost"))
 		await expect(first).rejects.toThrow("connection lost")
 
@@ -1512,7 +1517,7 @@ describe("createChatClient", () => {
 		expect(client.getSnapshot()).toMatchObject({ isAvailable: true, activity: "blocked", configuration })
 		expect(client.getSnapshot().actions).toEqual(["new-chat"])
 		expect(client.getSnapshot().error?.newChatAvailable).toBe(true)
-		await expect(client.sendMessage("hello")).rejects.toThrow("reserved separator")
+		await expect(client.sendMessage("hello")).rejects.toThrow("Chat client is not initialized")
 		expect(client.getSnapshot()).toMatchObject({
 			actions: ["new-chat"],
 			error: { code: "chat-session-unauthorized", newChatAvailable: true },
