@@ -146,6 +146,17 @@ function openAiCompatibleModel({
 	)
 }
 
+const OPENCODE_GO_USER_AGENT = "talqo/1.0"
+
+function openCodeGoFetch(fetchImpl: typeof fetch = fetch): typeof fetch {
+	const wrapped = (input: string | URL | Request, init?: RequestInit) => {
+		const request = input instanceof Request ? new Request(input, init) : new Request(String(input), init)
+		request.headers.set("user-agent", OPENCODE_GO_USER_AGENT)
+		return fetchImpl(request)
+	}
+	return Object.assign(wrapped, { preconnect: fetchImpl.preconnect })
+}
+
 function openCodeGoModel({
 	configuration,
 	credentials,
@@ -156,7 +167,7 @@ function openCodeGoModel({
 		name: "opencode-go",
 		baseURL: OPENCODE_GO_BASE_URL,
 		apiKey: credentials.apiKey,
-		fetch,
+		fetch: openCodeGoFetch(fetch),
 		...(sessionId ? { headers: { "x-opencode-session": sessionId } } : {}),
 	})
 	return selectModel(

@@ -140,6 +140,7 @@ describe("createProviderModel", () => {
 
 		expect(seen[0]?.url).toBe("https://opencode.ai/inference/go/openai/v1/chat/completions")
 		expect(seen[0]?.headers.get("x-opencode-session")).toBe("provider-session-id")
+		expect(seen[0]?.headers.get("user-agent")).toBe("talqo/1.0")
 	})
 
 	it.each(deploymentIdentityCases)(
