@@ -87,6 +87,18 @@ test("operator saves providers independently and model selections together", asy
 	await expect(small).toContainText("custom-effort")
 })
 
+test("the configuration page renders connections with an unfamiliar provider", async ({ page }) => {
+	await page.route("**/api/ai-provider-connections", async (route) => {
+		const response = await route.fetch()
+		const data = (await response.json()) as { connections: Array<{ providerId: string }> }
+		for (const connection of data.connections) connection.providerId = "future-provider"
+		await route.fulfill({ response, json: data })
+	})
+	await openDashboard(page, ADMIN, "/dashboard/ai-configuration")
+	await expect(page.getByText("Production", { exact: true }).first()).toBeVisible()
+	await expect(page.getByRole("button", { name: web("aiConfiguration.addProvider"), exact: true })).toBeVisible()
+})
+
 test("embedding changes require confirmation and persist after reload", async ({ page }) => {
 	await openDashboard(page, ADMIN, "/dashboard/ai-configuration")
 	const embedding = page

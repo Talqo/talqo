@@ -497,6 +497,47 @@ describe("AI provider service", () => {
 		expect(peakInFlight).toBe(1)
 	})
 
+	it("shares one timeout across draft probes and skips calls after it expires", async () => {
+		const { service } = memoryService()
+		const connection = await service.createConnection(connectionInput)
+		const input = draft(connection.id)
+		input.smallText = { ...input.text, modelId: "small" }
+		requests.length = 0
+		const timeout = AbortSignal.timeout
+		let calls = 0
+		AbortSignal.timeout = () => {
+			calls++
+			return AbortSignal.abort(new DOMException("Timed out", "TimeoutError"))
+		}
+		try {
+			const result = await service.testConfiguration(input)
+			expect(result.results).toEqual([
+				{ role: "text", outcome: "timeout" },
+				{ role: "embedding", outcome: "timeout" },
+				{ role: "smallText", outcome: "timeout" },
+			])
+			expect(calls).toBe(1)
+			expect(requests).toHaveLength(0)
+		} finally {
+			AbortSignal.timeout = timeout
+		}
+	})
+
+	it("skips draft probes when the caller has already cancelled", async () => {
+		const { service } = memoryService()
+		const connection = await service.createConnection(connectionInput)
+		const input = draft(connection.id)
+		input.smallText = { ...input.text, modelId: "small" }
+		requests.length = 0
+		const result = await service.testConfiguration(input, AbortSignal.abort())
+		expect(result.results).toEqual([
+			{ role: "text", outcome: "cancelled" },
+			{ role: "embedding", outcome: "cancelled" },
+			{ role: "smallText", outcome: "cancelled" },
+		])
+		expect(requests).toHaveLength(0)
+	})
+
 	it("tests an explicit small model and reports safe failures without returning provider data", async () => {
 		const { service } = memoryService()
 		const connection = await service.createConnection(connectionInput)

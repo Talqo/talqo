@@ -109,7 +109,7 @@ describe("createProviderModel", () => {
 		expect(() => build("openai-compatible", "text", { baseURL: "file:///etc/secrets" })).toThrow(/HTTP or HTTPS/)
 	})
 
-	it("sends the per-conversation session to the fixed OpenCode Go endpoint", async () => {
+	it("identifies Talqo and sends the conversation session to OpenCode Go", async () => {
 		const seen: Array<Request> = []
 		const fetchMock = (async (input: string | URL | Request, init?: RequestInit) => {
 			if (input instanceof Request) seen.push(new Request(input, init))
@@ -140,7 +140,7 @@ describe("createProviderModel", () => {
 
 		expect(seen[0]?.url).toBe("https://opencode.ai/inference/go/openai/v1/chat/completions")
 		expect(seen[0]?.headers.get("x-opencode-session")).toBe("provider-session-id")
-		expect(seen[0]?.headers.get("user-agent")).toBe("talqo/1.0")
+		expect(seen[0]?.headers.get("user-agent")).toBe("talqo")
 	})
 
 	it.each(deploymentIdentityCases)(

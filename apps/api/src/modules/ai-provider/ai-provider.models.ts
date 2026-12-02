@@ -151,7 +151,7 @@ function openAiCompatibleModel({
 	)
 }
 
-const OPENCODE_GO_USER_AGENT = "talqo/1.0"
+const OPENCODE_GO_USER_AGENT = "talqo"
 
 function openCodeGoFetch(fetchImpl: typeof fetch = fetch): typeof fetch {
 	const wrapped = (input: string | URL | Request, init?: RequestInit) => {

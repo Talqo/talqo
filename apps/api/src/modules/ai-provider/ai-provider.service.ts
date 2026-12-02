@@ -106,6 +106,12 @@ function operationSignal(signal: AbortSignal | undefined, timeoutMs: number) {
 	return signal ? AbortSignal.any([signal, timeout]) : timeout
 }
 
+function draftFailureOutcome(signal: AbortSignal, callerSignal?: AbortSignal): "rejected" | "timeout" | "cancelled" {
+	if (callerSignal?.aborted) return "cancelled"
+	if (signal.aborted) return "timeout"
+	return "rejected"
+}
+
 function splitInstructions(messages: Array<ModelMessage>) {
 	const [first, ...rest] = messages
 	return first?.role === "system" ? { instructions: first.content, messages: rest } : { messages }
@@ -372,44 +378,49 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		}
 	}
 
+	async function testDraftText(selection: ModelSelection, signal: AbortSignal) {
+		const { connection, credentials } = await resolve(selection, "text")
+		const model = createProviderModel({
+			...connection,
+			credentials,
+			modelId: selection.modelId,
+			role: "text",
+			sessionId: crypto.randomUUID(),
+		})
+		const releaseOperation = admission.retain(connection.id)
+		try {
+			await generateText({
+				model: admittedTextModel(model, { admission, connectionId: connection.id, signal }),
+				prompt: "Reply OK.",
+				maxOutputTokens: TEST_OUTPUT_TOKENS,
+				maxRetries: 2,
+				abortSignal: signal,
+				...reasoningOptions(connection.providerId, selection.reasoningEffort),
+			})
+		} finally {
+			releaseOperation()
+		}
+	}
+
+	async function testDraftEmbedding(selection: ModelSelection, signal: AbortSignal) {
+		const operation = await preparedEmbedding(selection, { timeoutMs: TEST_TIMEOUT_MS })
+		await operation.embed("Configuration test", signal)
+	}
+
 	async function testDraftRole(
 		role: "text" | "embedding" | "smallText",
 		selection: ModelSelection,
+		signal: AbortSignal,
 		callerSignal?: AbortSignal,
 	): Promise<"success" | "rejected" | "timeout" | "cancelled"> {
-		const signal = operationSignal(callerSignal, TEST_TIMEOUT_MS)
+		if (callerSignal?.aborted) return "cancelled"
+		if (signal.aborted) return "timeout"
 		try {
-			if (role === "embedding") {
-				const operation = await preparedEmbedding(selection, { timeoutMs: TEST_TIMEOUT_MS })
-				await operation.embed("Configuration test", signal)
-			} else {
-				const { connection, credentials } = await resolve(selection, "text")
-				const model = createProviderModel({
-					...connection,
-					credentials,
-					modelId: selection.modelId,
-					role: "text",
-					sessionId: crypto.randomUUID(),
-				})
-				const releaseOperation = admission.retain(connection.id)
-				try {
-					await generateText({
-						model: admittedTextModel(model, { admission, connectionId: connection.id, signal }),
-						prompt: "Reply OK.",
-						maxOutputTokens: TEST_OUTPUT_TOKENS,
-						maxRetries: 2,
-						abortSignal: signal,
-						...reasoningOptions(connection.providerId, selection.reasoningEffort),
-					})
-				} finally {
-					releaseOperation()
-				}
-			}
+			if (role === "embedding") await testDraftEmbedding(selection, signal)
+			else await testDraftText(selection, signal)
 			return "success"
 		} catch {
-			if (callerSignal?.aborted) return "cancelled"
-			if (signal.aborted) return "timeout"
-			return "rejected"
+			return draftFailureOutcome(signal, callerSignal)
 		}
 	}
 
@@ -504,6 +515,7 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		},
 		async testConfiguration(input: ModelDraft, callerSignal?: AbortSignal) {
 			await validateDraft(input)
+			const signal = operationSignal(callerSignal, TEST_TIMEOUT_MS)
 			const results: Array<{
 				role: "text" | "embedding" | "smallText"
 				outcome: "success" | "rejected" | "timeout" | "cancelled"
@@ -511,7 +523,7 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 			for (const role of ["text", "embedding", "smallText"] as const) {
 				const selection = input[role]
 				if (!selection) continue
-				results.push({ role, outcome: await testDraftRole(role, selection, callerSignal) })
+				results.push({ role, outcome: await testDraftRole(role, selection, signal, callerSignal) })
 			}
 			return { results }
 		},

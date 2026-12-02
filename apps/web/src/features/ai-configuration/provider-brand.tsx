@@ -13,7 +13,7 @@ import opencodeLogo from "./logos/opencode.svg"
 
 type BrandAsset = { ownTile?: boolean; src: string }
 
-const LOGOS: Record<Exclude<AiProviderId, "openai-compatible">, BrandAsset> = {
+const LOGOS: Record<AiProviderId, BrandAsset | undefined> = {
 	openai: { src: openaiLogo },
 	anthropic: { src: anthropicLogo },
 	google: { src: googlegeminiLogo },
@@ -21,6 +21,7 @@ const LOGOS: Record<Exclude<AiProviderId, "openai-compatible">, BrandAsset> = {
 	azure: { src: microsoftazureLogo },
 	"amazon-bedrock": { src: amazonwebservicesLogo },
 	"opencode-go": { ownTile: true, src: opencodeLogo },
+	"openai-compatible": undefined,
 }
 
 export const providerLabelKeys = {
@@ -35,7 +36,8 @@ export const providerLabelKeys = {
 } as const
 
 export function ProviderBrand({ providerId, className }: { providerId: AiProviderId; className?: string }) {
-	if (providerId === "openai-compatible") {
+	const logo = Object.hasOwn(LOGOS, providerId) ? LOGOS[providerId] : undefined
+	if (!logo) {
 		return (
 			<span
 				aria-hidden
@@ -48,7 +50,6 @@ export function ProviderBrand({ providerId, className }: { providerId: AiProvide
 			</span>
 		)
 	}
-	const logo = LOGOS[providerId]
 	return (
 		<span
 			className={cn(
