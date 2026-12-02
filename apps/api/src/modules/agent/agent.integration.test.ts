@@ -1,8 +1,7 @@
-import type * as roles from "@/modules/roles/roles.service.ts"
-
 import { app } from "@/app.ts"
 import { sql } from "@/db/client.ts"
 import * as identity from "@/modules/identity/identity.service.ts"
+import * as roles from "@/modules/roles/roles.service.ts"
 import { createAdminSession, DEFAULT_PASSWORD, giveRole, login, testAdminId, uniqueUsername } from "@/test-helpers.ts"
 import { beforeEach, describe, expect, it } from "bun:test"
 
@@ -290,21 +289,39 @@ describe("agent authorization", () => {
 		).toBe(204)
 	})
 
-	it("gives agent creators management access only to agents created after their grant", async () => {
+	it("gives agent creators full access to every existing and new agent", async () => {
 		const admin = await createAdminSession()
-		await createJsonRequest(admin.cookie, "POST", "/api/agents", {
+		const existing = await createJsonRequest(admin.cookie, "POST", "/api/agents", {
 			name: "Existing private agent",
 			systemPrompt: "Prompt",
 			wordBlacklist: [],
 		})
+		expect(existing.status).toBe(201)
+		const { agent: existingAgent } = (await existing.json()) as AgentPayload
 
 		const managerUsername = uniqueUsername()
 		const manager = await identity.createUser({ username: managerUsername, password: DEFAULT_PASSWORD })
 		await giveRole(manager.id, ["agents:create"])
 		const managerCookie = await login(managerUsername)
+		const fullAccess = [...roles.AGENT_PERMISSIONS]
 
 		const before = await app.request("/api/agents", { headers: { Cookie: managerCookie } })
-		expect(await before.json()).toEqual({ agents: [] })
+		const beforeBody = (await before.json()) as { agents: { name: string; permissions: string[] }[] }
+		expect(beforeBody.agents.map(({ name, permissions }) => ({ name, permissions }))).toEqual([
+			{ name: "Existing private agent", permissions: fullAccess },
+		])
+		expect((await app.request(`/api/agents/${existingAgent.id}`, { headers: { Cookie: managerCookie } })).status).toBe(
+			200,
+		)
+		expect(
+			(
+				await createJsonRequest(managerCookie, "PUT", `/api/agents/${existingAgent.id}`, {
+					name: "Existing managed",
+					systemPrompt: "Updated existing prompt",
+					wordBlacklist: [],
+				})
+			).status,
+		).toBe(200)
 
 		const created = await createJsonRequest(managerCookie, "POST", "/api/agents", {
 			name: "Manager created",
@@ -313,7 +330,6 @@ describe("agent authorization", () => {
 		})
 		expect(created.status).toBe(201)
 		const { agent } = (await created.json()) as AgentPayload
-		expect((await app.request(`/api/agents/${agent.id}`, { headers: { Cookie: managerCookie } })).status).toBe(200)
 		expect(
 			(
 				await createJsonRequest(managerCookie, "PUT", `/api/agents/${agent.id}`, {
@@ -324,19 +340,22 @@ describe("agent authorization", () => {
 			).status,
 		).toBe(200)
 
-		const adminCreated = await createJsonRequest(admin.cookie, "POST", "/api/agents", {
+		await service.createAgent({
 			name: "Admin created after grant",
 			systemPrompt: "Prompt",
 			wordBlacklist: [],
 		})
-		expect(adminCreated.status).toBe(201)
 
 		const listed = await app.request("/api/agents", { headers: { Cookie: managerCookie } })
 		const body = (await listed.json()) as { agents: { name: string; permissions: string[] }[] }
 		expect(body.agents.map(({ name, permissions }) => ({ name, permissions }))).toEqual([
-			{ name: "Admin created after grant", permissions: ["agents:read", "agents:manage"] },
-			{ name: "Manager updated", permissions: ["agents:read", "agents:manage"] },
+			{ name: "Admin created after grant", permissions: fullAccess },
+			{ name: "Existing managed", permissions: fullAccess },
+			{ name: "Manager updated", permissions: fullAccess },
 		])
+		expect(
+			(await app.request(`/api/agents/${agent.id}`, { method: "DELETE", headers: { Cookie: managerCookie } })).status,
+		).toBe(204)
 	})
 
 	it("returns an empty discovery list and denies creation without agent grants", async () => {

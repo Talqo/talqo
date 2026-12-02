@@ -41,7 +41,7 @@ function mockSignedInAdmin() {
 	return mockAdminSession(["admin", "users:read", "roles:manage"])
 }
 
-async function renderPage(content: ReactNode, permission?: Permission) {
+async function renderPage(content: ReactNode, permission?: Permission, alternatives: Permission[] = []) {
 	harness = createTestHarness()
 	const { host, root, queryClient } = harness
 	const route = createRootRoute({
@@ -58,7 +58,7 @@ async function renderPage(content: ReactNode, permission?: Permission) {
 	const page = createRoute({
 		getParentRoute: () => route,
 		path: "/",
-		beforeLoad: permission ? requirePermission(permission) : undefined,
+		beforeLoad: permission ? requirePermission(permission, ...alternatives) : undefined,
 		component: () => content,
 	})
 	const account = createRoute({
@@ -113,16 +113,8 @@ test("keeps global navigation and the current page when agent discovery fails", 
 })
 
 test("lets agent creators open Agents before any agents exist", async () => {
-	spyOn(globalThis, "fetch").mockImplementation((async (input: RequestInfo | URL) => {
-		const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-		if (url.endsWith("/api/agents")) return json({ agents: [] })
-		return json(
-			url.endsWith("/api/me/permissions")
-				? { permissions: ["agents:create"] }
-				: { user: { username: "Manager", mustChangePassword: false } },
-		)
-	}) as typeof fetch)
-	const rendered = await renderPage(<h1>{t("agents.heading")}</h1>, "agents:read")
+	mockAdminSession(["agents:create"])
+	const rendered = await renderPage(<h1>{t("agents.heading")}</h1>, "agents:read", ["agents:create"])
 	const links = [...rendered.host.querySelectorAll("nav a")].map((link) => link.textContent)
 	expect(links).toContain(t("nav.agents"))
 	expect(rendered.host.querySelector("h1")?.textContent).toBe(t("agents.heading"))

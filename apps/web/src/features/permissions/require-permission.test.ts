@@ -52,10 +52,11 @@ describe("accessGate", () => {
 		expect(accessGate("agents:read", granted)).toBe("open")
 	})
 
-	test("opens the agents page for a creator before any agents exist", () => {
+	test("opens only the agents collection for a creator before any agents exist", () => {
 		const permissions = query({ data: { data: { permissions: ["agents:create"] } } })
 		const agents = { isPending: false, isError: false, data: { data: { agents: [] } } }
-		expect(accessGate("agents:read", permissions, agents)).toBe("open")
+		expect(accessGate(["agents:read", "agents:create"], permissions, agents)).toBe("open")
+		expect(accessGate("agents:read", permissions, agents)).toBe("denied")
 	})
 
 	test("denies a route whose requirement is absent", () => {

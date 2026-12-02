@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises"
 
 import { test } from "./application"
 import { web } from "./i18n"
-import { createInvitedMember } from "./invited-member"
+import { createInvitedMember, findInvitedUser } from "./invited-member"
 import { ADMIN, logIn, logOut, MEMBER, openDashboard } from "./log-in"
 import { WIDGET_APPEARANCE } from "./widget-appearance"
 
@@ -88,12 +88,9 @@ test("an Agent Manager creates and configures a new agent", async ({ page }) => 
 	let createdAgentId: string | undefined
 	try {
 		await createInvitedMember(page.request, manager)
-		await expect(await page.request.post("/api/auth/login", { data: ADMIN })).toBeOK()
-		const usersResponse = await page.request.get("/api/users")
-		await expect(usersResponse).toBeOK()
-		const { users } = (await usersResponse.json()) as { users: { id: string; username: string }[] }
-		userId = users.find(({ username }) => username === manager.username)?.id
-		assert(userId, "Invited Agent Manager is missing")
+		const user = await findInvitedUser(page.request, manager.username)
+		assert(user, "Invited Agent Manager is missing")
+		userId = user.id
 		const rolesResponse = await page.request.get("/api/roles")
 		await expect(rolesResponse).toBeOK()
 		const { roles } = (await rolesResponse.json()) as { roles: { id: string; name: string }[] }
@@ -103,7 +100,11 @@ test("an Agent Manager creates and configures a new agent", async ({ page }) => 
 			await page.request.put(`/api/users/${userId}/roles`, { data: { roleIds: [agentManager.id] } }),
 		).toBeOK()
 
-		await openDashboard(page, manager, "/dashboard/agents")
+		await logIn(page, manager)
+		await expect(page).toHaveURL("/dashboard")
+		await page.getByRole("link", { name: web("nav.agents"), exact: true }).click()
+		await expect(page).toHaveURL("/dashboard/agents")
+		await expect(page.getByRole("link", { name: /Product Advisor/ })).toBeVisible()
 		await page.getByRole("button", { name: web("agents.create") }).click()
 		await expect(page).toHaveURL(/\/dashboard\/agent\//)
 		createdAgentId = new URL(page.url()).pathname.split("/").pop()
@@ -123,11 +124,7 @@ test("an Agent Manager creates and configures a new agent", async ({ page }) => 
 test("a read-only operator can inspect agents but finds no management controls", async ({ page, agent }) => {
 	const viewer = { username: crypto.randomUUID().replaceAll("-", ""), password: "viewer-test-password" }
 	await createInvitedMember(page.request, viewer)
-	await expect(await page.request.post("/api/auth/login", { data: ADMIN })).toBeOK()
-	const usersResponse = await page.request.get("/api/users")
-	await expect(usersResponse).toBeOK()
-	const { users } = (await usersResponse.json()) as { users: { id: string; username: string }[] }
-	const user = users.find(({ username }) => username === viewer.username)
+	const user = await findInvitedUser(page.request, viewer.username)
 	assert(user, "Invited viewer is missing")
 	const roleResponse = await page.request.post("/api/roles", {
 		data: { name: `Agent viewers ${Date.now()}`, permissions: [] },

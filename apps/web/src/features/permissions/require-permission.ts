@@ -8,7 +8,7 @@ export type Permission =
 
 export type AccessGate = "open" | "pending" | "error" | "denied"
 
-type Requirement = { requires?: Permission }
+type Requirement = { requires?: Permission | readonly Permission[] }
 
 type PermissionQuery = {
 	data?: { data: GetMyPermissions200 }
@@ -17,13 +17,13 @@ type PermissionQuery = {
 }
 
 // Carries the requirement into route context, for the layout to enforce.
-export function requirePermission(permission: Permission) {
-	return () => ({ requires: permission }) as const
+export function requirePermission(permission: Permission, ...alternatives: Permission[]) {
+	return () => ({ requires: alternatives.length > 0 ? [permission, ...alternatives] : permission }) as const
 }
 
 // Matches arrive root-first, so the last requirement found is the deepest.
-export function useRequiredPermission(): Permission | undefined {
-	let required: Permission | undefined
+export function useRequiredPermission(): Requirement["requires"] {
+	let required: Requirement["requires"]
 	for (const match of useMatches()) {
 		required = (match.context as Requirement).requires ?? required
 	}
@@ -32,7 +32,7 @@ export function useRequiredPermission(): Permission | undefined {
 
 // An unresolved request is never a denial.
 export function accessGate(
-	required: Permission | undefined,
+	required: Permission | readonly Permission[] | undefined,
 	query: PermissionQuery,
 	agents?: { isPending: boolean; isError: boolean; data?: { data: ListAgents200 } },
 ): AccessGate {
@@ -40,12 +40,20 @@ export function accessGate(
 	if (query.isPending) return "pending"
 	if (query.isError) return "error"
 	const permissions: readonly string[] = query.data?.data.permissions ?? []
-	if (permissions.includes("admin") || permissions.includes(required)) return "open"
-	if (required === "agents:read" && permissions.includes("agents:create")) return "open"
-	if (required.startsWith("agents:") || required === "stats:read" || required === "conversations:read") {
+	const requirements: readonly Permission[] = typeof required === "string" ? [required] : required
+	if (permissions.includes("admin") || requirements.some((permission) => permissions.includes(permission)))
+		return "open"
+	if (
+		requirements.some(
+			(permission) =>
+				permission.startsWith("agents:") || permission === "stats:read" || permission === "conversations:read",
+		)
+	) {
 		if (!agents || agents.isPending) return "pending"
 		if (agents.isError) return "error"
-		return agents.data?.data.agents.some((agent) => (agent.permissions as readonly string[]).includes(required))
+		return agents.data?.data.agents.some((agent) =>
+			requirements.some((permission) => (agent.permissions as readonly string[]).includes(permission)),
+		)
 			? "open"
 			: "denied"
 	}

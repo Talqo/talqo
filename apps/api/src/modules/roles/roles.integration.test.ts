@@ -170,6 +170,29 @@ describe("agent-scoped access", () => {
 		expect(await service.listAgentPermissions(operator.id, created.id)).toEqual([])
 	})
 
+	it("gives creators full access without stored grants and revokes it with the global permission", async () => {
+		const { admin, a, b, role, operator } = await agentAccessFixture()
+		await service.updateRole(role.id, { name: role.name, permissions: ["agents:create"] }, admin)
+		const created = await agents.createAgent({ name: "Created later", systemPrompt: "Private", wordBlacklist: [] })
+		const fullAccess = [...service.AGENT_PERMISSIONS]
+
+		expect(await Promise.all([a, b, created].map(({ id }) => service.listAgentPermissions(operator.id, id)))).toEqual([
+			fullAccess,
+			fullAccess,
+			fullAccess,
+		])
+		expect(await service.agentScope(operator.id, "agents:manage")).toBe("all")
+		expect(await repo.findAgentPermissionsOfRoles([role.id])).toEqual([])
+
+		await service.updateRole(role.id, { name: role.name, permissions: [] }, admin)
+		expect(await Promise.all([a, b, created].map(({ id }) => service.listAgentPermissions(operator.id, id)))).toEqual([
+			[],
+			[],
+			[],
+		])
+		expect(await service.agentScope(operator.id)).toEqual([])
+	})
+
 	it("discovers names without exposing configuration and denies nested resources on another agent", async () => {
 		const { admin, a, b, role, cookie, operator } = await agentAccessFixture()
 		await service.setRoleAgentAccess(admin, role.id, a.id, ["stats:read"])
@@ -1200,6 +1223,25 @@ describe("user management routes", () => {
 
 		expect(reset.status).toBe(204)
 		expect((await call(manager.cookie, "DELETE", `/users/${target.userId}`)).status).toBe(204)
+	})
+
+	it("lets agent creators manage users who hold explicit per-agent grants", async () => {
+		const agent = await agents.createAgent({ name: "Managed agent", systemPrompt: "Prompt", wordBlacklist: [] })
+		const manager = await memberWith(["users:manage", "agents:create"])
+		const target = await createMember()
+		await giveRole(target.id, ["agents:manage"], [agent.id])
+
+		const response = await call(manager.cookie, "GET", "/users")
+		expect(response.status).toBe(200)
+		const { users } = (await response.json()) as { users: service.UserWithAccess[] }
+		expect(users.find(({ id }) => id === target.id)?.canManage).toBe(true)
+		expect(
+			(
+				await call(manager.cookie, "PATCH", `/users/${target.id}/password`, {
+					newPassword: "reset-by-agent-manager-123",
+				})
+			).status,
+		).toBe(204)
 	})
 
 	it("refuses resetting or deleting the admin or a user with a role the manager lacks", async () => {

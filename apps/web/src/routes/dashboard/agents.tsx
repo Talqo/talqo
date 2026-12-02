@@ -19,7 +19,7 @@ import { Bot, Plus } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 export const Route = createFileRoute("/dashboard/agents")({
-	beforeLoad: requirePermission("agents:read"),
+	beforeLoad: requirePermission("agents:read", "agents:create"),
 	component: AgentsPage,
 })
 

@@ -209,7 +209,8 @@ export async function listAgentPermissions(userId: string, agentId: string): Pro
 }
 
 export async function agentPermissionsById(userId: string): Promise<Map<string, AgentPermission[]> | "all"> {
-	if ((await listEffectivePermissions(userId)).includes(Permission.Admin)) return "all"
+	const held = await listEffectivePermissions(userId)
+	if (held.includes(Permission.Admin) || held.includes(Permission.AgentsCreate)) return "all"
 	const rows = await repo.findAgentPermissionsForUsers([userId])
 	return new Map(
 		[...Map.groupBy(rows, (row) => row.agentId)].map(([agentId, grants]) => [
@@ -263,10 +264,6 @@ function holdsScopedPermissions(
 			),
 		)
 	)
-}
-
-export async function grantNewAgentAccess(agentId: string): Promise<void> {
-	await repo.withAccessLock(() => repo.grantNewAgentAccess(agentId))
 }
 
 export async function listAgentGrantsOfRole(roleId: string): Promise<{ agentId: string; permission: string }[]> {
@@ -540,16 +537,17 @@ export async function listUsersWithAccess(actorId: string): Promise<UserWithAcce
 	const sourcesByUser = Map.groupBy(sources, ({ userId }) => userId)
 	const held = effectivePermissions(sourcesByUser.get(actorId) ?? [])
 	const scoped = await repo.findAgentPermissionsForUsers([...new Set([...userIds, actorId])])
-	const ownScoped = held.includes(Permission.Admin)
-		? "all"
-		: new Map(
-				[
-					...Map.groupBy(
-						scoped.filter((grant) => grant.userId === actorId),
-						(grant) => grant.agentId,
-					),
-				].map(([agentId, grants]) => [agentId, effectiveAgentPermissions(grants.map((grant) => grant.permission))]),
-			)
+	const ownScoped =
+		held.includes(Permission.Admin) || held.includes(Permission.AgentsCreate)
+			? "all"
+			: new Map(
+					[
+						...Map.groupBy(
+							scoped.filter((grant) => grant.userId === actorId),
+							(grant) => grant.agentId,
+						),
+					].map(([agentId, grants]) => [agentId, effectiveAgentPermissions(grants.map((grant) => grant.permission))]),
+				)
 	const managesUsers = held.includes(Permission.UsersManage)
 	return users.map((user) => {
 		const permissions = effectivePermissions(sourcesByUser.get(user.id) ?? [])
