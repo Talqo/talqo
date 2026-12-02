@@ -87,7 +87,10 @@ function answerFor(messages: Array<ChatMessage>): { chunks: Array<string>; delay
 	}
 	if (latest === "Give me the first answer") return { chunks: ["First streame", "d answer", "."], delayed: true }
 	if (latest === "Where is my order?") return { chunks: ["It ships **tomorrow**."], delayed: false }
-	if (latest === "What is the verification hatch code?") {
+	if (
+		latest === "What is the verification hatch code?" ||
+		latest.endsWith("\n\nQuestion: What is the verification hatch code?")
+	) {
 		const grounded = messages.some((message) => text(message).includes("LANTERN-7429"))
 		return {
 			chunks: [grounded ? "The verification hatch code is **LANTERN-7429**." : "The website answer is missing."],

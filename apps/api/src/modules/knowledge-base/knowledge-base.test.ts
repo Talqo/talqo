@@ -3,11 +3,11 @@ import { describe, expect, it } from "bun:test"
 import {
 	BYTES_PER_MB,
 	InvalidFileError,
+	InvalidWebsiteError,
 	MAX_FILE_NAME_LENGTH,
 	MAX_FILE_SIZE_BYTES,
 	MAX_FILE_SIZE_MB,
 	MAX_WEBSITE_URL_LENGTH,
-	InvalidWebsiteError,
 	normalizeWebsiteUrl,
 	resolveRenameTarget,
 	uploadExtension,
@@ -81,9 +81,7 @@ describe("validateName", () => {
 
 describe("website sources", () => {
 	it("normalizes case, paths, default ports, and fragments", () => {
-		expect(normalizeWebsiteUrl(" HTTPS://Example.COM:443/docs/../guide/#part ")).toBe(
-			"https://example.com/guide/",
-		)
+		expect(normalizeWebsiteUrl(" HTTPS://Example.COM:443/docs/../guide/#part ")).toBe("https://example.com/guide/")
 	})
 
 	it("rejects invalid schemes, credentials, and overlong addresses", () => {

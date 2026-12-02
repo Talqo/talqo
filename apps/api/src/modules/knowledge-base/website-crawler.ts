@@ -1,12 +1,11 @@
+import { HTTP_STATUS } from "@/http/status.ts"
+import { XMLParser, XMLValidator } from "fast-xml-parser"
+import { DomUtils, parseDocument } from "htmlparser2"
+import ipaddr from "ipaddr.js"
 import { lookup } from "node:dns"
 import { request as httpRequest, type RequestOptions } from "node:http"
 import { request as httpsRequest } from "node:https"
 import { Readable } from "node:stream"
-import { XMLParser, XMLValidator } from "fast-xml-parser"
-import { DomUtils, parseDocument } from "htmlparser2"
-import ipaddr from "ipaddr.js"
-
-import { HTTP_STATUS } from "@/http/status.ts"
 
 export enum NetworkFamily {
 	IPv4 = 4,
@@ -134,12 +133,13 @@ function isPublicAddress(value: string): boolean {
 	} catch {
 		return false
 	}
-	const address = parsed.kind() === "ipv6" && (parsed as ipaddr.IPv6).isIPv4MappedAddress()
-		? (parsed as ipaddr.IPv6).toIPv4Address()
-		: parsed
+	const address =
+		parsed.kind() === "ipv6" && (parsed as ipaddr.IPv6).isIPv4MappedAddress()
+			? (parsed as ipaddr.IPv6).toIPv4Address()
+			: parsed
 	const range = address.range()
 	if (range === "loopback") return process.env.NODE_ENV === "test"
-	return address.kind() === "ipv4" ? range === "unicast" : range === "unicast"
+	return range === "unicast"
 }
 
 async function defaultResolve(hostname: string): Promise<ResolvedAddress[]> {
@@ -150,9 +150,12 @@ async function defaultResolve(hostname: string): Promise<ResolvedAddress[]> {
 				return
 			}
 			resolve(
-				found.flatMap(({ address, family }) =>
-					family === NetworkFamily.IPv4 || family === NetworkFamily.IPv6 ? [{ address, family }] : [],
-				),
+				found.flatMap(({ address, family }) => {
+					const networkFamily = [NetworkFamily.IPv4, NetworkFamily.IPv6].find(
+						(candidate) => (candidate as number) === family,
+					)
+					return networkFamily ? [{ address, family: networkFamily }] : []
+				}),
 			)
 		})
 	})
@@ -164,7 +167,12 @@ async function resolvePublicAddress(url: URL, resolve: Resolve): Promise<Resolve
 	let addresses: ResolvedAddress[]
 	if (ipaddr.isValid(hostname)) {
 		const parsed = ipaddr.parse(hostname)
-		addresses = [{ address: parsed.toNormalizedString(), family: parsed.kind() === "ipv4" ? NetworkFamily.IPv4 : NetworkFamily.IPv6 }]
+		addresses = [
+			{
+				address: parsed.toNormalizedString(),
+				family: parsed.kind() === "ipv4" ? NetworkFamily.IPv4 : NetworkFamily.IPv6,
+			},
+		]
 	} else {
 		try {
 			addresses = await resolve(hostname)
@@ -244,6 +252,7 @@ async function fetchFollowingRedirects(
 	context: CrawlContext,
 	inScope: (url: URL) => boolean,
 	checkRobots: boolean,
+	acceptNotFound = false,
 ): Promise<FetchedResource> {
 	let current = canonicalWebsiteUrl(startUrl)
 	for (let redirect = 0; redirect <= context.limits.maxRedirects; redirect += 1) {
@@ -252,6 +261,7 @@ async function fetchFollowingRedirects(
 		if (checkRobots && !context.robots.allows(parsed)) blocked()
 		const response = await fetchOnce(parsed, context)
 		if (!REDIRECT_STATUSES.has(response.status)) {
+			if (acceptNotFound && response.status === HTTP_STATUS.NOT_FOUND) return { url: current, response }
 			if (!response.ok) {
 				await response.body?.cancel().catch(() => undefined)
 				return unreachable()
@@ -261,7 +271,7 @@ async function fetchFollowingRedirects(
 		const location = response.headers.get("location")
 		await response.body?.cancel().catch(() => undefined)
 		if (!location) unreachable()
-		if (redirect === context.limits.maxRedirects) tooLarge()
+		if (redirect === context.limits.maxRedirects) unreachable()
 		current = canonicalWebsiteUrl(location, parsed)
 	}
 	return unreachable()
@@ -338,7 +348,7 @@ function parseRobots(text: string): RobotsRules {
 		if (field === "user-agent") {
 			if (!current || current.rules.length) current = robots.addGroup([])
 			current.agents.push(value.toLowerCase())
-		} else if ((field === "allow" || field === "disallow") && current) {
+		} else if ((field === "allow" || field === "disallow") && current && value) {
 			current.rules.push({ path: value, allow: field === "allow" })
 		}
 	}
@@ -346,10 +356,14 @@ function parseRobots(text: string): RobotsRules {
 }
 
 async function loadRobots(origin: string, context: Omit<CrawlContext, "robots">): Promise<RobotsRules> {
-	const response = await fetchOnce(new URL("/robots.txt", origin), {
-		...context,
-		robots: new RobotsRules(),
-	})
+	const requestUrl = new URL("/robots.txt", origin)
+	const { response } = await fetchFollowingRedirects(
+		requestUrl.href,
+		{ ...context, robots: new RobotsRules() },
+		(url) => sameOrigin(url, requestUrl),
+		false,
+		true,
+	)
 	if (response.status === HTTP_STATUS.NOT_FOUND) return new RobotsRules()
 	if (!response.ok) {
 		await response.body?.cancel().catch(() => undefined)
@@ -425,17 +439,41 @@ function assertPageCapacity(count: number, queued: number, limits: WebsiteCrawle
 	if (queued > limits.maxDiscoveredPages) tooLarge()
 }
 
-async function crawlSitemap(
-	start: URL,
-	initial: FetchedResource,
+type HtmlCollection = { pages: CrawledPage[]; finalPages: Set<string>; totalHtmlBytes: number }
+
+async function storeHtmlPage(
+	resource: FetchedResource,
+	collection: HtmlCollection,
 	context: CrawlContext,
-): Promise<CrawledPage[]> {
+): Promise<CrawledPage | undefined> {
+	if (collection.finalPages.has(resource.url)) {
+		await resource.response.body?.cancel().catch(() => undefined)
+		return undefined
+	}
+	if (!HTML_CONTENT_TYPES.has(mediaType(resource.response))) {
+		await resource.response.body?.cancel().catch(() => undefined)
+		return unreachable()
+	}
+	const declared = Number(resource.response.headers.get("content-length")) || 0
+	if (collection.totalHtmlBytes + declared > context.limits.maxTotalHtmlBytes) {
+		await resource.response.body?.cancel().catch(() => undefined)
+		return tooLarge()
+	}
+	const html = await readBounded(resource.response, context.limits.maxHtmlBytes)
+	if (collection.totalHtmlBytes + html.byteLength > context.limits.maxTotalHtmlBytes) tooLarge()
+	collection.totalHtmlBytes += html.byteLength
+	collection.finalPages.add(resource.url)
+	const page = { url: resource.url, html }
+	collection.pages.push(page)
+	return page
+}
+
+async function crawlSitemap(start: URL, initial: FetchedResource, context: CrawlContext): Promise<CrawledPage[]> {
 	const visitedSitemaps = new Set<string>()
 	const pageQueue: string[] = []
 	const queuedPages = new Set<string>()
 	const pages: CrawledPage[] = []
-	const finalPages = new Set<string>()
-	let totalHtmlBytes = 0
+	const collection: HtmlCollection = { pages, finalPages: new Set(), totalHtmlBytes: 0 }
 
 	async function collect(resource: FetchedResource, depth: number): Promise<void> {
 		if (depth > context.limits.maxSitemapDepth || visitedSitemaps.size >= context.limits.maxSitemaps) tooLarge()
@@ -458,7 +496,11 @@ async function crawlSitemap(
 			if (!canonical || queuedPages.has(canonical) || !context.robots.allows(new URL(canonical))) continue
 			queuedPages.add(canonical)
 			pageQueue.push(canonical)
-			assertPageCapacity(pageQueue.length > context.limits.maxPages ? context.limits.maxPages : 0, pageQueue.length, context.limits)
+			assertPageCapacity(
+				pageQueue.length > context.limits.maxPages ? context.limits.maxPages : 0,
+				pageQueue.length,
+				context.limits,
+			)
 		}
 	}
 
@@ -468,24 +510,7 @@ async function crawlSitemap(
 		const candidate = pageQueue[position]
 		if (!candidate) continue
 		const resource = await fetchFollowingRedirects(candidate, context, (url) => sameOrigin(url, start), true)
-		if (finalPages.has(resource.url)) {
-			await resource.response.body?.cancel().catch(() => undefined)
-			continue
-		}
-		if (!HTML_CONTENT_TYPES.has(mediaType(resource.response))) {
-			await resource.response.body?.cancel().catch(() => undefined)
-			return unreachable()
-		}
-		totalHtmlBytes += Number(resource.response.headers.get("content-length")) || 0
-		if (totalHtmlBytes > context.limits.maxTotalHtmlBytes) {
-			await resource.response.body?.cancel().catch(() => undefined)
-			return tooLarge()
-		}
-		const html = await readBounded(resource.response, context.limits.maxHtmlBytes)
-		totalHtmlBytes += html.byteLength - (Number(resource.response.headers.get("content-length")) || 0)
-		if (totalHtmlBytes > context.limits.maxTotalHtmlBytes) tooLarge()
-		finalPages.add(resource.url)
-		pages.push({ url: resource.url, html })
+		await storeHtmlPage(resource, collection, context)
 	}
 	return pages
 }
@@ -493,36 +518,25 @@ async function crawlSitemap(
 async function crawlBreadthFirst(start: URL, initial: FetchedResource, context: CrawlContext): Promise<CrawledPage[]> {
 	const queue = [initial.url]
 	const queued = new Set(queue)
-	const finalPages = new Set<string>()
 	const pages: CrawledPage[] = []
-	let totalHtmlBytes = 0
+	const collection: HtmlCollection = { pages, finalPages: new Set(), totalHtmlBytes: 0 }
 
 	for (let position = 0; position < queue.length; position += 1) {
 		assertPageCapacity(pages.length, queue.length - position, context.limits)
 		const candidate = queue[position]
 		if (!candidate) continue
-		const resource = position === 0 && candidate === initial.url
-			? initial
-			: await fetchFollowingRedirects(candidate, context, (url) => sameOrigin(url, start) && url.pathname.startsWith(start.pathname), true)
-		if (finalPages.has(resource.url)) {
-			await resource.response.body?.cancel().catch(() => undefined)
-			continue
-		}
-		if (!HTML_CONTENT_TYPES.has(mediaType(resource.response))) {
-			await resource.response.body?.cancel().catch(() => undefined)
-			return unreachable()
-		}
-		totalHtmlBytes += Number(resource.response.headers.get("content-length")) || 0
-		if (totalHtmlBytes > context.limits.maxTotalHtmlBytes) {
-			await resource.response.body?.cancel().catch(() => undefined)
-			return tooLarge()
-		}
-		const html = await readBounded(resource.response, context.limits.maxHtmlBytes)
-		totalHtmlBytes += html.byteLength - (Number(resource.response.headers.get("content-length")) || 0)
-		if (totalHtmlBytes > context.limits.maxTotalHtmlBytes) tooLarge()
-		finalPages.add(resource.url)
-		pages.push({ url: resource.url, html })
-		for (const raw of htmlLinks(new TextDecoder().decode(html))) {
+		const resource =
+			position === 0 && candidate === initial.url
+				? initial
+				: await fetchFollowingRedirects(
+						candidate,
+						context,
+						(url) => sameOrigin(url, start) && url.pathname.startsWith(start.pathname),
+						true,
+					)
+		const page = await storeHtmlPage(resource, collection, context)
+		if (!page) continue
+		for (const raw of htmlLinks(new TextDecoder().decode(page.html))) {
 			const canonical = canonicalDiscoveredLink(raw, resource.url, start, false)
 			if (!canonical || queued.has(canonical) || !context.robots.allows(new URL(canonical))) continue
 			queued.add(canonical)

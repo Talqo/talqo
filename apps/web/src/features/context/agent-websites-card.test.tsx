@@ -3,7 +3,8 @@ import type { QueryClient } from "@/testing/component-harness"
 import type { QueryObserverOptions } from "@tanstack/react-query"
 
 import { json } from "@/testing/api-responses"
-import { act, createTestHarness, QueryClientProvider, type Root } from "@/testing/component-harness"
+import { act, createTestHarness, QueryClientProvider, type Root, settle } from "@/testing/component-harness"
+import { click, findButton, findElement as element, typeInto } from "@/testing/dom"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 
 const { AgentWebsitesCard } = await import("./agent-websites-card")
@@ -51,12 +52,6 @@ async function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Re
 	throw new Error(`Unexpected request ${method} ${url}`)
 }
 
-async function settle() {
-	await act(async () => {
-		await new Promise((resolve) => setTimeout(resolve, 0))
-	})
-}
-
 async function renderCard(canManage = false) {
 	await act(async () =>
 		root.render(
@@ -70,36 +65,8 @@ async function renderCard(canManage = false) {
 	await settle()
 }
 
-function element<T extends Element>(selector: string): T {
-	const found = document.querySelector<T>(selector)
-	if (!found) throw new Error(`${selector} not rendered`)
-	return found
-}
-
 function labelledButton(label: string): HTMLButtonElement {
 	return element<HTMLButtonElement>(`button[aria-label="${label}"]`)
-}
-
-function buttonByText(label: string, scope: ParentNode = host): HTMLButtonElement {
-	const found = [...scope.querySelectorAll<HTMLButtonElement>("button")].find(
-		(candidate) => candidate.textContent?.trim() === label,
-	)
-	if (!found) throw new Error(`${label} not rendered`)
-	return found
-}
-
-async function click(target: HTMLElement) {
-	await act(async () => target.click())
-	await settle()
-	await settle()
-}
-
-async function replaceInputValue(input: HTMLInputElement, value: string) {
-	await act(async () => {
-		const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
-		valueSetter?.call(input, value)
-		input.dispatchEvent(new Event("input", { bubbles: true }))
-	})
 }
 
 function currentRefetchInterval(): number | false | undefined {
@@ -169,16 +136,16 @@ describe("AgentWebsitesCard for a managing operator", () => {
 		]
 		await renderCard(true)
 		const input = element<HTMLInputElement>("#agent-website-url")
-		await replaceInputValue(input, `  ${WEBSITE_URL}  `)
+		await typeInto(input, `  ${WEBSITE_URL}  `)
 
-		await click(buttonByText(t("agentWebsites.addAction")))
+		await click(findButton(t("agentWebsites.addAction")))
 
 		expect(element<HTMLElement>('[role="alert"]').textContent).toBe(t("problems.agent-website-duplicate"))
 		expect(input.value).toBe(WEBSITE_URL)
 		expect(listRequests).toBe(1)
 		websites = [{ ...WEBSITE, embeddingStatus: "pending" }]
 
-		await click(buttonByText(t("agentWebsites.addAction")))
+		await click(findButton(t("agentWebsites.addAction")))
 
 		expect(input.value).toBe("")
 		expect(host.querySelector('[role="alert"]')).toBeNull()
@@ -212,7 +179,10 @@ describe("AgentWebsitesCard for a managing operator", () => {
 		websites = [WEBSITE]
 		operationResponses = [
 			json(
-				{ code: "agent-website-not-refreshable", type: "https://docs.talqo.chat/problems#agent-website-not-refreshable" },
+				{
+					code: "agent-website-not-refreshable",
+					type: "https://docs.talqo.chat/problems#agent-website-not-refreshable",
+				},
 				409,
 			),
 		]
@@ -233,12 +203,14 @@ describe("AgentWebsitesCard for a managing operator", () => {
 		expect(dialog.textContent).toContain(t("agentWebsites.deletePrompt"))
 		expect(dialog.textContent).toContain(WEBSITE_URL)
 
-		await click(buttonByText(t("agentWebsites.deleteConfirm"), dialog))
-		expect(element<HTMLElement>('[role="alertdialog"] [role="alert"]').textContent).toBe(t("agentWebsites.deleteFailed"))
+		await click(findButton(t("agentWebsites.deleteConfirm"), dialog))
+		expect(element<HTMLElement>('[role="alertdialog"] [role="alert"]').textContent).toBe(
+			t("agentWebsites.deleteFailed"),
+		)
 		expect(listRequests).toBe(1)
 
 		websites = []
-		await click(buttonByText(t("agentWebsites.deleteConfirm"), element<HTMLElement>('[role="alertdialog"]')))
+		await click(findButton(t("agentWebsites.deleteConfirm"), element<HTMLElement>('[role="alertdialog"]')))
 		expect(document.querySelector('[role="alertdialog"]')).toBeNull()
 		expect(operations).toEqual([
 			{ url: `${WEBSITES_URL}/${WEBSITE.id}`, method: "DELETE" },

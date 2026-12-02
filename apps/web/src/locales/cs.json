@@ -175,7 +175,7 @@
 		"addAction": "Přidat web",
 		"addFailed": "Web se nepodařilo přidat. Zkontrolujte adresu a zkuste to znovu.",
 		"adding": "Přidávání…",
-		"cardDescription": "Přidejte veřejný web nebo mapu webu. Ze zdroje zpracujeme až {{maxPages}} stránek a pouze odkazy na stejné doméně.",
+		"cardDescription": "Přidejte veřejný web nebo mapu webu. Zdroje s více než {{maxPages}} stránkami se nezpracují částečně; jejich příprava selže. Sledují se pouze odkazy na stejné doméně.",
 		"cardTitle": "Weby",
 		"delete": "Smazat {{url}}",
 		"deleteConfirm": "Smazat web",

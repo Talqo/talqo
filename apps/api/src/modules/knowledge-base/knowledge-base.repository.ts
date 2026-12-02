@@ -70,7 +70,8 @@ export async function refreshWebsite(agentId: string, id: string): Promise<boole
 }
 
 export async function removeWebsite(agentId: string, id: string): Promise<boolean> {
-	const rows = await sql`DELETE FROM agent_file WHERE agent_id = ${agentId} AND id = ${id} AND kind = 'website' RETURNING id`
+	const rows =
+		await sql`DELETE FROM agent_file WHERE agent_id = ${agentId} AND id = ${id} AND kind = 'website' RETURNING id`
 	return rows.length > 0
 }
 

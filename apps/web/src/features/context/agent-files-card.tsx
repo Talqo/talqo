@@ -33,15 +33,7 @@ import { Label } from "@talqo/ui/components/label"
 import { Skeleton } from "@talqo/ui/components/skeleton"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@talqo/ui/components/tooltip"
 import { useQueryClient } from "@tanstack/react-query"
-import {
-	Download,
-	FileText,
-	LoaderCircleIcon,
-	Pencil,
-	RotateCcw,
-	Trash2,
-	Upload,
-} from "lucide-react"
+import { Download, FileText, LoaderCircleIcon, Pencil, RotateCcw, Trash2, Upload } from "lucide-react"
 import { type RefObject, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 

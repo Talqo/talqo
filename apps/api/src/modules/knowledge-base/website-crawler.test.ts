@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it } from "bun:test"
 
-import { crawlWebsite, NetworkFamily, type WebsiteCrawlerDependencies, type WebsiteCrawlerLimits } from "./website-crawler.ts"
+import {
+	crawlWebsite,
+	NetworkFamily,
+	type WebsiteCrawlerDependencies,
+	type WebsiteCrawlerLimits,
+} from "./website-crawler.ts"
 
 const PUBLIC_ADDRESS = { address: "93.184.216.34", family: NetworkFamily.IPv4 }
 const LOOPBACK_ADDRESS = { address: "127.0.0.1", family: NetworkFamily.IPv4 }
@@ -91,7 +96,9 @@ describe("website sitemaps", () => {
 	it("fails rather than indexing only the first pages at the sitemap page cap", async () => {
 		const { dependencies } = fakeCrawler(
 			{
-				"/root.xml": xml("<urlset><url><loc>https://example.test/a</loc></url><url><loc>https://example.test/b</loc></url></urlset>"),
+				"/root.xml": xml(
+					"<urlset><url><loc>https://example.test/a</loc></url><url><loc>https://example.test/b</loc></url></urlset>",
+				),
 				"/a": html("A"),
 			},
 			{ maxPages: 1 },
@@ -128,7 +135,7 @@ describe("website breadth-first crawling", () => {
 		expect(paths(pages)).toEqual(["/docs/", "/docs/a", "/docs/a?x=1"])
 		expect(requests).not.toContain("/outside")
 		const bodies = pages.map(({ html: bytes }) => new TextDecoder().decode(bytes))
-		expect(bodies[0]).toContain('/docs/a#one')
+		expect(bodies[0]).toContain("/docs/a#one")
 		expect(bodies.slice(1)).toEqual(["A", "Query"])
 	})
 
@@ -138,6 +145,7 @@ Disallow: /docs/
 Allow: /docs/public
 
 User-agent: Talqo
+Disallow:
 Disallow: /docs/private
 Allow: /docs/special`
 		const { dependencies, requests } = fakeCrawler({
@@ -152,6 +160,19 @@ Allow: /docs/special`
 
 		expect(paths(pages)).toEqual(["/docs/", "/docs/public", "/docs/special"])
 		expect(requests).not.toContain("/docs/private")
+	})
+
+	it("follows same-origin robots redirects before applying the rules", async () => {
+		const { dependencies, requests } = fakeCrawler({
+			"/robots.txt": new Response(null, { status: 302, headers: { Location: "/robots-rules.txt" } }),
+			"/robots-rules.txt": new Response("User-agent: *\nAllow: /docs/\n"),
+			"/docs/": html("Allowed"),
+		})
+
+		const pages = await crawlWebsite("https://example.test/docs/", dependencies)
+
+		expect(paths(pages)).toEqual(["/docs/"])
+		expect(requests).toEqual(["/robots.txt", "/robots-rules.txt", "/docs/"])
 	})
 
 	it("fails on an off-scope redirect", async () => {
@@ -169,7 +190,7 @@ Allow: /docs/special`
 			{ maxRedirects: 0 },
 		)
 		await expect(crawlWebsite("https://example.test/docs/", dependencies)).rejects.toMatchObject({
-			reason: "website-too-large",
+			reason: "website-unreachable",
 		})
 	})
 
