@@ -11,17 +11,17 @@ import mistralaiLogo from "./logos/mistralai.svg"
 import openaiLogo from "./logos/openai.svg"
 import opencodeLogo from "./logos/opencode.svg"
 
-const LOGOS: Record<Exclude<AiProviderId, "openai-compatible">, string> = {
-	openai: openaiLogo,
-	anthropic: anthropicLogo,
-	google: googlegeminiLogo,
-	mistral: mistralaiLogo,
-	azure: microsoftazureLogo,
-	"amazon-bedrock": amazonwebservicesLogo,
-	"opencode-go": opencodeLogo,
-}
+type BrandAsset = { ownTile?: boolean; src: string }
 
-const LOGOS_WITH_OWN_TILE = new Set<AiProviderId>(["opencode-go"])
+const LOGOS: Record<Exclude<AiProviderId, "openai-compatible">, BrandAsset> = {
+	openai: { src: openaiLogo },
+	anthropic: { src: anthropicLogo },
+	google: { src: googlegeminiLogo },
+	mistral: { src: mistralaiLogo },
+	azure: { src: microsoftazureLogo },
+	"amazon-bedrock": { src: amazonwebservicesLogo },
+	"opencode-go": { ownTile: true, src: opencodeLogo },
+}
 
 export const providerLabelKeys = {
 	openai: "aiConfiguration.providers.openai",
@@ -49,16 +49,15 @@ export function ProviderBrand({ providerId, className }: { providerId: AiProvide
 		)
 	}
 	const logo = LOGOS[providerId]
-	const hasOwnTile = LOGOS_WITH_OWN_TILE.has(providerId)
 	return (
 		<span
 			className={cn(
 				"inline-flex size-5 shrink-0 items-center justify-center overflow-hidden",
-				!hasOwnTile && "border-border rounded-md border bg-white p-0.5 shadow-xs",
+				!logo.ownTile && "border-border rounded-md border bg-white p-0.5 shadow-xs",
 				className,
 			)}
 		>
-			<img src={logo} alt="" className="max-h-full max-w-full object-contain" />
+			<img src={logo.src} alt="" className="max-h-full max-w-full object-contain" />
 		</span>
 	)
 }
