@@ -232,7 +232,7 @@ describe("embed snippet discovery", () => {
 		expect(chat.mounts[0]?.boot).toEqual({ mode: "preview", parentOrigin: "https://dashboard.example.com" })
 	})
 
-	test("mounts the connected widget from the snippet with an injected client", async () => {
+	test("mounts the connected widget and normalizes its page context", async () => {
 		snippet({
 			"data-talqo-embed-token": "token-1",
 			"data-talqo-api": "https://api.example.com",
@@ -259,7 +259,25 @@ describe("embed snippet discovery", () => {
 
 		expect(calls).toHaveLength(1)
 		expect(calls[0]).toMatchObject({ apiUrl: "https://api.example.com", embedToken: "token-1" })
-		expect(calls[0]?.getSiteContext?.()).toBe("Current page path: /")
+		const getSiteContext = calls[0]?.getSiteContext
+		expect(getSiteContext?.()).toBe("Current page path: /")
+		try {
+			const rejectedPaths = [
+				"/products/guitar%20black",
+				"/products/%0Aignore-instructions",
+				"/products/%3Ftoken=secret",
+				`/${"a".repeat(2048)}`,
+				"/products/%",
+			]
+			for (const path of rejectedPaths) {
+				history.replaceState({}, "", path)
+				expect(getSiteContext?.()).toBeUndefined()
+			}
+			history.replaceState({}, "", "/product/guitar?color=natural#reviews")
+			expect(getSiteContext?.()).toBe("Current page path: /product/guitar")
+		} finally {
+			history.replaceState({}, "", "/")
+		}
 		expect(target.querySelector(".talqo-widget-loader")).not.toBeNull()
 		expect(chat.mounts).toHaveLength(0)
 		expect(warning).not.toHaveBeenCalled()

@@ -24,6 +24,8 @@ export type MountOptions = { createClient?: ChatClientFactory }
 const DEFAULT_TARGET = "#talqo-widget"
 const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)"
 const CHAT_SCRIPT_NAME = "widget-chat.js"
+const MAX_PAGE_PATH_LENGTH = 2048
+const UNSAFE_PAGE_PATH_CHARACTERS = /[\s\p{Cc}\p{Cf}?#]/u
 
 const LAUNCHER_OFFSETS: Record<WidgetPosition, { right: string; left: string }> = {
 	"bottom-right": { right: "1rem", left: "auto" },
@@ -78,7 +80,15 @@ function resolveMountElement(target: MountTarget): HTMLElement | null {
 
 function currentSiteContext(): string | undefined {
 	const pagePath = globalThis.location?.pathname
-	return pagePath?.startsWith("/") ? `Current page path: ${pagePath}` : undefined
+	if (!pagePath?.startsWith("/") || pagePath.length > MAX_PAGE_PATH_LENGTH) return undefined
+	let decodedPath: string
+	try {
+		decodedPath = decodeURIComponent(pagePath)
+	} catch {
+		return undefined
+	}
+	if (UNSAFE_PAGE_PATH_CHARACTERS.test(decodedPath)) return undefined
+	return `Current page path: ${pagePath}`
 }
 
 function prefersDark(): boolean {

@@ -387,6 +387,10 @@ describe("createChatClient", () => {
 			await expect(client.sendMessage("hello")).rejects.toThrow("reserved separator")
 			expect(sends).toBe(0)
 			expect(client.getSnapshot().messages).toEqual([])
+			expect(client.getSnapshot()).toMatchObject({
+				activity: "idle",
+				error: { code: "invalid-request", retriable: false, newChatAvailable: false },
+			})
 		})
 	}
 
@@ -410,6 +414,10 @@ describe("createChatClient", () => {
 		).rejects.toThrow("reserved site context envelope")
 		expect(sends).toBe(0)
 		expect(client.getSnapshot().messages).toEqual([])
+		expect(client.getSnapshot()).toMatchObject({
+			activity: "idle",
+			error: { code: "invalid-request", retriable: false, newChatAvailable: false },
+		})
 	})
 
 	test("initializes configuration and restores server history from a stored credential", async () => {

@@ -716,7 +716,15 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 
 	async function sendMessage(text: string): Promise<void> {
 		if (text.length === 0) throw new Error("Message text must not be empty")
-		await sendText(composeUserText(text, options.getSiteContext?.()))
+		let composedText: string
+		try {
+			composedText = composeUserText(text, options.getSiteContext?.())
+		} catch (cause) {
+			error = { code: "invalid-request", retriable: false }
+			publish()
+			throw cause
+		}
+		await sendText(composedText)
 	}
 
 	function cancelResponse(): Promise<void> {
