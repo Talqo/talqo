@@ -107,6 +107,7 @@ async function textOperationAt(baseURL: string) {
 	return service.prepareTextOperation({
 		messages: [{ role: "user", content: "Hello" }],
 		maxOutputTokens: 20,
+		sessionId: "conversation-id",
 		timeoutMs: 2000,
 	})
 }
@@ -146,6 +147,7 @@ async function toolOperation(
 	return service.prepareTextOperation({
 		messages: [{ role: "user", content: "Look up" }],
 		maxOutputTokens: 50,
+		sessionId: "conversation-id",
 		timeoutMs: 2000,
 	})
 }
@@ -362,6 +364,7 @@ describe("AI provider service", () => {
 				const operation = await service.prepareTextOperation({
 					messages: [{ role: "user", content: "Go" }],
 					maxOutputTokens: 10,
+					sessionId: "conversation-id",
 					timeoutMs: 30_000,
 				})
 				for await (const event of operation.invoke(new AbortController().signal, {

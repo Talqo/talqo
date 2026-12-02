@@ -9,6 +9,7 @@ import googlegeminiLogo from "./logos/googlegemini.svg"
 import microsoftazureLogo from "./logos/microsoftazure.svg"
 import mistralaiLogo from "./logos/mistralai.svg"
 import openaiLogo from "./logos/openai.svg"
+import opencodeLogo from "./logos/opencode.svg"
 
 const LOGOS: Record<Exclude<AiProviderId, "openai-compatible">, string> = {
 	openai: openaiLogo,
@@ -17,6 +18,7 @@ const LOGOS: Record<Exclude<AiProviderId, "openai-compatible">, string> = {
 	mistral: mistralaiLogo,
 	azure: microsoftazureLogo,
 	"amazon-bedrock": amazonwebservicesLogo,
+	"opencode-go": opencodeLogo,
 }
 
 export const providerLabelKeys = {
@@ -27,6 +29,7 @@ export const providerLabelKeys = {
 	azure: "aiConfiguration.providers.azure",
 	"amazon-bedrock": "aiConfiguration.providers.amazonBedrock",
 	"openai-compatible": "aiConfiguration.providers.openaiCompatible",
+	"opencode-go": "aiConfiguration.providers.opencodeGo",
 } as const
 
 export function ProviderBrand({ providerId, className }: { providerId: AiProviderId; className?: string }) {

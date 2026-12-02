@@ -11,6 +11,7 @@ import * as mcp from "@/modules/mcp/mcp.service.ts"
 import * as roles from "@/modules/roles/roles.service.ts"
 import * as usageService from "@/modules/usage/usage.service.ts"
 import { asSchema, convertToModelMessages, type ModelMessage, type UIMessage } from "ai"
+import { hash } from "node:crypto"
 import { z } from "zod"
 
 import type { ClientToolChannel } from "./conversation.client-tools.ts"
@@ -49,6 +50,10 @@ const OUTPUT_BATCH_SIZE = 1024
 const OUTPUT_FLUSH_MS = 100
 const UUID_SCHEMA = z.uuid({ version: "v4" })
 
+function opaqueSessionId(conversationId: string): string {
+	return hash("sha256", conversationId, "base64url")
+}
+
 type GenerationEvent =
 	| { model: string; provider: aiProvider.AiProviderId; type: "start" }
 	| { text: string; type: "text" }
@@ -78,6 +83,7 @@ type Dependencies = {
 	prepare(input: {
 		maxOutputTokens: number
 		messages: Array<ModelMessage>
+		sessionId: string
 		timeoutMs: number
 	}): Promise<PreparedOperation>
 	maxInputCharacters: number
@@ -243,6 +249,7 @@ async function applyRetrievedContext(input: {
 	maxOutputTokens: number
 	prepare: Dependencies["prepare"]
 	question: string
+	sessionId: string
 	timeoutMs: number
 }): Promise<{ messages: Array<ModelMessage>; prepared: PreparedOperation }> {
 	if (input.chunks.length === 0) return { messages: input.baseMessages, prepared: input.initialOperation }
@@ -256,6 +263,7 @@ async function applyRetrievedContext(input: {
 	const prepared = await input.prepare({
 		messages,
 		maxOutputTokens: input.maxOutputTokens,
+		sessionId: input.sessionId,
 		timeoutMs: input.timeoutMs,
 	})
 	return { messages, prepared }
@@ -857,6 +865,7 @@ export function createConversationService(dependencies: Dependencies) {
 				maxOutputTokens: dependencies.maxOutputTokens,
 				prepare: (input) => dependencies.prepare(input),
 				question: accepted.userMessage.text,
+				sessionId: opaqueSessionId(generationAttempt.conversationId),
 				timeoutMs: dependencies.timeoutMs,
 			})
 			messages = applied.messages
@@ -984,6 +993,7 @@ export function createConversationService(dependencies: Dependencies) {
 					prepared = await dependencies.prepare({
 						messages,
 						maxOutputTokens: dependencies.maxOutputTokens,
+						sessionId: opaqueSessionId(conversationId),
 						timeoutMs: dependencies.timeoutMs,
 					})
 				} catch (error) {

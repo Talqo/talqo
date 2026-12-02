@@ -8,7 +8,7 @@ import * as zod from 'zod';
 
 export const ListAiProviders200 = zod.object({
   "providers": zod.array(zod.object({
-  "id": zod.enum(['openai', 'anthropic', 'google', 'mistral', 'azure', 'amazon-bedrock', 'openai-compatible']),
+  "id": zod.enum(['openai', 'anthropic', 'google', 'mistral', 'azure', 'amazon-bedrock', 'openai-compatible', 'opencode-go']),
   "roles": zod.array(zod.enum(['text', 'embedding'])),
   "authModes": zod.array(zod.enum(['static', 'deployment-identity'])),
   "settingFields": zod.array(zod.string()),

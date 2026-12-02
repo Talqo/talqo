@@ -48,6 +48,7 @@ export type ToolBinding = { names: Map<string, ToolIdentity>; tools: ToolSet }
 export type PrepareTextOperationInput = {
 	maxOutputTokens: number
 	messages: Array<ModelMessage>
+	sessionId: string
 	timeoutMs: number
 }
 
@@ -480,6 +481,7 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 										credentials,
 										modelId: selection.modelId,
 										role: "text",
+										sessionId: crypto.randomUUID(),
 									})
 									const releaseOperation = admission.retain(connection.id)
 									try {
@@ -517,7 +519,13 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		async prepareTextOperation(input: PrepareTextOperationInput) {
 			try {
 				const { connection, credentials, selection } = await resolve((await repository.find()).text, "text")
-				const model = createProviderModel({ ...connection, credentials, modelId: selection.modelId, role: "text" })
+				const model = createProviderModel({
+					...connection,
+					credentials,
+					modelId: selection.modelId,
+					role: "text",
+					sessionId: input.sessionId,
+				})
 				return {
 					provider: connection.providerId,
 					model: selection.modelId,

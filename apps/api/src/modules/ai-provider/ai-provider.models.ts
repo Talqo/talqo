@@ -11,7 +11,7 @@ import { DefaultAzureCredential } from "@azure/identity"
 
 import type { AiProviderId, AiProviderRole, AuthMode } from "./ai-provider.registry.ts"
 
-import { getProviderDefinition } from "./ai-provider.registry.ts"
+import { getProviderDefinition, OPENCODE_GO_BASE_URL } from "./ai-provider.registry.ts"
 import { assertHttpBaseUrl } from "./base-url.ts"
 
 type ModelConfiguration = {
@@ -20,16 +20,19 @@ type ModelConfiguration = {
 	modelId: string
 	providerId: AiProviderId
 	role: AiProviderRole
+	sessionId?: string
 	settings: Record<string, string>
 }
 
-type ModelDependencies = { defaultAzureCredential: () => DefaultAzureCredential }
+type ModelDependencies = { defaultAzureCredential: () => DefaultAzureCredential; fetch?: typeof fetch }
 
 type ModelBuilderContext = {
 	baseUrl?: string
 	configuration: ModelConfiguration
 	credentials: Record<string, string>
 	defaultAzureCredential: () => DefaultAzureCredential
+	fetch?: typeof fetch
+	sessionId?: string
 }
 
 let defaultAzureCredential: DefaultAzureCredential | undefined
@@ -143,6 +146,26 @@ function openAiCompatibleModel({
 	)
 }
 
+function openCodeGoModel({
+	configuration,
+	credentials,
+	fetch,
+	sessionId,
+}: ModelBuilderContext): LanguageModelV4 | EmbeddingModelV4 {
+	const provider = createOpenAICompatible({
+		name: "opencode-go",
+		baseURL: OPENCODE_GO_BASE_URL,
+		apiKey: credentials.apiKey,
+		fetch,
+		...(sessionId ? { headers: { "x-opencode-session": sessionId } } : {}),
+	})
+	return selectModel(
+		configuration,
+		() => provider(configuration.modelId),
+		() => provider.embeddingModel(configuration.modelId),
+	)
+}
+
 const MODEL_BUILDERS: Record<AiProviderId, (context: ModelBuilderContext) => LanguageModelV4 | EmbeddingModelV4> = {
 	openai: openAiModel,
 	anthropic: anthropicModel,
@@ -151,6 +174,7 @@ const MODEL_BUILDERS: Record<AiProviderId, (context: ModelBuilderContext) => Lan
 	azure: azureModel,
 	"amazon-bedrock": bedrockModel,
 	"openai-compatible": openAiCompatibleModel,
+	"opencode-go": openCodeGoModel,
 }
 
 export function createProviderModel(
@@ -178,5 +202,7 @@ export function createProviderModel(
 		credentials: configuration.credentials ?? {},
 		baseUrl: configuredBaseUrl ? assertHttpBaseUrl(configuredBaseUrl).toString() : undefined,
 		defaultAzureCredential: dependencies.defaultAzureCredential,
+		fetch: dependencies.fetch,
+		sessionId: configuration.sessionId,
 	})
 }

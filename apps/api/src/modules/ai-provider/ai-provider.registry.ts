@@ -12,8 +12,11 @@ export const AI_PROVIDER_IDS = [
 	"azure",
 	"amazon-bedrock",
 	"openai-compatible",
+	"opencode-go",
 ] as const
 export type AiProviderId = (typeof AI_PROVIDER_IDS)[number]
+
+export const OPENCODE_GO_BASE_URL = "https://opencode.ai/inference/go/openai/v1"
 
 export const AUTH_MODES = ["static", "deployment-identity"] as const
 export type AuthMode = (typeof AUTH_MODES)[number]
@@ -103,6 +106,16 @@ export const PROVIDER_DEFINITIONS = [
 		settingFields: ["baseURL"],
 		credentialFields: ["apiKey"],
 		requiredSettingFields: ["baseURL"],
+		requiredCredentialFields: ["apiKey"],
+		discovery: true,
+	},
+	{
+		id: "opencode-go",
+		roles: ["text", "embedding"],
+		authModes: ["static"],
+		settingFields: [],
+		credentialFields: ["apiKey"],
+		requiredSettingFields: [],
 		requiredCredentialFields: ["apiKey"],
 		discovery: true,
 	},

@@ -2671,7 +2671,8 @@
                               "mistral",
                               "azure",
                               "amazon-bedrock",
-                              "openai-compatible"
+                              "openai-compatible",
+                              "opencode-go"
                             ]
                           },
                           "roles": {
@@ -2863,7 +2864,8 @@
                               "mistral",
                               "azure",
                               "amazon-bedrock",
-                              "openai-compatible"
+                              "openai-compatible",
+                              "opencode-go"
                             ]
                           },
                           "authMode": {
@@ -3030,7 +3032,8 @@
                       "mistral",
                       "azure",
                       "amazon-bedrock",
-                      "openai-compatible"
+                      "openai-compatible",
+                      "opencode-go"
                     ]
                   },
                   "authMode": {
@@ -3094,7 +3097,8 @@
                         "mistral",
                         "azure",
                         "amazon-bedrock",
-                        "openai-compatible"
+                        "openai-compatible",
+                        "opencode-go"
                       ]
                     },
                     "authMode": {
@@ -3269,7 +3273,8 @@
                       "mistral",
                       "azure",
                       "amazon-bedrock",
-                      "openai-compatible"
+                      "openai-compatible",
+                      "opencode-go"
                     ]
                   },
                   "authMode": {
@@ -3339,7 +3344,8 @@
                         "mistral",
                         "azure",
                         "amazon-bedrock",
-                        "openai-compatible"
+                        "openai-compatible",
+                        "opencode-go"
                       ]
                     },
                     "authMode": {
