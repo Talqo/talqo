@@ -11,7 +11,15 @@ const styles = {
 	failed: { Icon: CircleAlertIcon, className: "text-destructive" },
 } as const
 
-export function IngestionStatusLine({ status, label, errorLabel }: { status: IngestionStatus; label: string; errorLabel?: string }) {
+export function IngestionStatusLine({
+	status,
+	label,
+	errorLabel,
+}: {
+	status: IngestionStatus
+	label: string
+	errorLabel?: string
+}) {
 	const style = styles[status]
 	const { Icon } = style
 	return (
@@ -26,5 +34,7 @@ export function IngestionStatusLine({ status, label, errorLabel }: { status: Ing
 }
 
 export function hasActiveIngestion<T extends { embeddingStatus: IngestionStatus }>(sources: T[] | undefined): boolean {
-	return sources?.some((source) => source.embeddingStatus === "pending" || source.embeddingStatus === "processing") ?? false
+	return (
+		sources?.some((source) => source.embeddingStatus === "pending" || source.embeddingStatus === "processing") ?? false
+	)
 }

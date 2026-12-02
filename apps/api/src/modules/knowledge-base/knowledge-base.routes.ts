@@ -6,13 +6,13 @@ import { OpenAPIHono } from "@hono/zod-openapi"
 import { bodyLimit } from "hono/body-limit"
 
 import {
+	addAgentWebsiteRoute,
 	agentFileDetailResponseSchema,
 	agentFileListResponseSchema,
 	agentWebsiteDetailResponseSchema,
 	agentWebsiteListResponseSchema,
-	addAgentWebsiteRoute,
-	deleteAgentWebsiteRoute,
 	deleteAgentFileRoute,
+	deleteAgentWebsiteRoute,
 	downloadAgentFileRoute,
 	listAgentFilesRoute,
 	listAgentWebsitesRoute,
@@ -128,10 +128,7 @@ const websiteRoutes = new OpenAPIHono()
 		await requireAgent(agentId)
 		const website = await knowledgeBase.addWebsite(agentId, c.req.valid("json").url)
 		annotate(c, { "website.id": website.id })
-		return c.json(
-			agentWebsiteDetailResponseSchema.parse({ website: serializeWebsite(website) }),
-			HTTP_STATUS.CREATED,
-		)
+		return c.json(agentWebsiteDetailResponseSchema.parse({ website: serializeWebsite(website) }), HTTP_STATUS.CREATED)
 	})
 	.openapi(refreshAgentWebsiteRoute, async (c) => {
 		const { agentId, websiteId } = c.req.valid("param")

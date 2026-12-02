@@ -1,15 +1,21 @@
-import { expect } from "@playwright/test"
+import { expect, type Page } from "@playwright/test"
 import assert from "node:assert/strict"
 
 import { test } from "./application"
-import { pinLanguage, web } from "./i18n"
+import { pinLanguage, web, widget } from "./i18n"
 import { createInvitedMember } from "./invited-member"
 import { ADMIN, openDashboard } from "./log-in"
+import { WIDGET_APPEARANCE } from "./widget-appearance"
 
-test("manager adds, processes, refreshes, and deletes a sitemap knowledge source", async ({
+function websiteRow(page: Page, url: string) {
+	return page.getByRole("listitem").filter({ has: page.getByRole("link", { name: url, exact: true }) })
+}
+
+test("manager crawls a sitemap for grounded answers and can refresh and delete it", async ({
 	page,
 	agent,
 	application,
+	adminRequest,
 }) => {
 	const startUrl = `${application.providerOrigin}/knowledge/sitemap.xml`
 	await openDashboard(page, ADMIN, `/dashboard/agent/${agent.id}?tab=context`)
@@ -17,24 +23,42 @@ test("manager adds, processes, refreshes, and deletes a sitemap knowledge source
 	await input.fill(startUrl)
 	const added = page.waitForResponse(
 		(response) =>
-			response.request().method() === "POST" &&
-			new URL(response.url()).pathname === `/api/agents/${agent.id}/websites`,
+			response.request().method() === "POST" && new URL(response.url()).pathname === `/api/agents/${agent.id}/websites`,
 	)
 	await page.getByRole("button", { name: web("agentWebsites.addAction") }).click()
 	expect((await added).status()).toBe(201)
-	await expect(page.getByText(web("agentWebsites.status.pending"), { exact: true })).toBeVisible()
-	await expect(page.getByText(web("agentWebsites.status.ready"), { exact: true })).toBeVisible({ timeout: 20_000 })
+	const row = websiteRow(page, startUrl)
+	await expect(row.getByText(web("agentWebsites.status.pending"), { exact: true })).toBeVisible()
+	await expect(row.getByText(web("agentWebsites.status.ready"), { exact: true })).toBeVisible({ timeout: 20_000 })
 	const source = page.getByRole("link", { name: startUrl, exact: true })
 	await expect(source).toBeVisible()
 
+	const embedResponse = await adminRequest.post("/api/embeds", {
+		data: { name: "Website knowledge preview", agentId: agent.id, appearance: WIDGET_APPEARANCE },
+	})
+	await expect(embedResponse).toBeOK()
+	const { embed } = (await embedResponse.json()) as { embed: { embedToken: string } }
+	const widgetUrl = new URL("/", application.widgetHostOrigin)
+	widgetUrl.searchParams.set("token", embed.embedToken)
+	widgetUrl.searchParams.set("api", application.origin)
+	await page.goto(widgetUrl.href)
+	await page.getByRole("button", { name: widget("openChat") }).click()
+	const dialog = page.getByRole("dialog")
+	await expect(dialog).toBeVisible()
+	await dialog.getByRole("textbox", { name: widget("messageLabel") }).fill("What is the verification hatch code?")
+	await dialog.getByRole("button", { name: widget("send") }).click()
+	await expect(dialog).toContainText("The verification hatch code is LANTERN-7429.", { timeout: 20_000 })
+	await expect(dialog).not.toContainText("The website answer is missing.")
+
+	await page.goto(`/dashboard/agent/${agent.id}?tab=context`)
+	await expect(row.getByText(web("agentWebsites.status.ready"), { exact: true })).toBeVisible()
 	const refreshed = page.waitForResponse(
-		(response) =>
-			response.request().method() === "POST" &&
-			new URL(response.url()).pathname.endsWith("/refresh"),
+		(response) => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/refresh"),
 	)
 	await page.getByRole("button", { name: web("agentWebsites.refresh", { url: startUrl }) }).click()
 	expect((await refreshed).status()).toBe(204)
-	await expect(page.getByText(web("agentWebsites.status.ready"), { exact: true })).toBeVisible({ timeout: 20_000 })
+	await expect(row.getByText(web("agentWebsites.status.pending"), { exact: true })).toBeVisible()
+	await expect(row.getByText(web("agentWebsites.status.ready"), { exact: true })).toBeVisible({ timeout: 20_000 })
 
 	await page.getByRole("button", { name: web("agentWebsites.delete", { url: startUrl }) }).click()
 	const confirmation = page.getByRole("alertdialog")
@@ -42,7 +66,7 @@ test("manager adds, processes, refreshes, and deletes a sitemap knowledge source
 	await expect(confirmation).toContainText(startUrl)
 	await confirmation.getByRole("button", { name: web("agentWebsites.deleteConfirm") }).click()
 	await expect(confirmation).toHaveCount(0)
-	await expect(source).toHaveCount(0)
+	await expect(row).toHaveCount(0)
 })
 
 test("read-only operator can open a ready website without management controls", async ({
@@ -80,7 +104,11 @@ test("read-only operator can open a ready website without management controls", 
 		await openDashboard(reader, account, `/dashboard/agent/${agent.id}?tab=context`)
 
 		await expect(reader.getByRole("link", { name: startUrl, exact: true })).toBeVisible()
-		await expect(reader.getByText(web("agentWebsites.status.ready"), { exact: true })).toBeVisible({ timeout: 20_000 })
+		await expect(
+			websiteRow(reader, startUrl).getByText(web("agentWebsites.status.ready"), { exact: true }),
+		).toBeVisible({
+			timeout: 20_000,
+		})
 		await expect(reader.getByLabel(web("agentWebsites.urlLabel"))).toHaveCount(0)
 		await expect(reader.getByRole("button", { name: web("agentWebsites.addAction") })).toHaveCount(0)
 		await expect(reader.getByRole("button", { name: web("agentWebsites.refresh", { url: startUrl }) })).toHaveCount(0)

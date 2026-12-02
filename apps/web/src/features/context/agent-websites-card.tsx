@@ -71,7 +71,15 @@ function WebsiteStatus({ website, t }: { website: AgentWebsite; t: (key: string)
 	)
 }
 
-function AddWebsiteForm({ agentId, canManage, invalidate }: { agentId: string; canManage: boolean; invalidate: () => Promise<unknown> }) {
+function AddWebsiteForm({
+	agentId,
+	canManage,
+	invalidate,
+}: {
+	agentId: string
+	canManage: boolean
+	invalidate: () => Promise<unknown>
+}) {
 	const { t } = useTranslation()
 	const addWebsite = useAddAgentWebsite()
 	const [url, setUrl] = useState("")
@@ -134,7 +142,13 @@ function WebsiteRow(props: {
 		<li className="flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-center">
 			<Globe className="text-muted-foreground hidden size-4 shrink-0 sm:block" />
 			<div className="min-w-0 flex-1 space-y-1">
-				<a href={website.url} target="_blank" rel="noreferrer" className="block truncate text-sm underline-offset-4 hover:underline" title={website.url}>
+				<a
+					href={website.url}
+					target="_blank"
+					rel="noreferrer"
+					className="block truncate text-sm underline-offset-4 hover:underline"
+					title={website.url}
+				>
 					{website.url}
 				</a>
 				<p className="text-muted-foreground text-xs">{formatDateTime(website.createdAt, language)}</p>
@@ -153,7 +167,11 @@ function WebsiteRow(props: {
 							})}
 							onClick={() => props.onRefresh(website)}
 						>
-							{props.refreshing ? <LoaderCircleIcon aria-hidden className="size-4 animate-spin" /> : <RotateCcw className="size-4" />}
+							{props.refreshing ? (
+								<LoaderCircleIcon aria-hidden className="size-4 animate-spin" />
+							) : (
+								<RotateCcw className="size-4" />
+							)}
 							{website.embeddingStatus === "failed" ? t("agentWebsites.retryAction") : t("agentWebsites.refreshAction")}
 						</Button>
 					)}
@@ -196,7 +214,13 @@ function WebsitesContent(props: {
 	if (props.isError) return <ProblemAlert error={props.error} onRetry={() => void props.refetch()} />
 	if (!props.websites.length) {
 		if (props.canManage) return null
-		return <EmptyState icon={Globe} title={t("agentWebsites.emptyTitle")} description={t("agentWebsites.emptyDescriptionReader")} />
+		return (
+			<EmptyState
+				icon={Globe}
+				title={t("agentWebsites.emptyTitle")}
+				description={t("agentWebsites.emptyDescriptionReader")}
+			/>
+		)
 	}
 	return (
 		<ul className="divide-border divide-y rounded-md border">
@@ -254,7 +278,11 @@ export function AgentWebsitesCard({ agentId, canManage }: { agentId: string; can
 		<Card>
 			<CardHeader>
 				<CardTitle>{t("agentWebsites.cardTitle")}</CardTitle>
-				{query.data && <CardDescription>{t("agentWebsites.cardDescription", { maxPages: query.data.data.maxPages })}</CardDescription>}
+				{query.data && (
+					<CardDescription>
+						{t("agentWebsites.cardDescription", { maxPages: query.data.data.maxPages })}
+					</CardDescription>
+				)}
 			</CardHeader>
 			<CardContent>
 				<div className="space-y-4">
@@ -297,7 +325,7 @@ export function AgentWebsitesCard({ agentId, canManage }: { agentId: string; can
 				error={deleteError ?? undefined}
 				onConfirm={() => void confirmDelete()}
 			>
-				<p className="break-all text-sm font-medium">{deleteTarget?.url}</p>
+				<p className="text-sm font-medium break-all">{deleteTarget?.url}</p>
 			</ConfirmDialog>
 		</Card>
 	)
