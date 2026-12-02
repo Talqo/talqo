@@ -1,6 +1,6 @@
 import { CircleAlertIcon, CircleCheckIcon, ClockIcon, LoaderCircleIcon } from "lucide-react"
 
-export const INGESTION_REFRESH_MS = 3_000
+export const INGESTION_REFRESH_MS = 3000
 
 export type IngestionStatus = "pending" | "processing" | "ready" | "failed"
 
@@ -33,7 +33,9 @@ export function IngestionStatusLine({
 	)
 }
 
-export function hasActiveIngestion<T extends { embeddingStatus: IngestionStatus }>(sources: T[] | undefined): boolean {
+export function hasActiveIngestion<T extends { embeddingStatus: IngestionStatus }>(
+	sources: Array<T> | undefined,
+): boolean {
 	return (
 		sources?.some((source) => source.embeddingStatus === "pending" || source.embeddingStatus === "processing") ?? false
 	)

@@ -278,7 +278,7 @@ function AgentFilesDropzone({
 	onDragChange: (dragging: boolean) => void
 	onDrop: (event: React.DragEvent<HTMLButtonElement>) => void
 	onSelect: (files: FileList | null) => void
-	allowedExtensions: string[] | undefined
+	allowedExtensions: Array<string> | undefined
 	showHint: boolean
 }) {
 	const { t } = useTranslation()
@@ -466,7 +466,7 @@ function AgentFileRow(props: {
 }
 
 type FilesListProps = {
-	files: AgentFile[]
+	files: Array<AgentFile>
 	canManage: boolean
 	retryingName: string | null
 	downloadingName: string | null

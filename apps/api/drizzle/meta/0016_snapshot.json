@@ -1,5 +1,5 @@
 {
-	"id": "8688498d-7f99-4c36-83f6-881be2148a17",
+	"id": "7927c271-5844-4a3b-bdc8-4a0d7706dd5a",
 	"prevId": "3ae22a2f-4a93-4d37-ad91-8c2980603d62",
 	"version": "7",
 	"dialect": "postgresql",
@@ -150,8 +150,8 @@
 			"checkConstraints": {},
 			"isRLSEnabled": false
 		},
-		"public.ai_provider_config": {
-			"name": "ai_provider_config",
+		"public.ai_provider_connections": {
+			"name": "ai_provider_connections",
 			"schema": "",
 			"columns": {
 				"id": {
@@ -160,23 +160,49 @@
 					"primaryKey": true,
 					"notNull": true
 				},
+				"name": {
+					"name": "name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"provider_id": {
+					"name": "provider_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"auth_mode": {
+					"name": "auth_mode",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"settings": {
+					"name": "settings",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"credentials": {
+					"name": "credentials",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"concurrency_limit": {
+					"name": "concurrency_limit",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 10
+				},
 				"revision": {
 					"name": "revision",
 					"type": "integer",
 					"primaryKey": false,
-					"notNull": true
-				},
-				"text_config": {
-					"name": "text_config",
-					"type": "jsonb",
-					"primaryKey": false,
-					"notNull": true
-				},
-				"embedding_config": {
-					"name": "embedding_config",
-					"type": "jsonb",
-					"primaryKey": false,
-					"notNull": true
+					"notNull": true,
+					"default": 1
 				},
 				"created_at": {
 					"name": "created_at",
@@ -199,9 +225,96 @@
 			"uniqueConstraints": {},
 			"policies": {},
 			"checkConstraints": {
-				"ai_provider_config_singleton_check": {
-					"name": "ai_provider_config_singleton_check",
-					"value": "\"ai_provider_config\".\"id\" = 'singleton'"
+				"ai_provider_connections_limit_check": {
+					"name": "ai_provider_connections_limit_check",
+					"value": "\"ai_provider_connections\".\"concurrency_limit\" >= 0"
+				}
+			},
+			"isRLSEnabled": false
+		},
+		"public.ai_provider_selections": {
+			"name": "ai_provider_selections",
+			"schema": "",
+			"columns": {
+				"role": {
+					"name": "role",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"connection_id": {
+					"name": "connection_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"model_id": {
+					"name": "model_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"reasoning_effort": {
+					"name": "reasoning_effort",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {
+				"ai_provider_selections_connection_id_ai_provider_connections_id_fk": {
+					"name": "ai_provider_selections_connection_id_ai_provider_connections_id_fk",
+					"tableFrom": "ai_provider_selections",
+					"tableTo": "ai_provider_connections",
+					"columnsFrom": ["connection_id"],
+					"columnsTo": ["id"],
+					"onDelete": "restrict",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {
+				"ai_provider_selections_role_check": {
+					"name": "ai_provider_selections_role_check",
+					"value": "\"ai_provider_selections\".\"role\" in ('text', 'embedding', 'smallText')"
+				},
+				"ai_provider_selections_embedding_effort_check": {
+					"name": "ai_provider_selections_embedding_effort_check",
+					"value": "\"ai_provider_selections\".\"role\" <> 'embedding' or \"ai_provider_selections\".\"reasoning_effort\" is null"
+				}
+			},
+			"isRLSEnabled": false
+		},
+		"public.ai_provider_settings": {
+			"name": "ai_provider_settings",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"revision": {
+					"name": "revision",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 0
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {
+				"ai_provider_settings_singleton_check": {
+					"name": "ai_provider_settings_singleton_check",
+					"value": "\"ai_provider_settings\".\"id\" = 'singleton'"
 				}
 			},
 			"isRLSEnabled": false
@@ -1204,13 +1317,6 @@
 					"type": "text",
 					"primaryKey": false,
 					"notNull": true
-				},
-				"kind": {
-					"name": "kind",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": true,
-					"default": "'file'"
 				},
 				"status": {
 					"name": "status",

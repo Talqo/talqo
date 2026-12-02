@@ -27,9 +27,9 @@ function xml(content: string): Response {
 type Reply = Response | ((url: URL) => Response | Promise<Response>)
 
 function fakeCrawler(routes: Record<string, Reply>, limits?: Partial<WebsiteCrawlerLimits>) {
-	const requests: string[] = []
-	const addresses: string[] = []
-	const timeouts: number[] = []
+	const requests: Array<string> = []
+	const addresses: Array<string> = []
+	const timeouts: Array<number> = []
 	const dependencies: WebsiteCrawlerDependencies = {
 		resolve: async () => [PUBLIC_ADDRESS],
 		fetchResource: async (url, address, timeoutMs) => {
@@ -49,7 +49,7 @@ function fakeCrawler(routes: Record<string, Reply>, limits?: Partial<WebsiteCraw
 	return { dependencies, requests, addresses, timeouts }
 }
 
-function paths(pages: Awaited<ReturnType<typeof crawlWebsite>>): string[] {
+function paths(pages: Awaited<ReturnType<typeof crawlWebsite>>): Array<string> {
 	return pages.map(({ url }) => {
 		const parsed = new URL(url)
 		return `${parsed.pathname}${parsed.search}`
@@ -321,7 +321,7 @@ describe("website network and response safety", () => {
 	})
 
 	it("bounds per-request and overall time", async () => {
-		const perRequest = fakeCrawler({ "/": html() }, { requestTimeoutMs: 123, overallTimeoutMs: 1_000 })
+		const perRequest = fakeCrawler({ "/": html() }, { requestTimeoutMs: 123, overallTimeoutMs: 1000 })
 		await expect(crawlWebsite("https://example.test/", perRequest.dependencies)).resolves.toHaveLength(1)
 		expect(perRequest.timeouts).toEqual([123, 123])
 
@@ -338,7 +338,7 @@ describe("website network and response safety", () => {
 
 	it("rejects canonical URLs beyond the character cap", async () => {
 		const { dependencies } = fakeCrawler({
-			"/": html(`<a href="/${"a".repeat(2_048)}">too long</a>`),
+			"/": html(`<a href="/${"a".repeat(2048)}">too long</a>`),
 		})
 		await expect(crawlWebsite("https://example.test/", dependencies)).rejects.toMatchObject({
 			reason: "website-too-large",

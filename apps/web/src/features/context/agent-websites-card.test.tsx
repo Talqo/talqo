@@ -23,10 +23,10 @@ const WEBSITE: AgentWebsite = {
 
 type Operation = { url: string; method: string; body?: unknown }
 
-let websites: AgentWebsite[]
+let websites: Array<AgentWebsite>
 let listRequests: number
-let listFailures: Response[]
-let operations: Operation[]
+let listFailures: Array<Response>
+let operations: Array<Operation>
 let operationResponses: Array<Response | Promise<Response>>
 let harness: ReturnType<typeof createTestHarness>
 let host: HTMLDivElement
@@ -118,11 +118,11 @@ describe("AgentWebsitesCard for a managing operator", () => {
 	test("polls only while a website is active", async () => {
 		websites = [{ ...WEBSITE, embeddingStatus: "pending" }]
 		await renderCard(true)
-		expect(currentRefetchInterval()).toBe(3_000)
+		expect(currentRefetchInterval()).toBe(3000)
 
 		websites = [{ ...WEBSITE, embeddingStatus: "processing" }]
 		await act(() => queryClient.refetchQueries({ queryKey: [WEBSITES_URL] }))
-		expect(currentRefetchInterval()).toBe(3_000)
+		expect(currentRefetchInterval()).toBe(3000)
 
 		websites = [{ ...WEBSITE, embeddingStatus: "failed", embeddingError: "website-unreachable" }]
 		await act(() => queryClient.refetchQueries({ queryKey: [WEBSITES_URL] }))

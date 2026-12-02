@@ -2240,7 +2240,6 @@
     },
     "/api/ai-providers": {
       "get": {
-        "operationId": "listAiProviders",
         "tags": [
           "AI Providers"
         ],
@@ -2249,9 +2248,10 @@
             "SessionCookie": []
           }
         ],
+        "operationId": "listAiProviders",
         "responses": {
           "200": {
-            "description": "Supported AI providers",
+            "description": "Supported providers",
             "content": {
               "application/json": {
                 "schema": {
@@ -2342,6 +2342,16 @@
               }
             }
           },
+          "400": {
+            "description": "Problem response. Codes: invalid-ai-provider-configuration, invalid-request, malformed-json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Problem response. Codes: authentication-required.",
             "content": {
@@ -2362,8 +2372,48 @@
               }
             }
           },
+          "409": {
+            "description": "Problem response. Codes: configuration-conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Problem response. Codes: payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Problem response. Codes: provider-rate-limited.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Problem response. Codes: internal-server-error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Problem response. Codes: model-discovery-unsupported, provider-error, provider-unreachable.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2375,9 +2425,8 @@
         }
       }
     },
-    "/api/ai-provider-configuration": {
+    "/api/ai-provider-connections": {
       "get": {
-        "operationId": "getAiProviderConfiguration",
         "tags": [
           "AI Providers"
         ],
@@ -2386,541 +2435,83 @@
             "SessionCookie": []
           }
         ],
+        "operationId": "listAiProviderConnections",
         "responses": {
           "200": {
-            "description": "Redacted AI provider configuration",
+            "description": "Saved provider connections",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "revision": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "health": {
-                      "type": "string",
-                      "enum": [
-                        "unconfigured",
-                        "configured",
-                        "unusable"
-                      ]
-                    },
-                    "text": {
-                      "type": [
-                        "object",
-                        "null"
-                      ],
-                      "properties": {
-                        "providerId": {
-                          "type": "string",
-                          "enum": [
-                            "openai",
-                            "anthropic",
-                            "google",
-                            "mistral",
-                            "azure",
-                            "amazon-bedrock",
-                            "openai-compatible"
-                          ]
-                        },
-                        "modelId": {
-                          "type": "string"
-                        },
-                        "authMode": {
-                          "type": "string",
-                          "enum": [
-                            "static",
-                            "deployment-identity"
-                          ]
-                        },
-                        "settings": {
-                          "type": "object",
-                          "additionalProperties": {
+                    "connections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
                             "type": "string",
-                            "maxLength": 2048
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "providerId": {
+                            "type": "string",
+                            "enum": [
+                              "openai",
+                              "anthropic",
+                              "google",
+                              "mistral",
+                              "azure",
+                              "amazon-bedrock",
+                              "openai-compatible"
+                            ]
+                          },
+                          "authMode": {
+                            "type": "string",
+                            "enum": [
+                              "static",
+                              "deployment-identity"
+                            ]
+                          },
+                          "settings": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string",
+                              "maxLength": 2048
+                            }
+                          },
+                          "concurrencyLimit": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 2147483647
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 2147483646
+                          },
+                          "hasCredentials": {
+                            "type": "boolean"
                           }
                         },
-                        "hasCredentials": {
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "providerId",
-                        "modelId",
-                        "authMode",
-                        "settings",
-                        "hasCredentials"
-                      ]
-                    },
-                    "embedding": {
-                      "type": [
-                        "object",
-                        "null"
-                      ],
-                      "properties": {
-                        "providerId": {
-                          "type": "string",
-                          "enum": [
-                            "openai",
-                            "anthropic",
-                            "google",
-                            "mistral",
-                            "azure",
-                            "amazon-bedrock",
-                            "openai-compatible"
-                          ]
-                        },
-                        "modelId": {
-                          "type": "string"
-                        },
-                        "authMode": {
-                          "type": "string",
-                          "enum": [
-                            "static",
-                            "deployment-identity"
-                          ]
-                        },
-                        "settings": {
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string",
-                            "maxLength": 2048
-                          }
-                        },
-                        "hasCredentials": {
-                          "type": "boolean"
-                        },
-                        "credentialSource": {
-                          "type": "string",
-                          "enum": [
-                            "text",
-                            "separate",
-                            "deployment-identity"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "providerId",
-                        "modelId",
-                        "authMode",
-                        "settings",
-                        "hasCredentials",
-                        "credentialSource"
-                      ]
+                        "required": [
+                          "name",
+                          "providerId",
+                          "authMode",
+                          "settings",
+                          "concurrencyLimit",
+                          "id",
+                          "revision",
+                          "hasCredentials"
+                        ]
+                      }
                     }
                   },
                   "required": [
-                    "revision",
-                    "health",
-                    "text",
-                    "embedding"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Problem response. Codes: authentication-required.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Problem response. Codes: password-change-required, permission-denied.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Problem response. Codes: internal-server-error.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "operationId": "saveAiProviderConfiguration",
-        "tags": [
-          "AI Providers"
-        ],
-        "security": [
-          {
-            "SessionCookie": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "expectedRevision": {
-                    "type": "integer",
-                    "minimum": 0
-                  },
-                  "text": {
-                    "oneOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "providerId": {
-                            "type": "string",
-                            "enum": [
-                              "openai",
-                              "anthropic",
-                              "google",
-                              "mistral",
-                              "azure",
-                              "amazon-bedrock",
-                              "openai-compatible"
-                            ]
-                          },
-                          "modelId": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 256
-                          },
-                          "authMode": {
-                            "type": "string",
-                            "enum": [
-                              "static"
-                            ]
-                          },
-                          "settings": {
-                            "type": "object",
-                            "additionalProperties": {
-                              "type": "string",
-                              "maxLength": 2048
-                            }
-                          },
-                          "credentials": {
-                            "type": "object",
-                            "additionalProperties": {
-                              "type": "string",
-                              "maxLength": 4096
-                            }
-                          }
-                        },
-                        "required": [
-                          "providerId",
-                          "modelId",
-                          "authMode",
-                          "settings"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "providerId": {
-                            "type": "string",
-                            "enum": [
-                              "openai",
-                              "anthropic",
-                              "google",
-                              "mistral",
-                              "azure",
-                              "amazon-bedrock",
-                              "openai-compatible"
-                            ]
-                          },
-                          "modelId": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 256
-                          },
-                          "authMode": {
-                            "type": "string",
-                            "enum": [
-                              "deployment-identity"
-                            ]
-                          },
-                          "settings": {
-                            "type": "object",
-                            "additionalProperties": {
-                              "type": "string",
-                              "maxLength": 2048
-                            }
-                          }
-                        },
-                        "required": [
-                          "providerId",
-                          "modelId",
-                          "authMode",
-                          "settings"
-                        ],
-                        "additionalProperties": false
-                      }
-                    ]
-                  },
-                  "embedding": {
-                    "oneOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "providerId": {
-                            "type": "string",
-                            "enum": [
-                              "openai",
-                              "anthropic",
-                              "google",
-                              "mistral",
-                              "azure",
-                              "amazon-bedrock",
-                              "openai-compatible"
-                            ]
-                          },
-                          "modelId": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 256
-                          },
-                          "authMode": {
-                            "type": "string",
-                            "enum": [
-                              "static"
-                            ]
-                          },
-                          "settings": {
-                            "type": "object",
-                            "additionalProperties": {
-                              "type": "string",
-                              "maxLength": 2048
-                            }
-                          },
-                          "credentials": {
-                            "type": "object",
-                            "additionalProperties": {
-                              "type": "string",
-                              "maxLength": 4096
-                            }
-                          },
-                          "credentialSource": {
-                            "type": "string",
-                            "enum": [
-                              "text",
-                              "separate",
-                              "deployment-identity"
-                            ]
-                          }
-                        },
-                        "required": [
-                          "providerId",
-                          "modelId",
-                          "authMode",
-                          "settings",
-                          "credentialSource"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "providerId": {
-                            "type": "string",
-                            "enum": [
-                              "openai",
-                              "anthropic",
-                              "google",
-                              "mistral",
-                              "azure",
-                              "amazon-bedrock",
-                              "openai-compatible"
-                            ]
-                          },
-                          "modelId": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 256
-                          },
-                          "authMode": {
-                            "type": "string",
-                            "enum": [
-                              "deployment-identity"
-                            ]
-                          },
-                          "settings": {
-                            "type": "object",
-                            "additionalProperties": {
-                              "type": "string",
-                              "maxLength": 2048
-                            }
-                          },
-                          "credentialSource": {
-                            "type": "string",
-                            "enum": [
-                              "text",
-                              "separate",
-                              "deployment-identity"
-                            ]
-                          }
-                        },
-                        "required": [
-                          "providerId",
-                          "modelId",
-                          "authMode",
-                          "settings",
-                          "credentialSource"
-                        ],
-                        "additionalProperties": false
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "expectedRevision",
-                  "text",
-                  "embedding"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Saved AI provider configuration",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "revision": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "health": {
-                      "type": "string",
-                      "enum": [
-                        "unconfigured",
-                        "configured",
-                        "unusable"
-                      ]
-                    },
-                    "text": {
-                      "type": [
-                        "object",
-                        "null"
-                      ],
-                      "properties": {
-                        "providerId": {
-                          "type": "string",
-                          "enum": [
-                            "openai",
-                            "anthropic",
-                            "google",
-                            "mistral",
-                            "azure",
-                            "amazon-bedrock",
-                            "openai-compatible"
-                          ]
-                        },
-                        "modelId": {
-                          "type": "string"
-                        },
-                        "authMode": {
-                          "type": "string",
-                          "enum": [
-                            "static",
-                            "deployment-identity"
-                          ]
-                        },
-                        "settings": {
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string",
-                            "maxLength": 2048
-                          }
-                        },
-                        "hasCredentials": {
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "providerId",
-                        "modelId",
-                        "authMode",
-                        "settings",
-                        "hasCredentials"
-                      ]
-                    },
-                    "embedding": {
-                      "type": [
-                        "object",
-                        "null"
-                      ],
-                      "properties": {
-                        "providerId": {
-                          "type": "string",
-                          "enum": [
-                            "openai",
-                            "anthropic",
-                            "google",
-                            "mistral",
-                            "azure",
-                            "amazon-bedrock",
-                            "openai-compatible"
-                          ]
-                        },
-                        "modelId": {
-                          "type": "string"
-                        },
-                        "authMode": {
-                          "type": "string",
-                          "enum": [
-                            "static",
-                            "deployment-identity"
-                          ]
-                        },
-                        "settings": {
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string",
-                            "maxLength": 2048
-                          }
-                        },
-                        "hasCredentials": {
-                          "type": "boolean"
-                        },
-                        "credentialSource": {
-                          "type": "string",
-                          "enum": [
-                            "text",
-                            "separate",
-                            "deployment-identity"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "providerId",
-                        "modelId",
-                        "authMode",
-                        "settings",
-                        "hasCredentials",
-                        "credentialSource"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "revision",
-                    "health",
-                    "text",
-                    "embedding"
+                    "connections"
                   ]
                 }
               }
@@ -2976,6 +2567,16 @@
               }
             }
           },
+          "429": {
+            "description": "Problem response. Codes: provider-rate-limited.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Problem response. Codes: internal-server-error.",
             "content": {
@@ -2985,13 +2586,20 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "Problem response. Codes: model-discovery-unsupported, provider-error, provider-unreachable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
-      }
-    },
-    "/api/ai-provider-models/discover": {
+      },
       "post": {
-        "operationId": "discoverAiProviderModels",
         "tags": [
           "AI Providers"
         ],
@@ -3000,127 +2608,142 @@
             "SessionCookie": []
           }
         ],
+        "operationId": "createAiProviderConnection",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "providerId": {
-                        "type": "string",
-                        "enum": [
-                          "openai",
-                          "anthropic",
-                          "google",
-                          "mistral",
-                          "azure",
-                          "amazon-bedrock",
-                          "openai-compatible"
-                        ]
-                      },
-                      "authMode": {
-                        "type": "string",
-                        "enum": [
-                          "static"
-                        ]
-                      },
-                      "settings": {
-                        "type": "object",
-                        "additionalProperties": {
-                          "type": "string",
-                          "maxLength": 2048
-                        }
-                      },
-                      "credentials": {
-                        "type": "object",
-                        "additionalProperties": {
-                          "type": "string",
-                          "maxLength": 4096
-                        }
-                      },
-                      "storedCredentialRole": {
-                        "type": "string",
-                        "enum": [
-                          "text",
-                          "embedding"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "providerId",
-                      "authMode",
-                      "settings"
-                    ],
-                    "additionalProperties": false
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
                   },
-                  {
+                  "providerId": {
+                    "type": "string",
+                    "enum": [
+                      "openai",
+                      "anthropic",
+                      "google",
+                      "mistral",
+                      "azure",
+                      "amazon-bedrock",
+                      "openai-compatible"
+                    ]
+                  },
+                  "authMode": {
+                    "type": "string",
+                    "enum": [
+                      "static",
+                      "deployment-identity"
+                    ]
+                  },
+                  "settings": {
                     "type": "object",
-                    "properties": {
-                      "providerId": {
-                        "type": "string",
-                        "enum": [
-                          "openai",
-                          "anthropic",
-                          "google",
-                          "mistral",
-                          "azure",
-                          "amazon-bedrock",
-                          "openai-compatible"
-                        ]
-                      },
-                      "authMode": {
-                        "type": "string",
-                        "enum": [
-                          "deployment-identity"
-                        ]
-                      },
-                      "settings": {
-                        "type": "object",
-                        "additionalProperties": {
-                          "type": "string",
-                          "maxLength": 2048
-                        }
-                      }
-                    },
-                    "required": [
-                      "providerId",
-                      "authMode",
-                      "settings"
-                    ],
-                    "additionalProperties": false
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 2048
+                    }
+                  },
+                  "concurrencyLimit": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647,
+                    "default": 10
+                  },
+                  "credentials": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 4096
+                    }
                   }
-                ]
+                },
+                "required": [
+                  "name",
+                  "providerId",
+                  "authMode",
+                  "settings"
+                ],
+                "additionalProperties": false
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Discovered model identifiers",
+            "description": "Created provider connection",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "models": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "providerId": {
+                      "type": "string",
+                      "enum": [
+                        "openai",
+                        "anthropic",
+                        "google",
+                        "mistral",
+                        "azure",
+                        "amazon-bedrock",
+                        "openai-compatible"
+                      ]
+                    },
+                    "authMode": {
+                      "type": "string",
+                      "enum": [
+                        "static",
+                        "deployment-identity"
+                      ]
+                    },
+                    "settings": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string",
+                        "maxLength": 2048
                       }
+                    },
+                    "concurrencyLimit": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483646
+                    },
+                    "hasCredentials": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
-                    "models"
+                    "name",
+                    "providerId",
+                    "authMode",
+                    "settings",
+                    "concurrencyLimit",
+                    "id",
+                    "revision",
+                    "hasCredentials"
                   ]
                 }
               }
             }
           },
           "400": {
-            "description": "Problem response. Codes: invalid-ai-provider-configuration, invalid-request, malformed-json, provider-credentials-rejected.",
+            "description": "Problem response. Codes: invalid-ai-provider-configuration, invalid-request, malformed-json.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3141,6 +2764,1323 @@
           },
           "403": {
             "description": "Problem response. Codes: password-change-required, permission-denied.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem response. Codes: configuration-conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Problem response. Codes: payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Problem response. Codes: provider-rate-limited.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem response. Codes: internal-server-error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Problem response. Codes: model-discovery-unsupported, provider-error, provider-unreachable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai-provider-connections/{connectionId}": {
+      "put": {
+        "tags": [
+          "AI Providers"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "operationId": "updateAiProviderConnection",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "required": true,
+            "name": "connectionId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "providerId": {
+                    "type": "string",
+                    "enum": [
+                      "openai",
+                      "anthropic",
+                      "google",
+                      "mistral",
+                      "azure",
+                      "amazon-bedrock",
+                      "openai-compatible"
+                    ]
+                  },
+                  "authMode": {
+                    "type": "string",
+                    "enum": [
+                      "static",
+                      "deployment-identity"
+                    ]
+                  },
+                  "settings": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 2048
+                    }
+                  },
+                  "concurrencyLimit": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "credentials": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 4096
+                    }
+                  },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483646
+                  }
+                },
+                "required": [
+                  "name",
+                  "providerId",
+                  "authMode",
+                  "settings",
+                  "concurrencyLimit",
+                  "expectedRevision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated provider connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "providerId": {
+                      "type": "string",
+                      "enum": [
+                        "openai",
+                        "anthropic",
+                        "google",
+                        "mistral",
+                        "azure",
+                        "amazon-bedrock",
+                        "openai-compatible"
+                      ]
+                    },
+                    "authMode": {
+                      "type": "string",
+                      "enum": [
+                        "static",
+                        "deployment-identity"
+                      ]
+                    },
+                    "settings": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string",
+                        "maxLength": 2048
+                      }
+                    },
+                    "concurrencyLimit": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483646
+                    },
+                    "hasCredentials": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "providerId",
+                    "authMode",
+                    "settings",
+                    "concurrencyLimit",
+                    "id",
+                    "revision",
+                    "hasCredentials"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Problem response. Codes: invalid-ai-provider-configuration, invalid-request, malformed-json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem response. Codes: authentication-required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem response. Codes: password-change-required, permission-denied.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem response. Codes: configuration-conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Problem response. Codes: payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Problem response. Codes: provider-rate-limited.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem response. Codes: internal-server-error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Problem response. Codes: model-discovery-unsupported, provider-error, provider-unreachable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "AI Providers"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "operationId": "deleteAiProviderConnection",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "required": true,
+            "name": "connectionId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483646
+                  }
+                },
+                "required": [
+                  "expectedRevision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Removed unused connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "deleted"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Problem response. Codes: invalid-ai-provider-configuration, invalid-request, malformed-json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem response. Codes: authentication-required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem response. Codes: password-change-required, permission-denied.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem response. Codes: configuration-conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Problem response. Codes: payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Problem response. Codes: provider-rate-limited.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem response. Codes: internal-server-error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Problem response. Codes: model-discovery-unsupported, provider-error, provider-unreachable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai-provider-configuration": {
+      "get": {
+        "tags": [
+          "AI Providers"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "operationId": "getAiProviderConfiguration",
+        "responses": {
+          "200": {
+            "description": "Model selections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483646
+                    },
+                    "health": {
+                      "type": "string",
+                      "enum": [
+                        "unconfigured",
+                        "configured",
+                        "unusable"
+                      ]
+                    },
+                    "text": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "connectionId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "modelId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "reasoningEffort": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "default": null
+                        }
+                      },
+                      "required": [
+                        "connectionId",
+                        "modelId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "embedding": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "connectionId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "modelId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "reasoningEffort": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "connectionId",
+                        "modelId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "smallText": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "connectionId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "modelId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "reasoningEffort": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "default": null
+                        }
+                      },
+                      "required": [
+                        "connectionId",
+                        "modelId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "revision",
+                    "health",
+                    "text",
+                    "embedding",
+                    "smallText"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Problem response. Codes: invalid-ai-provider-configuration, invalid-request, malformed-json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem response. Codes: authentication-required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem response. Codes: password-change-required, permission-denied.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem response. Codes: configuration-conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Problem response. Codes: payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Problem response. Codes: provider-rate-limited.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem response. Codes: internal-server-error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Problem response. Codes: model-discovery-unsupported, provider-error, provider-unreachable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "AI Providers"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "operationId": "saveAiProviderConfiguration",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "object",
+                    "properties": {
+                      "connectionId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "modelId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "reasoningEffort": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "default": null
+                      }
+                    },
+                    "required": [
+                      "connectionId",
+                      "modelId"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "embedding": {
+                    "type": "object",
+                    "properties": {
+                      "connectionId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "modelId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "reasoningEffort": {
+                        "type": "null"
+                      }
+                    },
+                    "required": [
+                      "connectionId",
+                      "modelId"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "smallText": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "connectionId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "modelId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "reasoningEffort": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "default": null
+                      }
+                    },
+                    "required": [
+                      "connectionId",
+                      "modelId"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483646
+                  }
+                },
+                "required": [
+                  "text",
+                  "embedding",
+                  "smallText",
+                  "expectedRevision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved model selections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483646
+                    },
+                    "health": {
+                      "type": "string",
+                      "enum": [
+                        "unconfigured",
+                        "configured",
+                        "unusable"
+                      ]
+                    },
+                    "text": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "connectionId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "modelId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "reasoningEffort": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "default": null
+                        }
+                      },
+                      "required": [
+                        "connectionId",
+                        "modelId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "embedding": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "connectionId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "modelId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "reasoningEffort": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "connectionId",
+                        "modelId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "smallText": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "connectionId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "modelId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "reasoningEffort": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "default": null
+                        }
+                      },
+                      "required": [
+                        "connectionId",
+                        "modelId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "revision",
+                    "health",
+                    "text",
+                    "embedding",
+                    "smallText"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Problem response. Codes: invalid-ai-provider-configuration, invalid-request, malformed-json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem response. Codes: authentication-required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem response. Codes: password-change-required, permission-denied.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem response. Codes: configuration-conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Problem response. Codes: payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Problem response. Codes: provider-rate-limited.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem response. Codes: internal-server-error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Problem response. Codes: model-discovery-unsupported, provider-error, provider-unreachable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai-provider-connections/{connectionId}/models": {
+      "post": {
+        "tags": [
+          "AI Providers"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "operationId": "discoverAiProviderModels",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "required": true,
+            "name": "connectionId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Discovered models",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483646
+                    }
+                  },
+                  "required": [
+                    "models",
+                    "revision"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Problem response. Codes: invalid-ai-provider-configuration, invalid-request, malformed-json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem response. Codes: authentication-required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem response. Codes: password-change-required, permission-denied.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem response. Codes: configuration-conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Problem response. Codes: payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Problem response. Codes: provider-rate-limited.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem response. Codes: internal-server-error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Problem response. Codes: model-discovery-unsupported, provider-error, provider-unreachable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai-provider-configuration/test": {
+      "post": {
+        "tags": [
+          "AI Providers"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "operationId": "testAiProviderConfiguration",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "object",
+                    "properties": {
+                      "connectionId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "modelId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "reasoningEffort": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "default": null
+                      }
+                    },
+                    "required": [
+                      "connectionId",
+                      "modelId"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "embedding": {
+                    "type": "object",
+                    "properties": {
+                      "connectionId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "modelId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "reasoningEffort": {
+                        "type": "null"
+                      }
+                    },
+                    "required": [
+                      "connectionId",
+                      "modelId"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "smallText": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "connectionId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "modelId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "reasoningEffort": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "default": null
+                      }
+                    },
+                    "required": [
+                      "connectionId",
+                      "modelId"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "text",
+                  "embedding",
+                  "smallText"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Draft inference results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "type": "string",
+                            "enum": [
+                              "text",
+                              "embedding",
+                              "smallText"
+                            ]
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "success",
+                              "rejected",
+                              "timeout",
+                              "cancelled"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "role",
+                          "outcome"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "results"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Problem response. Codes: invalid-ai-provider-configuration, invalid-request, malformed-json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem response. Codes: authentication-required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem response. Codes: password-change-required, permission-denied.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem response. Codes: configuration-conflict.",
             "content": {
               "application/problem+json": {
                 "schema": {

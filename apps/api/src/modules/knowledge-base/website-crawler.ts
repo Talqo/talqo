@@ -25,7 +25,7 @@ enum RedirectStatus {
 	Permanent = 308,
 }
 
-export const MAX_WEBSITE_URL_LENGTH = 2_048
+export const MAX_WEBSITE_URL_LENGTH = 2048
 export const MAX_WEBSITE_PAGES = 50
 const MAX_HTML_BYTES = ByteSize.HtmlMegabytes * ByteSize.Megabyte
 const MAX_TOTAL_HTML_BYTES = ByteSize.TotalHtmlMegabytes * ByteSize.Megabyte
@@ -33,7 +33,7 @@ const MAX_SITEMAP_BYTES = ByteSize.SitemapMegabytes * ByteSize.Megabyte
 const MAX_SITEMAPS = 20
 const MAX_SITEMAP_DEPTH = 5
 const MAX_REDIRECTS = 5
-const MAX_DISCOVERED_PAGES = 5_000
+const MAX_DISCOVERED_PAGES = 5000
 const REQUEST_TIMEOUT_MS = 15_000
 const OVERALL_TIMEOUT_MS = 120_000
 const DEFAULT_PORTS: Record<string, string> = { "http:": "80", "https:": "443" }
@@ -50,7 +50,7 @@ const HTML_CONTENT_TYPES = new Set(["text/html", "application/xhtml+xml"])
 export type WebsiteCrawlFailure = "website-blocked" | "website-unreachable" | "website-too-large"
 export type CrawledPage = { url: string; html: Uint8Array }
 type ResolvedAddress = { address: string; family: NetworkFamily }
-type Resolve = (hostname: string) => Promise<ResolvedAddress[]>
+type Resolve = (hostname: string) => Promise<Array<ResolvedAddress>>
 type FetchResource = (url: URL, address: ResolvedAddress, timeoutMs: number) => Promise<Response>
 
 export type WebsiteCrawlerLimits = {
@@ -142,8 +142,8 @@ function isPublicAddress(value: string): boolean {
 	return range === "unicast"
 }
 
-async function defaultResolve(hostname: string): Promise<ResolvedAddress[]> {
-	const addresses = await new Promise<ResolvedAddress[]>((resolve, reject) => {
+async function defaultResolve(hostname: string): Promise<Array<ResolvedAddress>> {
+	const addresses = await new Promise<Array<ResolvedAddress>>((resolve, reject) => {
 		lookup(hostname, { all: true, verbatim: true }, (error, found) => {
 			if (error) {
 				reject(error)
@@ -164,7 +164,7 @@ async function defaultResolve(hostname: string): Promise<ResolvedAddress[]> {
 
 async function resolvePublicAddress(url: URL, resolve: Resolve): Promise<ResolvedAddress> {
 	const hostname = url.hostname.startsWith("[") ? url.hostname.slice(1, -1) : url.hostname
-	let addresses: ResolvedAddress[]
+	let addresses: Array<ResolvedAddress>
 	if (ipaddr.isValid(hostname)) {
 		const parsed = ipaddr.parse(hostname)
 		addresses = [
@@ -285,7 +285,7 @@ async function readBounded(response: Response, maximum: number): Promise<Uint8Ar
 	}
 	const reader = response.body?.getReader() as ReadableStreamDefaultReader<Uint8Array> | undefined
 	if (!reader) unreachable()
-	const pieces: Uint8Array[] = []
+	const pieces: Array<Uint8Array> = []
 	let total = 0
 	try {
 		while (true) {
@@ -306,12 +306,12 @@ async function readBounded(response: Response, maximum: number): Promise<Uint8Ar
 }
 
 type RobotsRule = { path: string; allow: boolean }
-type RobotsGroup = { agents: string[]; rules: RobotsRule[] }
+type RobotsGroup = { agents: Array<string>; rules: Array<RobotsRule> }
 
 class RobotsRules {
-	private readonly groups: RobotsGroup[] = []
+	private readonly groups: Array<RobotsGroup> = []
 
-	addGroup(agents: string[]): RobotsGroup {
+	addGroup(agents: Array<string>): RobotsGroup {
 		const group: RobotsGroup = { agents, rules: [] }
 		this.groups.push(group)
 		return group
@@ -331,7 +331,9 @@ function pathMatches(rule: string, target: string): boolean {
 	if (!rule) return true
 	const anchored = rule.endsWith("$")
 	const pattern = anchored ? rule.slice(0, -1) : rule
-	const regex = new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replaceAll("\\*", ".*")}`)
+	const regex = new RegExp(
+		`^${pattern.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`).replaceAll(String.raw`\*`, ".*")}`,
+	)
 	return anchored ? target.length === pattern.length && regex.test(target) : regex.test(target)
 }
 
@@ -373,16 +375,16 @@ async function loadRobots(origin: string, context: Omit<CrawlContext, "robots">)
 	return parseRobots(new TextDecoder().decode(await readBounded(response, maximum)))
 }
 
-function htmlLinks(html: string): string[] {
+function htmlLinks(html: string): Array<string> {
 	const document = parseDocument(html)
 	return DomUtils.findAll((element) => element.name === "a" && Boolean(element.attribs.href), document.children).map(
 		(element) => element.attribs.href ?? "",
 	)
 }
 
-type SitemapDocument = { kind: "index" | "pages"; locations: string[] }
+type SitemapDocument = { kind: "index" | "pages"; locations: Array<string> }
 
-function sitemapLocations(value: unknown): string[] {
+function sitemapLocations(value: unknown): Array<string> {
 	if (value === undefined || value === "") return []
 	const entries = Array.isArray(value) ? value : [value]
 	return entries.map((entry) => {
@@ -439,7 +441,7 @@ function assertPageCapacity(count: number, queued: number, limits: WebsiteCrawle
 	if (queued > limits.maxDiscoveredPages) tooLarge()
 }
 
-type HtmlCollection = { pages: CrawledPage[]; finalPages: Set<string>; totalHtmlBytes: number }
+type HtmlCollection = { pages: Array<CrawledPage>; finalPages: Set<string>; totalHtmlBytes: number }
 
 async function storeHtmlPage(
 	resource: FetchedResource,
@@ -468,11 +470,11 @@ async function storeHtmlPage(
 	return page
 }
 
-async function crawlSitemap(start: URL, initial: FetchedResource, context: CrawlContext): Promise<CrawledPage[]> {
+async function crawlSitemap(start: URL, initial: FetchedResource, context: CrawlContext): Promise<Array<CrawledPage>> {
 	const visitedSitemaps = new Set<string>()
-	const pageQueue: string[] = []
+	const pageQueue: Array<string> = []
 	const queuedPages = new Set<string>()
-	const pages: CrawledPage[] = []
+	const pages: Array<CrawledPage> = []
 	const collection: HtmlCollection = { pages, finalPages: new Set(), totalHtmlBytes: 0 }
 
 	async function collect(resource: FetchedResource, depth: number): Promise<void> {
@@ -515,10 +517,14 @@ async function crawlSitemap(start: URL, initial: FetchedResource, context: Crawl
 	return pages
 }
 
-async function crawlBreadthFirst(start: URL, initial: FetchedResource, context: CrawlContext): Promise<CrawledPage[]> {
+async function crawlBreadthFirst(
+	start: URL,
+	initial: FetchedResource,
+	context: CrawlContext,
+): Promise<Array<CrawledPage>> {
 	const queue = [initial.url]
 	const queued = new Set(queue)
-	const pages: CrawledPage[] = []
+	const pages: Array<CrawledPage> = []
 	const collection: HtmlCollection = { pages, finalPages: new Set(), totalHtmlBytes: 0 }
 
 	for (let position = 0; position < queue.length; position += 1) {
@@ -550,7 +556,7 @@ async function crawlBreadthFirst(start: URL, initial: FetchedResource, context: 
 export async function crawlWebsite(
 	startUrl: string,
 	dependencies: WebsiteCrawlerDependencies = {},
-): Promise<CrawledPage[]> {
+): Promise<Array<CrawledPage>> {
 	const start = new URL(canonicalWebsiteUrl(startUrl))
 	const limits = { ...DEFAULT_LIMITS, ...dependencies.limits }
 	const now = dependencies.now ?? Date.now

@@ -1,98 +1,64 @@
 import { sameStringRecord } from "@talqo/shared"
 
-import type { SaveConfigurationInput } from "./ai-provider.contract.ts"
-import type { ProviderDefinition } from "./ai-provider.registry.ts"
+import type { CreateConnectionInput } from "./ai-provider.contract.ts"
+import type { StoredConnection } from "./ai-provider.types.ts"
 
-import { getProviderDefinition } from "./ai-provider.registry.ts"
+import { getProviderDefinition, MAX_CONCURRENCY_LIMIT, type ProviderDefinition } from "./ai-provider.registry.ts"
 import { assertHttpBaseUrl } from "./base-url.ts"
 
-type RoleInput = (SaveConfigurationInput["text"] | SaveConfigurationInput["embedding"]) & {
-	existingCredentials?: boolean
+function validateSettings(input: CreateConnectionInput, definition: ProviderDefinition) {
+	for (const key of Object.keys(input.settings)) {
+		if (!definition.settingFields.some((field) => field === key)) throw new Error("Unsupported connection setting")
+	}
+	for (const field of definition.requiredSettingFields) {
+		if (!input.settings[field]?.trim()) throw new Error(`Required connection setting: ${field}`)
+	}
+	if (input.settings.baseURL) assertHttpBaseUrl(input.settings.baseURL)
 }
 
-function assertNonEmptyFields(
-	values: Record<string, string> | undefined,
-	fields: readonly string[],
-	label: string,
-): void {
-	for (const field of fields) {
-		if (!values?.[field]?.trim()) throw new Error(`${label} are required: ${field}`)
+function validateLimit(limit: number) {
+	if (!Number.isSafeInteger(limit) || limit < 0 || limit > MAX_CONCURRENCY_LIMIT) {
+		throw new Error("Request limit must be a whole number between 0 and 2147483647")
 	}
 }
 
-function assertAllowedSettings(
-	providerId: string,
-	settings: Record<string, string>,
-	provider: ProviderDefinition,
-): void {
-	for (const key of Object.keys(settings)) {
-		if (!provider.settingFields.includes(key as (typeof provider.settingFields)[number])) {
-			throw new Error(`${providerId} does not support setting: ${key}`)
-		}
+function validateCredentialFields(credentials: Record<string, string>, definition: ProviderDefinition) {
+	for (const key of Object.keys(credentials)) {
+		if (!definition.credentialFields.some((field) => field === key)) throw new Error("Unsupported credential field")
+	}
+	for (const field of definition.requiredCredentialFields) {
+		if (!credentials[field]?.trim()) throw new Error("Provider credentials are incomplete")
 	}
 }
 
-function assertBaseUrl(input: RoleInput): void {
-	if (!input.settings.baseURL) return
-	try {
-		assertHttpBaseUrl(input.settings.baseURL)
-	} catch (error) {
-		throw new Error(error instanceof Error ? error.message : `${input.providerId} baseURL is invalid`, {
-			cause: error,
-		})
-	}
-}
-
-function assertRequiredCredentials(
-	provider: ProviderDefinition,
-	input: RoleInput,
-	requireStaticCredentials: boolean,
-): void {
-	if (requireStaticCredentials && input.authMode === "static" && !input.existingCredentials) {
-		assertNonEmptyFields(input.credentials, provider.requiredCredentialFields, `${input.providerId} credentials`)
-	}
-}
-
-function assertRole(role: "text" | "embedding", input: RoleInput, requireStaticCredentials: boolean): void {
-	const provider = getProviderDefinition(input.providerId)
-	if (!provider.roles.includes(role)) throw new Error(`${input.providerId} does not support ${role}`)
-	if (!provider.authModes.includes(input.authMode)) {
-		throw new Error(`${input.providerId} does not support ${input.authMode} authentication`)
-	}
-	assertNonEmptyFields(input.settings, provider.requiredSettingFields, `${input.providerId} setting`)
-	assertAllowedSettings(input.providerId, input.settings, provider)
-	assertBaseUrl(input)
-	assertRequiredCredentials(provider, input, requireStaticCredentials)
-}
-
-function assertReusedCredentialContext(input: SaveConfigurationInput): void {
-	if (input.embedding.credentialSource !== "text") return
+function validateStoredCredentials(input: CreateConnectionInput, existing?: StoredConnection) {
 	if (
-		input.text.providerId !== input.embedding.providerId ||
-		input.text.authMode !== input.embedding.authMode ||
-		!sameStringRecord(input.text.settings, input.embedding.settings)
+		!existing?.credentials ||
+		existing.authMode !== input.authMode ||
+		!sameStringRecord(existing.settings, input.settings)
 	) {
-		throw new Error("Embedding configuration cannot reuse text credentials with a different provider context")
+		throw new Error("Credentials are required for this connection")
 	}
 }
 
-function assertDeploymentIdentityEmbedding(input: SaveConfigurationInput): void {
-	if (input.embedding.credentialSource !== "deployment-identity") return
-	if (input.embedding.authMode !== "deployment-identity") {
-		throw new Error("Embedding deployment identity requires deployment-identity authentication")
+function validateCredentials(
+	input: CreateConnectionInput,
+	definition: ProviderDefinition,
+	existing?: StoredConnection,
+) {
+	if (input.authMode === "deployment-identity") {
+		if (input.credentials) throw new Error("Deployment identity does not accept saved credentials")
+		return
 	}
+	if (input.credentials) validateCredentialFields(input.credentials, definition)
+	else validateStoredCredentials(input, existing)
 }
 
-export function validateConfigurationInput(
-	input: SaveConfigurationInput,
-	existing?: { text?: { credentials: boolean }; embedding?: { credentials: boolean } },
-): void {
-	assertRole("text", { ...input.text, existingCredentials: existing?.text?.credentials }, true)
-	assertRole(
-		"embedding",
-		{ ...input.embedding, existingCredentials: existing?.embedding?.credentials },
-		input.embedding.credentialSource === "separate",
-	)
-	assertReusedCredentialContext(input)
-	assertDeploymentIdentityEmbedding(input)
+export function validateConnection(input: CreateConnectionInput, existing?: StoredConnection): void {
+	const definition = getProviderDefinition(input.providerId)
+	if (existing && existing.providerId !== input.providerId) throw new Error("Provider type cannot be changed")
+	if (!definition.authModes.includes(input.authMode)) throw new Error("Unsupported authentication method")
+	validateSettings(input, definition)
+	validateLimit(input.concurrencyLimit)
+	validateCredentials(input, definition, existing)
 }

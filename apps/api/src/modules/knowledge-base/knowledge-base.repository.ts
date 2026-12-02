@@ -28,19 +28,19 @@ export async function enqueue(agentId: string, name: string): Promise<void> {
 export async function statuses(
 	agentId: string,
 ): Promise<Map<string, { status: FileStatus; error: FileFailureReason | null }>> {
-	const rows = await sql<{ name: string; status: FileStatus; error: FileFailureReason | null }[]>`
+	const rows = await sql<Array<{ name: string; status: FileStatus; error: FileFailureReason | null }>>`
 		SELECT name, status, error FROM agent_file WHERE agent_id = ${agentId} AND kind = 'file'`
 	return new Map(rows.map(({ name, status, error }) => [name, { status, error }]))
 }
 
-export async function listAll(): Promise<{ agentId: string; name: string }[]> {
-	const rows = await sql<{ agentId: string; name: string }[]>`
+export async function listAll(): Promise<Array<{ agentId: string; name: string }>> {
+	const rows = await sql<Array<{ agentId: string; name: string }>>`
 		SELECT agent_id AS "agentId", name FROM agent_file WHERE kind = 'file'`
 	return rows
 }
 
 export async function insertWebsite(agentId: string, name: string): Promise<StoredWebsite> {
-	const [website] = await sql<StoredWebsiteRow[]>`
+	const [website] = await sql<Array<StoredWebsiteRow>>`
 		INSERT INTO agent_file (id, agent_id, name, kind, status)
 		VALUES (${crypto.randomUUID()}, ${agentId}, ${name}, 'website', 'pending')
 		RETURNING id, agent_id AS "agentId", name, created_at AS "createdAt", status, error`
@@ -48,15 +48,15 @@ export async function insertWebsite(agentId: string, name: string): Promise<Stor
 	return storedWebsite(website)
 }
 
-export async function listWebsites(agentId: string): Promise<StoredWebsite[]> {
-	const rows = await sql<StoredWebsiteRow[]>`
+export async function listWebsites(agentId: string): Promise<Array<StoredWebsite>> {
+	const rows = await sql<Array<StoredWebsiteRow>>`
 		SELECT id, agent_id AS "agentId", name, created_at AS "createdAt", status, error
 		FROM agent_file WHERE agent_id = ${agentId} AND kind = 'website' ORDER BY created_at, id`
 	return rows.map(storedWebsite)
 }
 
 export async function findWebsite(agentId: string, id: string): Promise<StoredWebsite | undefined> {
-	const rows = await sql<StoredWebsiteRow[]>`
+	const rows = await sql<Array<StoredWebsiteRow>>`
 		SELECT id, agent_id AS "agentId", name, created_at AS "createdAt", status, error
 		FROM agent_file WHERE agent_id = ${agentId} AND id = ${id} AND kind = 'website'`
 	const website = rows[0]
@@ -94,7 +94,7 @@ export async function remove(agentId: string, name: string): Promise<void> {
 
 export async function claim(modelKey: string): Promise<Job | undefined> {
 	const rows = await sql<
-		Job[]
+		Array<Job>
 	>`UPDATE agent_file SET status = 'processing', model_key = ${modelKey}, generation = generation + 1
 		WHERE id = (SELECT id FROM agent_file WHERE status = 'pending' ORDER BY created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED)
 		RETURNING id, agent_id AS "agentId", name, kind, generation`
@@ -113,7 +113,7 @@ export async function reindexChanged(modelKey: string): Promise<void> {
 export async function complete(
 	job: Job,
 	modelKey: string,
-	chunks: { text: string; embedding: number[] }[],
+	chunks: Array<{ text: string; embedding: Array<number> }>,
 ): Promise<void> {
 	await sql.begin(async (tx) => {
 		const rows = await tx`SELECT id FROM agent_file WHERE id = ${job.id} AND generation = ${job.generation}
@@ -144,13 +144,18 @@ export async function requeue(job: Job): Promise<void> {
 }
 
 export async function hasReadyFiles(agentId: string): Promise<boolean> {
-	const [row] = await sql<{ ready: boolean }[]>`
+	const [row] = await sql<Array<{ ready: boolean }>>`
 		SELECT EXISTS (SELECT 1 FROM agent_file WHERE agent_id = ${agentId} AND status = 'ready') AS ready`
 	return row?.ready === true
 }
 
-export async function search(agentId: string, embedding: number[], modelKey: string, limit: number): Promise<string[]> {
-	const rows = await sql<{ text: string }[]>`
+export async function search(
+	agentId: string,
+	embedding: Array<number>,
+	modelKey: string,
+	limit: number,
+): Promise<Array<string>> {
+	const rows = await sql<Array<{ text: string }>>`
 		SELECT c.text FROM agent_file_chunk c
 		JOIN agent_file f ON f.id = c.file_id
 		WHERE f.agent_id = ${agentId} AND f.status = 'ready' AND f.model_key = ${modelKey}

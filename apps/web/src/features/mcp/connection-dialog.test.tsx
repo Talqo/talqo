@@ -40,7 +40,7 @@ type RecordedRequest = { url: string; method: string; body: unknown }
 let harness: ReturnType<typeof createTestHarness>
 let root: Root
 let queryClient: InstanceType<typeof QueryClient>
-let requests: RecordedRequest[]
+let requests: Array<RecordedRequest>
 let responses: Array<Response | Error | Promise<Response>>
 
 function json(body: unknown, status = 200): Response {
@@ -252,7 +252,8 @@ describe("ConnectionDialog", () => {
 
 		expect(element<HTMLInputElement>("#mcp-name").required).toBe(true)
 		expect(element<HTMLInputElement>("#mcp-url").required).toBe(true)
-		expect(document.body.textContent).toContain(t("common.requiredHint"))
+		expect(element<HTMLLabelElement>('label[for="mcp-name"]').textContent).toContain("*")
+		expect(element<HTMLLabelElement>('label[for="mcp-url"]').textContent).toContain("*")
 	})
 
 	test("retries runtime and HTTP failures without losing its draft or secret", async () => {

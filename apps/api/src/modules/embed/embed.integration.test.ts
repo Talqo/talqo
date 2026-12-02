@@ -40,7 +40,7 @@ async function replaceEmbed(embed: service.Embed, overrides: Partial<service.Emb
 beforeEach(async () => {
 	await sql`TRUNCATE TABLE embed CASCADE`
 	await sql`TRUNCATE TABLE blacklist_word, agent CASCADE`
-	await sql`TRUNCATE TABLE ai_provider_config`
+	await sql`TRUNCATE TABLE ai_provider_selections, ai_provider_settings, ai_provider_connections`
 })
 
 describe("embed lifecycle", () => {
@@ -234,22 +234,19 @@ describe("public config lookup", () => {
 		const before = await app.request(`/api/embed-config/${created.embedToken}`)
 		expect(await before.json()).toMatchObject({ isAvailable: false })
 
+		const connection = await aiProvider.createConnection({
+			name: "Test",
+			providerId: "openai",
+			authMode: "static",
+			settings: {},
+			credentials: { apiKey: "sk-test" },
+			concurrencyLimit: 10,
+		})
 		await aiProvider.saveConfiguration({
 			expectedRevision: 0,
-			text: {
-				providerId: "openai",
-				modelId: "gpt-5-mini",
-				authMode: "static",
-				settings: {},
-				credentials: { apiKey: "sk-test" },
-			},
-			embedding: {
-				providerId: "openai",
-				modelId: "text-embedding-3-small",
-				authMode: "static",
-				settings: {},
-				credentialSource: "text",
-			},
+			text: { connectionId: connection.id, modelId: "gpt-5-mini", reasoningEffort: null },
+			embedding: { connectionId: connection.id, modelId: "text-embedding-3-small", reasoningEffort: null },
+			smallText: null,
 		})
 
 		const after = await app.request(`/api/embed-config/${created.embedToken}`, {

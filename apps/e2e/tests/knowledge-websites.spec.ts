@@ -81,7 +81,7 @@ test("read-only operator can open a ready website without management controls", 
 	await expect(await adminRequest.post("/api/auth/login", { data: ADMIN })).toBeOK()
 	const usersResponse = await adminRequest.get("/api/users")
 	await expect(usersResponse).toBeOK()
-	const { users } = (await usersResponse.json()) as { users: { id: string; username: string }[] }
+	const { users } = (await usersResponse.json()) as { users: Array<{ id: string; username: string }> }
 	const user = users.find(({ username }) => username === account.username)
 	assert(user, "Invited website reader is missing")
 	const roleResponse = await adminRequest.post("/api/roles", {

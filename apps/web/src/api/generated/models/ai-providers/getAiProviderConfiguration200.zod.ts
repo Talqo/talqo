@@ -7,29 +7,44 @@
 import * as zod from 'zod';
 
 export const getAiProviderConfiguration200RevisionMin = 0;
+export const getAiProviderConfiguration200RevisionMax = 2147483646;
 
-export const getAiProviderConfiguration200TextSettingsMaxOne = 2048;
+export const getAiProviderConfiguration200TextConnectionIdMax = 100;
 
-export const getAiProviderConfiguration200EmbeddingSettingsMaxOne = 2048;
+export const getAiProviderConfiguration200TextModelIdMax = 256;
+
+export const getAiProviderConfiguration200TextReasoningEffortDefault = null;
+export const getAiProviderConfiguration200TextReasoningEffortMax = 100;
+
+export const getAiProviderConfiguration200EmbeddingConnectionIdMax = 100;
+
+export const getAiProviderConfiguration200EmbeddingModelIdMax = 256;
+
+export const getAiProviderConfiguration200SmallTextConnectionIdMax = 100;
+
+export const getAiProviderConfiguration200SmallTextModelIdMax = 256;
+
+export const getAiProviderConfiguration200SmallTextReasoningEffortDefault = null;
+export const getAiProviderConfiguration200SmallTextReasoningEffortMax = 100;
 
 
 export const GetAiProviderConfiguration200 = zod.object({
-  "revision": zod.int().min(getAiProviderConfiguration200RevisionMin),
+  "revision": zod.int().min(getAiProviderConfiguration200RevisionMin).max(getAiProviderConfiguration200RevisionMax),
   "health": zod.enum(['unconfigured', 'configured', 'unusable']),
   "text": zod.object({
-  "providerId": zod.enum(['openai', 'anthropic', 'google', 'mistral', 'azure', 'amazon-bedrock', 'openai-compatible']),
-  "modelId": zod.string(),
-  "authMode": zod.enum(['static', 'deployment-identity']),
-  "settings": zod.record(zod.string(), zod.string().max(getAiProviderConfiguration200TextSettingsMaxOne)),
-  "hasCredentials": zod.boolean()
+  "connectionId": zod.string().min(1).max(getAiProviderConfiguration200TextConnectionIdMax),
+  "modelId": zod.string().min(1).max(getAiProviderConfiguration200TextModelIdMax),
+  "reasoningEffort": zod.string().min(1).max(getAiProviderConfiguration200TextReasoningEffortMax).nullish().default(getAiProviderConfiguration200TextReasoningEffortDefault)
 }).nullable(),
   "embedding": zod.object({
-  "providerId": zod.enum(['openai', 'anthropic', 'google', 'mistral', 'azure', 'amazon-bedrock', 'openai-compatible']),
-  "modelId": zod.string(),
-  "authMode": zod.enum(['static', 'deployment-identity']),
-  "settings": zod.record(zod.string(), zod.string().max(getAiProviderConfiguration200EmbeddingSettingsMaxOne)),
-  "hasCredentials": zod.boolean(),
-  "credentialSource": zod.enum(['text', 'separate', 'deployment-identity'])
+  "connectionId": zod.string().min(1).max(getAiProviderConfiguration200EmbeddingConnectionIdMax),
+  "modelId": zod.string().min(1).max(getAiProviderConfiguration200EmbeddingModelIdMax),
+  "reasoningEffort": zod.null().optional()
+}).nullable(),
+  "smallText": zod.object({
+  "connectionId": zod.string().min(1).max(getAiProviderConfiguration200SmallTextConnectionIdMax),
+  "modelId": zod.string().min(1).max(getAiProviderConfiguration200SmallTextModelIdMax),
+  "reasoningEffort": zod.string().min(1).max(getAiProviderConfiguration200SmallTextReasoningEffortMax).nullish().default(getAiProviderConfiguration200SmallTextReasoningEffortDefault)
 }).nullable()
 })
 
