@@ -1,6 +1,10 @@
 services:
   docling:
-    image: quay.io/docling-project/docling-serve-cpu:v1.35.0
+    image: quay.io/docling-project/docling-serve-cpu:v1.41.0
+    environment:
+      DOCLING_SERVE_ALLOWED_PIPELINES: standard
+      DOCLING_SERVE_ENABLE_CALLBACKS: "false"
+      DOCLING_SERVE_IDLE_UNLOAD_SECONDS: "300"
     ports:
       - target: 5001
         host_ip: 127.0.0.1
