@@ -1,6 +1,7 @@
 import type { WidgetPosition } from "@talqo/shared/widget-appearance"
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from "react"
 
+import ResizeCornerIcon from "@/assets/icons/resize-corner.svg?react"
 import { cn } from "@talqo/ui/lib/utils"
 import { useTranslation } from "react-i18next"
 
@@ -66,12 +67,13 @@ export function ResizeHandle({
 			<span
 				aria-hidden="true"
 				className={cn(
-					"tw:absolute tw:block tw:h-10 tw:w-8 tw:border-white tw:drop-shadow-sm",
-					position === "bottom-left"
-						? "tw:top-1 tw:right-1 tw:rounded-tr-lg tw:border-t-6 tw:border-r-6"
-						: "tw:top-1 tw:left-1 tw:rounded-tl-lg tw:border-t-6 tw:border-l-6",
+					"tw:pointer-events-none tw:absolute tw:-top-1.5 tw:size-8 tw:drop-shadow-sm tw:transition-colors",
+					position === "bottom-left" ? "tw:-left-2.5 tw:-scale-x-100" : "tw:-left-1.5",
+					resizing ? "tw:text-primary" : "tw:text-primary-foreground",
 				)}
-			/>
+			>
+				<ResizeCornerIcon className="tw:size-full" />
+			</span>
 		</button>
 	)
 }
