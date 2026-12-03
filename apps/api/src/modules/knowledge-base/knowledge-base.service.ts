@@ -435,22 +435,18 @@ export function websiteIngestionError(error: WebsiteCrawlError): IngestionError 
 	return new IngestionError(error.reason, { cause: error })
 }
 
-export async function convertWebsite(
-	job: repository.Job,
-	dependencies: { crawl?: typeof crawlWebsite; chunk?: typeof chunkFile } = {},
-): Promise<Array<string>> {
+export async function convertWebsite(job: repository.Job): Promise<Array<string>> {
 	let pages: Awaited<ReturnType<typeof crawlWebsite>>
 	try {
-		pages = await (dependencies.crawl ?? crawlWebsite)(job.name)
+		pages = await crawlWebsite(job.name)
 	} catch (error) {
 		if (error instanceof WebsiteCrawlError) throw websiteIngestionError(error)
 		throw error
 	}
 	const texts: Array<string> = []
-	const chunk = dependencies.chunk ?? chunkFile
 	for (const [pageIndex, page] of pages.entries()) {
 		try {
-			texts.push(...(await chunk(`website-page-${pageIndex + 1}.html`, page.html, env.TALQO_DOCLING_URL)))
+			texts.push(...(await chunkFile(`website-page-${pageIndex + 1}.html`, page.html, env.TALQO_DOCLING_URL)))
 		} catch (error) {
 			throw new IngestionError("conversion-failed", { cause: error })
 		}
@@ -482,15 +478,11 @@ async function unlockWorker(connection: WorkerConnection): Promise<void> {
 	await connection`SELECT pg_advisory_unlock(${WORKER_LOCK_KEY.toString()}::bigint)`
 }
 
-export async function failSource(
-	job: repository.Job,
-	error: unknown,
-	recordFailure: (job: repository.Job, reason: repository.FailureReason) => Promise<void> = repository.fail,
-): Promise<void> {
+export async function failSource(job: repository.Job, error: unknown): Promise<void> {
 	const reason = error instanceof IngestionError ? error.reason : "unknown"
 	const payload = { agentId: job.agentId, jobId: job.id, kind: job.kind, reason }
 	console.error("agent-file.embedding.failed", job.kind === "file" ? { ...payload, file: job.name } : payload)
-	await recordFailure(job, reason)
+	await repository.fail(job, reason)
 }
 
 async function currentEmbeddingKey(): Promise<string | undefined> {

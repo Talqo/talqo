@@ -739,6 +739,20 @@ describe("agent knowledge files", () => {
 })
 
 describe("agent knowledge websites", () => {
+	it("does not let callers without an agent grant probe or modify websites", async () => {
+		const { cookie } = await createAdminSession()
+		const agentId = await createAgent(cookie, "Website actor isolation")
+		const outsider = await identity.createUser({ username: uniqueUsername(), password: DEFAULT_PASSWORD })
+		const varyingAgentIds = [agentId, crypto.randomUUID()]
+
+		for (const id of varyingAgentIds) {
+			await expect(addWebsiteSource({ id: outsider.id }, id, "https://example.com/")).rejects.toMatchObject({
+				problemCode: "agent-not-found",
+				status: 404,
+			})
+		}
+	})
+
 	it("adds, normalizes, lists, and deduplicates websites with safe validation and permissions", async () => {
 		const { cookie } = await createAdminSession()
 		const agentId = await createAgent(cookie, "Websites")

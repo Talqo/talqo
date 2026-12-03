@@ -44,6 +44,7 @@ const REDIRECT_STATUSES = new Set<number>([
 	RedirectStatus.Temporary,
 	RedirectStatus.Permanent,
 ])
+const ROBOT_RULE_FIELDS = new Set(["allow", "disallow"])
 const XML_CONTENT_TYPES = new Set(["application/xml", "text/xml", "application/rss+xml"])
 const HTML_CONTENT_TYPES = new Set(["text/html", "application/xhtml+xml"])
 
@@ -104,14 +105,22 @@ function tooLarge(): never {
 	throw new WebsiteCrawlError("website-too-large")
 }
 
-export function canonicalWebsiteUrl(input: string | URL, base?: URL): string {
-	let url: URL
+function parseUrl(input: string | URL, base?: URL): URL {
 	try {
-		url = input instanceof URL ? new URL(input) : new URL(input.trim(), base)
+		return input instanceof URL ? new URL(input) : new URL(input.trim(), base)
 	} catch {
 		return blocked()
 	}
-	if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password) blocked()
+}
+
+function assertSupportedUrl(url: URL): void {
+	if (url.protocol !== "http:" && url.protocol !== "https:") blocked()
+	if (url.username || url.password) blocked()
+}
+
+export function canonicalWebsiteUrl(input: string | URL, base?: URL): string {
+	const url = parseUrl(input, base)
+	assertSupportedUrl(url)
 	url.hash = ""
 	const canonical = url.href
 	if (canonical.length > MAX_WEBSITE_URL_LENGTH) tooLarge()
@@ -162,28 +171,35 @@ async function defaultResolve(hostname: string): Promise<Array<ResolvedAddress>>
 	return addresses
 }
 
-async function resolvePublicAddress(url: URL, resolve: Resolve): Promise<ResolvedAddress> {
-	const hostname = url.hostname.startsWith("[") ? url.hostname.slice(1, -1) : url.hostname
-	let addresses: Array<ResolvedAddress>
-	if (ipaddr.isValid(hostname)) {
-		const parsed = ipaddr.parse(hostname)
-		addresses = [
-			{
-				address: parsed.toNormalizedString(),
-				family: parsed.kind() === "ipv4" ? NetworkFamily.IPv4 : NetworkFamily.IPv6,
-			},
-		]
-	} else {
-		try {
-			addresses = await resolve(hostname)
-		} catch {
-			return unreachable()
-		}
+function hostnameOf(url: URL): string {
+	return url.hostname.startsWith("[") ? url.hostname.slice(1, -1) : url.hostname
+}
+
+function literalAddresses(hostname: string): Array<ResolvedAddress> | undefined {
+	if (!ipaddr.isValid(hostname)) return undefined
+	const parsed = ipaddr.parse(hostname)
+	return [
+		{
+			address: parsed.toNormalizedString(),
+			family: parsed.kind() === "ipv4" ? NetworkFamily.IPv4 : NetworkFamily.IPv6,
+		},
+	]
+}
+
+async function resolvedAddresses(hostname: string, resolve: Resolve): Promise<Array<ResolvedAddress>> {
+	const literal = literalAddresses(hostname)
+	if (literal) return literal
+	try {
+		return await resolve(hostname)
+	} catch {
+		return unreachable()
 	}
-	if (!addresses.length || addresses.some(({ address }) => !isPublicAddress(address))) blocked()
-	const selected = addresses[0]
-	if (!selected) blocked()
-	return selected
+}
+
+async function resolvePublicAddress(url: URL, resolve: Resolve): Promise<ResolvedAddress> {
+	const addresses = await resolvedAddresses(hostnameOf(url), resolve)
+	if (addresses.some(({ address }) => !isPublicAddress(address))) blocked()
+	return addresses[0] ?? blocked()
 }
 
 function requestTarget(url: URL, address: ResolvedAddress): RequestOptions & { servername: string } {
@@ -195,7 +211,7 @@ function requestTarget(url: URL, address: ResolvedAddress): RequestOptions & { s
 		port,
 		path: `${url.pathname}${url.search}`,
 		method: "GET",
-		servername: url.hostname.startsWith("[") ? url.hostname.slice(1, -1) : url.hostname,
+		servername: hostnameOf(url),
 		headers: {
 			Accept: "text/html,application/xhtml+xml,application/xml,text/xml,text/plain;q=0.8,*/*;q=0.1",
 			"Accept-Encoding": "identity",
@@ -247,6 +263,29 @@ async function fetchOnce(url: URL, context: CrawlContext): Promise<Response> {
 	}
 }
 
+async function discardBody(response: Response): Promise<void> {
+	await response.body?.cancel().catch(() => undefined)
+}
+
+function assertFetchable(url: URL, inScope: (url: URL) => boolean, context: CrawlContext, checkRobots: boolean): void {
+	if (!inScope(url)) blocked()
+	if (checkRobots && !context.robots.allows(url)) blocked()
+}
+
+async function finalResource(url: string, response: Response, acceptNotFound: boolean): Promise<FetchedResource> {
+	if (acceptNotFound && response.status === HTTP_STATUS.NOT_FOUND) return { url, response }
+	if (response.ok) return { url, response }
+	await discardBody(response)
+	return unreachable()
+}
+
+async function redirectTarget(response: Response, base: URL, exhausted: boolean): Promise<string> {
+	await discardBody(response)
+	const location = response.headers.get("location")
+	if (!location || exhausted) unreachable()
+	return canonicalWebsiteUrl(location, base)
+}
+
 async function fetchFollowingRedirects(
 	startUrl: string,
 	context: CrawlContext,
@@ -257,56 +296,53 @@ async function fetchFollowingRedirects(
 	let current = canonicalWebsiteUrl(startUrl)
 	for (let redirect = 0; redirect <= context.limits.maxRedirects; redirect += 1) {
 		const parsed = new URL(current)
-		if (!inScope(parsed)) blocked()
-		if (checkRobots && !context.robots.allows(parsed)) blocked()
+		assertFetchable(parsed, inScope, context, checkRobots)
 		const response = await fetchOnce(parsed, context)
-		if (!REDIRECT_STATUSES.has(response.status)) {
-			if (acceptNotFound && response.status === HTTP_STATUS.NOT_FOUND) return { url: current, response }
-			if (!response.ok) {
-				await response.body?.cancel().catch(() => undefined)
-				return unreachable()
-			}
-			return { url: current, response }
-		}
-		const location = response.headers.get("location")
-		await response.body?.cancel().catch(() => undefined)
-		if (!location) unreachable()
-		if (redirect === context.limits.maxRedirects) unreachable()
-		current = canonicalWebsiteUrl(location, parsed)
+		if (!REDIRECT_STATUSES.has(response.status)) return finalResource(current, response, acceptNotFound)
+		current = await redirectTarget(response, parsed, redirect === context.limits.maxRedirects)
 	}
 	return unreachable()
 }
 
-async function readBounded(response: Response, maximum: number): Promise<Uint8Array> {
+function declaresMoreThan(response: Response, maximum: number): boolean {
 	const declared = Number(response.headers.get("content-length"))
-	if (Number.isFinite(declared) && declared > maximum) {
-		await response.body?.cancel().catch(() => undefined)
-		return tooLarge()
-	}
-	const reader = response.body?.getReader() as ReadableStreamDefaultReader<Uint8Array> | undefined
-	if (!reader) unreachable()
+	return Number.isFinite(declared) && declared > maximum
+}
+
+async function readStream(reader: ReadableStreamDefaultReader<Uint8Array>, maximum: number): Promise<Uint8Array> {
 	const pieces: Array<Uint8Array> = []
 	let total = 0
-	try {
-		while (true) {
-			const { done, value } = await reader.read()
-			if (done) break
-			total += value.byteLength
-			if (total > maximum) {
-				await reader.cancel()
-				return tooLarge()
-			}
-			pieces.push(value)
+	while (true) {
+		const { done, value } = await reader.read()
+		if (done) break
+		total += value.byteLength
+		if (total > maximum) {
+			await reader.cancel()
+			return tooLarge()
 		}
-	} catch (error) {
-		if (error instanceof WebsiteCrawlError) throw error
-		return unreachable()
+		pieces.push(value)
 	}
 	return Buffer.concat(pieces)
 }
 
+async function readBounded(response: Response, maximum: number): Promise<Uint8Array> {
+	if (declaresMoreThan(response, maximum)) {
+		await discardBody(response)
+		return tooLarge()
+	}
+	const reader = response.body?.getReader() as ReadableStreamDefaultReader<Uint8Array> | undefined
+	if (!reader) unreachable()
+	try {
+		return await readStream(reader, maximum)
+	} catch (error) {
+		if (error instanceof WebsiteCrawlError) throw error
+		return unreachable()
+	}
+}
+
 type RobotsRule = { path: string; allow: boolean }
 type RobotsGroup = { agents: Array<string>; rules: Array<RobotsRule> }
+type RobotsLine = { field: string; value: string }
 
 class RobotsRules {
 	private readonly groups: Array<RobotsGroup> = []
@@ -337,22 +373,33 @@ function pathMatches(rule: string, target: string): boolean {
 	return anchored ? target.length === pattern.length && regex.test(target) : regex.test(target)
 }
 
+function robotsLine(rawLine: string): RobotsLine | undefined {
+	const line = rawLine.split("#", 1)[0]?.trim()
+	if (!line) return undefined
+	const separator = line.indexOf(":")
+	if (separator < 0) return undefined
+	return { field: line.slice(0, separator).trim().toLowerCase(), value: line.slice(separator + 1).trim() }
+}
+
+function applyUserAgent(robots: RobotsRules, current: RobotsGroup | undefined, value: string): RobotsGroup {
+	const group = current && !current.rules.length ? current : robots.addGroup([])
+	group.agents.push(value.toLowerCase())
+	return group
+}
+
+function applyRobotsRule(current: RobotsGroup | undefined, field: string, value: string): void {
+	if (!current || !value || !ROBOT_RULE_FIELDS.has(field)) return
+	current.rules.push({ path: value, allow: field === "allow" })
+}
+
 function parseRobots(text: string): RobotsRules {
 	const robots = new RobotsRules()
 	let current: RobotsGroup | undefined
 	for (const rawLine of text.split(/\r?\n/)) {
-		const line = rawLine.split("#", 1)[0]?.trim()
+		const line = robotsLine(rawLine)
 		if (!line) continue
-		const separator = line.indexOf(":")
-		if (separator < 0) continue
-		const field = line.slice(0, separator).trim().toLowerCase()
-		const value = line.slice(separator + 1).trim()
-		if (field === "user-agent") {
-			if (!current || current.rules.length) current = robots.addGroup([])
-			current.agents.push(value.toLowerCase())
-		} else if ((field === "allow" || field === "disallow") && current && value) {
-			current.rules.push({ path: value, allow: field === "allow" })
-		}
+		if (line.field === "user-agent") current = applyUserAgent(robots, current, line.value)
+		else applyRobotsRule(current, line.field, line.value)
 	}
 	return robots
 }
@@ -367,10 +414,6 @@ async function loadRobots(origin: string, context: Omit<CrawlContext, "robots">)
 		true,
 	)
 	if (response.status === HTTP_STATUS.NOT_FOUND) return new RobotsRules()
-	if (!response.ok) {
-		await response.body?.cancel().catch(() => undefined)
-		return unreachable()
-	}
 	const maximum = context.limits.maxHtmlBytes
 	return parseRobots(new TextDecoder().decode(await readBounded(response, maximum)))
 }
@@ -384,20 +427,35 @@ function htmlLinks(html: string): Array<string> {
 
 type SitemapDocument = { kind: "index" | "pages"; locations: Array<string> }
 
-function sitemapLocations(value: unknown): Array<string> {
-	if (value === undefined || value === "") return []
-	const entries = Array.isArray(value) ? value : [value]
-	return entries.map((entry) => {
-		if (typeof entry !== "object" || entry === null || !("loc" in entry)) unreachable()
-		const location = (entry as { loc?: unknown }).loc
-		if (typeof location !== "string" && typeof location !== "number") unreachable()
-		return String(location).trim()
-	})
+function normalizeLocation(location: unknown): string {
+	if (typeof location !== "string" && typeof location !== "number") unreachable()
+	return String(location).trim()
 }
 
-function parseSitemap(bytes: Uint8Array): SitemapDocument {
-	const xml = new TextDecoder().decode(bytes)
-	if (/<!DOCTYPE|<!ENTITY/i.test(xml) || XMLValidator.validate(xml) !== true) unreachable()
+function sitemapLocation(entry: unknown): string {
+	if (typeof entry !== "object" || entry === null || !("loc" in entry)) unreachable()
+	return normalizeLocation((entry as { loc?: unknown }).loc)
+}
+
+function sitemapLocations(value: unknown): Array<string> {
+	if (value === undefined || value === "") return []
+	return (Array.isArray(value) ? value : [value]).map(sitemapLocation)
+}
+
+function rootEntries(root: unknown, key: string): unknown {
+	if (typeof root !== "object" || root === null) return undefined
+	return (root as Record<string, unknown>)[key]
+}
+
+function sitemapRoot(document: Record<string, unknown>): SitemapDocument {
+	if ("urlset" in document) return { kind: "pages", locations: sitemapLocations(rootEntries(document.urlset, "url")) }
+	if ("sitemapindex" in document) {
+		return { kind: "index", locations: sitemapLocations(rootEntries(document.sitemapindex, "sitemap")) }
+	}
+	return unreachable()
+}
+
+function parseXmlDocument(xml: string): Record<string, unknown> {
 	let parsed: unknown
 	try {
 		parsed = new XMLParser({ ignoreAttributes: true, removeNSPrefix: true }).parse(xml)
@@ -405,18 +463,13 @@ function parseSitemap(bytes: Uint8Array): SitemapDocument {
 		return unreachable()
 	}
 	if (typeof parsed !== "object" || parsed === null) unreachable()
-	const document = parsed as Record<string, unknown>
-	if ("urlset" in document) {
-		const root = document.urlset
-		const entries = typeof root === "object" && root !== null ? (root as Record<string, unknown>).url : undefined
-		return { kind: "pages", locations: sitemapLocations(entries) }
-	}
-	if ("sitemapindex" in document) {
-		const root = document.sitemapindex
-		const entries = typeof root === "object" && root !== null ? (root as Record<string, unknown>).sitemap : undefined
-		return { kind: "index", locations: sitemapLocations(entries) }
-	}
-	return unreachable()
+	return parsed as Record<string, unknown>
+}
+
+function parseSitemap(bytes: Uint8Array): SitemapDocument {
+	const xml = new TextDecoder().decode(bytes)
+	if (/<!DOCTYPE|<!ENTITY/i.test(xml) || XMLValidator.validate(xml) !== true) unreachable()
+	return sitemapRoot(parseXmlDocument(xml))
 }
 
 function sameOrigin(url: URL, start: URL): boolean {
@@ -449,16 +502,16 @@ async function storeHtmlPage(
 	context: CrawlContext,
 ): Promise<CrawledPage | undefined> {
 	if (collection.finalPages.has(resource.url)) {
-		await resource.response.body?.cancel().catch(() => undefined)
+		await discardBody(resource.response)
 		return undefined
 	}
 	if (!HTML_CONTENT_TYPES.has(mediaType(resource.response))) {
-		await resource.response.body?.cancel().catch(() => undefined)
+		await discardBody(resource.response)
 		return unreachable()
 	}
 	const declared = Number(resource.response.headers.get("content-length")) || 0
 	if (collection.totalHtmlBytes + declared > context.limits.maxTotalHtmlBytes) {
-		await resource.response.body?.cancel().catch(() => undefined)
+		await discardBody(resource.response)
 		return tooLarge()
 	}
 	const html = await readBounded(resource.response, context.limits.maxHtmlBytes)
@@ -470,51 +523,129 @@ async function storeHtmlPage(
 	return page
 }
 
-async function crawlSitemap(start: URL, initial: FetchedResource, context: CrawlContext): Promise<Array<CrawledPage>> {
-	const visitedSitemaps = new Set<string>()
-	const pageQueue: Array<string> = []
-	const queuedPages = new Set<string>()
-	const pages: Array<CrawledPage> = []
-	const collection: HtmlCollection = { pages, finalPages: new Set(), totalHtmlBytes: 0 }
+class SitemapCrawler {
+	private readonly visitedSitemaps = new Set<string>()
+	private readonly pageQueue: Array<string> = []
+	private readonly queuedPages = new Set<string>()
+	private readonly start: URL
+	private readonly context: CrawlContext
 
-	async function collect(resource: FetchedResource, depth: number): Promise<void> {
-		if (depth > context.limits.maxSitemapDepth || visitedSitemaps.size >= context.limits.maxSitemaps) tooLarge()
-		visitedSitemaps.add(resource.url)
+	constructor(start: URL, context: CrawlContext) {
+		this.start = start
+		this.context = context
+	}
+
+	async crawl(initial: FetchedResource): Promise<Array<CrawledPage>> {
+		const collection: HtmlCollection = { pages: [], finalPages: new Set(), totalHtmlBytes: 0 }
+		await this.collect(initial, 0)
+		await this.fetchQueuedPages(collection)
+		return collection.pages
+	}
+
+	private async collect(resource: FetchedResource, depth: number): Promise<void> {
+		if (depth > this.context.limits.maxSitemapDepth || this.visitedSitemaps.size >= this.context.limits.maxSitemaps) {
+			tooLarge()
+		}
+		this.visitedSitemaps.add(resource.url)
 		if (!isSitemapLocation(new URL(resource.url), resource.response)) unreachable()
-		const body = await readBounded(resource.response, context.limits.maxSitemapBytes)
-		const sitemap = parseSitemap(body)
-		if (sitemap.kind === "index") {
-			for (const location of sitemap.locations) {
-				const canonical = canonicalDiscoveredLink(location, resource.url, start, true)
-				if (!canonical || visitedSitemaps.has(canonical)) continue
-				const nested = await fetchFollowingRedirects(canonical, context, (url) => sameOrigin(url, start), true)
-				if (visitedSitemaps.has(nested.url)) continue
-				await collect(nested, depth + 1)
-			}
-			return
-		}
+		const sitemap = parseSitemap(await readBounded(resource.response, this.context.limits.maxSitemapBytes))
+		if (sitemap.kind === "index") await this.collectIndex(sitemap, resource, depth)
+		else this.queuePages(sitemap, resource)
+	}
+
+	private async collectIndex(sitemap: SitemapDocument, resource: FetchedResource, depth: number): Promise<void> {
 		for (const location of sitemap.locations) {
-			const canonical = canonicalDiscoveredLink(location, resource.url, start, true)
-			if (!canonical || queuedPages.has(canonical) || !context.robots.allows(new URL(canonical))) continue
-			queuedPages.add(canonical)
-			pageQueue.push(canonical)
-			assertPageCapacity(
-				pageQueue.length > context.limits.maxPages ? context.limits.maxPages : 0,
-				pageQueue.length,
-				context.limits,
-			)
+			const canonical = canonicalDiscoveredLink(location, resource.url, this.start, true)
+			if (!canonical || this.visitedSitemaps.has(canonical)) continue
+			const nested = await this.fetchSitemap(canonical)
+			if (this.visitedSitemaps.has(nested.url)) continue
+			await this.collect(nested, depth + 1)
 		}
 	}
 
-	await collect(initial, 0)
-	for (let position = 0; position < pageQueue.length; position += 1) {
-		assertPageCapacity(pages.length, pageQueue.length - position, context.limits)
-		const candidate = pageQueue[position]
-		if (!candidate) continue
-		const resource = await fetchFollowingRedirects(candidate, context, (url) => sameOrigin(url, start), true)
-		await storeHtmlPage(resource, collection, context)
+	private async fetchSitemap(url: string): Promise<FetchedResource> {
+		return fetchFollowingRedirects(url, this.context, (candidate) => sameOrigin(candidate, this.start), true)
 	}
-	return pages
+
+	private queuePages(sitemap: SitemapDocument, resource: FetchedResource): void {
+		for (const location of sitemap.locations) {
+			const canonical = canonicalDiscoveredLink(location, resource.url, this.start, true)
+			if (!canonical || this.queuedPages.has(canonical) || !this.context.robots.allows(new URL(canonical))) continue
+			this.queuedPages.add(canonical)
+			this.pageQueue.push(canonical)
+			this.assertQueueCapacity()
+		}
+	}
+
+	private assertQueueCapacity(): void {
+		if (this.pageQueue.length > this.context.limits.maxPages) tooLarge()
+		if (this.pageQueue.length > this.context.limits.maxDiscoveredPages) tooLarge()
+	}
+
+	private async fetchQueuedPages(collection: HtmlCollection): Promise<void> {
+		let position = 0
+		for (const candidate of this.pageQueue) {
+			assertPageCapacity(collection.pages.length, this.pageQueue.length - position, this.context.limits)
+			position += 1
+			const resource = await this.fetchSitemap(candidate)
+			await storeHtmlPage(resource, collection, this.context)
+		}
+	}
+}
+
+async function crawlSitemap(start: URL, initial: FetchedResource, context: CrawlContext): Promise<Array<CrawledPage>> {
+	return new SitemapCrawler(start, context).crawl(initial)
+}
+
+class BreadthFirstCrawler {
+	private readonly queue: Array<string>
+	private readonly queued: Set<string>
+	private readonly collection: HtmlCollection
+	private readonly start: URL
+	private readonly initial: FetchedResource
+	private readonly context: CrawlContext
+
+	constructor(start: URL, initial: FetchedResource, context: CrawlContext) {
+		this.queue = [initial.url]
+		this.queued = new Set(this.queue)
+		this.collection = { pages: [], finalPages: new Set(), totalHtmlBytes: 0 }
+		this.start = start
+		this.initial = initial
+		this.context = context
+	}
+
+	async crawl(): Promise<Array<CrawledPage>> {
+		let position = 0
+		for (const candidate of this.queue) {
+			assertPageCapacity(this.collection.pages.length, this.queue.length - position, this.context.limits)
+			position += 1
+			const resource = await this.fetchCandidate(candidate)
+			const page = await storeHtmlPage(resource, this.collection, this.context)
+			if (page) this.enqueueLinks(page, resource.url)
+		}
+		return this.collection.pages
+	}
+
+	private inScope(url: URL): boolean {
+		return sameOrigin(url, this.start) && url.pathname.startsWith(this.start.pathname)
+	}
+
+	private async fetchCandidate(candidate: string): Promise<FetchedResource> {
+		if (candidate === this.initial.url) return this.initial
+		return fetchFollowingRedirects(candidate, this.context, (url) => this.inScope(url), true)
+	}
+
+	private enqueueLinks(page: CrawledPage, baseUrl: string): void {
+		for (const raw of htmlLinks(new TextDecoder().decode(page.html))) this.enqueue(raw, baseUrl)
+	}
+
+	private enqueue(raw: string, baseUrl: string): void {
+		const canonical = canonicalDiscoveredLink(raw, baseUrl, this.start, false)
+		if (!canonical || this.queued.has(canonical) || !this.context.robots.allows(new URL(canonical))) return
+		this.queued.add(canonical)
+		this.queue.push(canonical)
+		if (this.queue.length > this.context.limits.maxDiscoveredPages) tooLarge()
+	}
 }
 
 async function crawlBreadthFirst(
@@ -522,35 +653,7 @@ async function crawlBreadthFirst(
 	initial: FetchedResource,
 	context: CrawlContext,
 ): Promise<Array<CrawledPage>> {
-	const queue = [initial.url]
-	const queued = new Set(queue)
-	const pages: Array<CrawledPage> = []
-	const collection: HtmlCollection = { pages, finalPages: new Set(), totalHtmlBytes: 0 }
-
-	for (let position = 0; position < queue.length; position += 1) {
-		assertPageCapacity(pages.length, queue.length - position, context.limits)
-		const candidate = queue[position]
-		if (!candidate) continue
-		const resource =
-			position === 0 && candidate === initial.url
-				? initial
-				: await fetchFollowingRedirects(
-						candidate,
-						context,
-						(url) => sameOrigin(url, start) && url.pathname.startsWith(start.pathname),
-						true,
-					)
-		const page = await storeHtmlPage(resource, collection, context)
-		if (!page) continue
-		for (const raw of htmlLinks(new TextDecoder().decode(page.html))) {
-			const canonical = canonicalDiscoveredLink(raw, resource.url, start, false)
-			if (!canonical || queued.has(canonical) || !context.robots.allows(new URL(canonical))) continue
-			queued.add(canonical)
-			queue.push(canonical)
-			if (queue.length > context.limits.maxDiscoveredPages) tooLarge()
-		}
-	}
-	return pages
+	return new BreadthFirstCrawler(start, initial, context).crawl()
 }
 
 export async function crawlWebsite(

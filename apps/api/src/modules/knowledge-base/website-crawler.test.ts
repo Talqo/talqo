@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it } from "bun:test"
 
 import {
+	canonicalWebsiteUrl,
 	crawlWebsite,
+	MAX_WEBSITE_URL_LENGTH,
 	NetworkFamily,
 	type WebsiteCrawlerDependencies,
 	type WebsiteCrawlerLimits,
+	WebsiteCrawlError,
+	type WebsiteCrawlFailure,
 } from "./website-crawler.ts"
 
 const PUBLIC_ADDRESS = { address: "93.184.216.34", family: NetworkFamily.IPv4 }
@@ -55,6 +59,40 @@ function paths(pages: Awaited<ReturnType<typeof crawlWebsite>>): Array<string> {
 		return `${parsed.pathname}${parsed.search}`
 	})
 }
+
+function failureOf(action: () => unknown): WebsiteCrawlFailure {
+	try {
+		action()
+	} catch (error) {
+		if (error instanceof WebsiteCrawlError) return error.reason
+		throw error
+	}
+	throw new Error("expected the action to fail")
+}
+
+describe("canonical website URLs", () => {
+	it("normalizes URL instances, case, default ports, and fragments", () => {
+		expect(canonicalWebsiteUrl(new URL("https://EXAMPLE.test:443/docs/../page#frag"))).toBe("https://example.test/page")
+	})
+
+	it("trims input and resolves it against a base", () => {
+		expect(canonicalWebsiteUrl("  /next  ", new URL("https://example.test/docs/page"))).toBe(
+			"https://example.test/next",
+		)
+	})
+
+	it("rejects unparseable, non-HTTP, and credentialed input", () => {
+		for (const input of ["not a url", "/relative", "ftp://example.test/", "https://user:pass@example.test/"]) {
+			expect(failureOf(() => canonicalWebsiteUrl(input))).toBe("website-blocked")
+		}
+	})
+
+	it("allows URLs at the character cap and rejects longer ones", () => {
+		const exact = `https://example.test/${"a".repeat(MAX_WEBSITE_URL_LENGTH - "https://example.test/".length)}`
+		expect(canonicalWebsiteUrl(exact)).toBe(exact)
+		expect(failureOf(() => canonicalWebsiteUrl(`${exact}a`))).toBe("website-too-large")
+	})
+})
 
 describe("website sitemaps", () => {
 	it("follows nested same-origin indexes in order and decodes XML entities", async () => {
@@ -118,6 +156,113 @@ describe("website sitemaps", () => {
 			reason: "website-too-large",
 		})
 	})
+
+	it("bounds nested sitemap depth", async () => {
+		const { dependencies } = fakeCrawler(
+			{
+				"/root.xml": xml("<sitemapindex><sitemap><loc>https://example.test/child.xml</loc></sitemap></sitemapindex>"),
+				"/child.xml": xml("<urlset><url><loc>https://example.test/a</loc></url></urlset>"),
+			},
+			{ maxSitemapDepth: 0 },
+		)
+		await expect(crawlWebsite("https://example.test/root.xml", dependencies)).rejects.toMatchObject({
+			reason: "website-too-large",
+		})
+	})
+
+	it("resolves an empty sitemap index to no pages", async () => {
+		const { dependencies } = fakeCrawler({ "/root.xml": xml("<sitemapindex></sitemapindex>") })
+		await expect(crawlWebsite("https://example.test/root.xml", dependencies)).resolves.toEqual([])
+	})
+
+	it("rejects sitemap entries without a usable location", async () => {
+		for (const document of [
+			"<urlset><url><lastmod>2020-01-01</lastmod></url></urlset>",
+			"<urlset><url><loc><nested/></loc></url></urlset>",
+		]) {
+			const { dependencies } = fakeCrawler({ "/root.xml": xml(document) })
+			await expect(crawlWebsite("https://example.test/root.xml", dependencies)).rejects.toMatchObject({
+				reason: "website-unreachable",
+			})
+		}
+	})
+
+	it("accepts numeric sitemap locations", async () => {
+		const { dependencies } = fakeCrawler({
+			"/root.xml": xml("<urlset><url><loc>42</loc></url></urlset>"),
+			"/42": html("Numeric"),
+		})
+		const pages = await crawlWebsite("https://example.test/root.xml", dependencies)
+		expect(paths(pages)).toEqual(["/42"])
+	})
+
+	it("collects each nested sitemap once when locations repeat or redirect", async () => {
+		const { dependencies, requests } = fakeCrawler({
+			"/root.xml": xml(`<sitemapindex>
+				<sitemap><loc>https://example.test/one.xml</loc></sitemap>
+				<sitemap><loc>https://example.test/two.xml</loc></sitemap>
+				<sitemap><loc>https://example.test/one.xml</loc></sitemap>
+			</sitemapindex>`),
+			"/one.xml": xml("<urlset><url><loc>https://example.test/a</loc></url></urlset>"),
+			"/two.xml": new Response(null, { status: 302, headers: { Location: "/one.xml" } }),
+			"/a": html("A"),
+		})
+		const pages = await crawlWebsite("https://example.test/root.xml", dependencies)
+		expect(paths(pages)).toEqual(["/a"])
+		expect(requests).toEqual(["/robots.txt", "/root.xml", "/one.xml", "/two.xml", "/one.xml", "/a"])
+	})
+
+	it("rejects nested sitemaps that are not XML", async () => {
+		const { dependencies, requests } = fakeCrawler({
+			"/root.xml": xml(`<sitemapindex>
+				<sitemap><loc>https://other.test/elsewhere.xml</loc></sitemap>
+				<sitemap><loc>https://example.test/child</loc></sitemap>
+			</sitemapindex>`),
+			"/child": html("Not a sitemap"),
+		})
+		await expect(crawlWebsite("https://example.test/root.xml", dependencies)).rejects.toMatchObject({
+			reason: "website-unreachable",
+		})
+		expect(requests).not.toContain("/elsewhere.xml")
+	})
+
+	it("treats XML content types without an .xml path as sitemaps", async () => {
+		const { dependencies } = fakeCrawler({
+			"/sitemap": xml("<urlset><url><loc>https://example.test/a</loc></url></urlset>"),
+			"/a": html("A"),
+		})
+		const pages = await crawlWebsite("https://example.test/sitemap", dependencies)
+		expect(paths(pages)).toEqual(["/a"])
+	})
+
+	it("skips sitemap locations disallowed by robots", async () => {
+		const { dependencies, requests } = fakeCrawler({
+			"/robots.txt": new Response("User-agent: *\nDisallow: /private\n", {
+				headers: { "Content-Type": "text/plain" },
+			}),
+			"/root.xml": xml(
+				"<urlset><url><loc>https://example.test/private</loc></url><url><loc>https://example.test/public</loc></url></urlset>",
+			),
+			"/public": html("Public"),
+		})
+		const pages = await crawlWebsite("https://example.test/root.xml", dependencies)
+		expect(paths(pages)).toEqual(["/public"])
+		expect(requests).not.toContain("/private")
+	})
+
+	it("fails when discovered sitemap pages exceed the discovery cap", async () => {
+		const { dependencies } = fakeCrawler(
+			{
+				"/root.xml": xml(
+					"<urlset><url><loc>https://example.test/a</loc></url><url><loc>https://example.test/b</loc></url></urlset>",
+				),
+			},
+			{ maxDiscoveredPages: 1 },
+		)
+		await expect(crawlWebsite("https://example.test/root.xml", dependencies)).rejects.toMatchObject({
+			reason: "website-too-large",
+		})
+	})
 })
 
 describe("website breadth-first crawling", () => {
@@ -160,6 +305,45 @@ Allow: /docs/special`
 
 		expect(paths(pages)).toEqual(["/docs/", "/docs/public", "/docs/special"])
 		expect(requests).not.toContain("/docs/private")
+	})
+
+	it("supports anchored and wildcard robots rules", async () => {
+		const robots = `User-agent: *
+Disallow: /docs/hidden$
+Disallow: /docs/*.pdf`
+		const { dependencies, requests } = fakeCrawler({
+			"/robots.txt": new Response(robots, { headers: { "Content-Type": "text/plain" } }),
+			"/docs/": html(`<a href="/docs/hidden">hidden</a><a href="/docs/hidden-extra">extra</a>
+				<a href="/docs/a.pdf">pdf</a><a href="/docs/a.txt">txt</a>`),
+			"/docs/hidden-extra": html("Extra"),
+			"/docs/a.txt": html("Text"),
+		})
+
+		const pages = await crawlWebsite("https://example.test/docs/", dependencies)
+
+		expect(paths(pages)).toEqual(["/docs/", "/docs/hidden-extra", "/docs/a.txt"])
+		expect(requests).not.toContain("/docs/hidden")
+		expect(requests).not.toContain("/docs/a.pdf")
+	})
+
+	it("ignores malformed robots lines", async () => {
+		const robots = [
+			"Disallow: /early",
+			"not a robots line",
+			"Crawl-delay: 10",
+			"User-agent: talqo",
+			"User-agent: *",
+			"Allow: /",
+		].join("\r\n")
+		const { dependencies } = fakeCrawler({
+			"/robots.txt": new Response(robots, { headers: { "Content-Type": "text/plain" } }),
+			"/": html('<a href="/page">page</a>'),
+			"/page": html("Page"),
+		})
+
+		const pages = await crawlWebsite("https://example.test/", dependencies)
+
+		expect(paths(pages)).toEqual(["/", "/page"])
 	})
 
 	it("follows same-origin robots redirects before applying the rules", async () => {
@@ -217,6 +401,29 @@ Allow: /docs/special`
 		)
 		await expect(crawlWebsite("https://example.test/docs/", dependencies)).resolves.toHaveLength(2)
 	})
+
+	it("stores a page once when queued links redirect to it", async () => {
+		const { dependencies } = fakeCrawler({
+			"/": html('<a href="/a">a</a><a href="/b">b</a>'),
+			"/a": new Response(null, { status: 302, headers: { Location: "/b" } }),
+			"/b": html("B"),
+		})
+
+		const pages = await crawlWebsite("https://example.test/", dependencies)
+
+		expect(paths(pages)).toEqual(["/", "/b"])
+		expect(pages).toHaveLength(2)
+	})
+
+	it("fails when discovered pages exceed the discovery cap", async () => {
+		const { dependencies } = fakeCrawler(
+			{ "/": html('<a href="/a">a</a><a href="/b">b</a>') },
+			{ maxDiscoveredPages: 2 },
+		)
+		await expect(crawlWebsite("https://example.test/", dependencies)).rejects.toMatchObject({
+			reason: "website-too-large",
+		})
+	})
 })
 
 describe("website network and response safety", () => {
@@ -237,6 +444,45 @@ describe("website network and response safety", () => {
 			reason: "website-blocked",
 		})
 		expect(requests).toEqual([])
+	})
+
+	it("fails when DNS resolution fails", async () => {
+		const { dependencies, requests } = fakeCrawler({})
+		dependencies.resolve = async () => {
+			throw new Error("dns failure")
+		}
+		await expect(crawlWebsite("https://example.test/", dependencies)).rejects.toMatchObject({
+			reason: "website-unreachable",
+		})
+		expect(requests).toEqual([])
+	})
+
+	it("blocks hostnames that resolve to no addresses", async () => {
+		const { dependencies, requests } = fakeCrawler({})
+		dependencies.resolve = async () => []
+		await expect(crawlWebsite("https://example.test/", dependencies)).rejects.toMatchObject({
+			reason: "website-blocked",
+		})
+		expect(requests).toEqual([])
+	})
+
+	it("resolves literal public IPv4 hosts without DNS", async () => {
+		const { dependencies, requests } = fakeCrawler({ "/": html("Literal") })
+		dependencies.resolve = async () => {
+			throw new Error("literal hosts must not resolve")
+		}
+		const pages = await crawlWebsite("http://93.184.216.34/", dependencies)
+		expect(paths(pages)).toEqual(["/"])
+		expect(requests).toEqual(["/robots.txt", "/"])
+	})
+
+	it("resolves literal public IPv6 hosts without DNS", async () => {
+		const { dependencies } = fakeCrawler({ "/": html("Literal") })
+		dependencies.resolve = async () => {
+			throw new Error("literal hosts must not resolve")
+		}
+		const pages = await crawlWebsite("http://[2606:4700::1111]/", dependencies)
+		expect(paths(pages)).toEqual(["/"])
 	})
 
 	it("re-resolves every discovered page and rejects a DNS change", async () => {
@@ -280,6 +526,41 @@ describe("website network and response safety", () => {
 	it("rejects non-HTML pages", async () => {
 		const { dependencies } = fakeCrawler({
 			"/": new Response("{}", { headers: { "Content-Type": "application/json" } }),
+		})
+		await expect(crawlWebsite("https://example.test/", dependencies)).rejects.toMatchObject({
+			reason: "website-unreachable",
+		})
+	})
+
+	it("rejects server errors and redirects without a location", async () => {
+		const serverError = fakeCrawler({ "/": new Response("boom", { status: 500 }) })
+		await expect(crawlWebsite("https://example.test/", serverError.dependencies)).rejects.toMatchObject({
+			reason: "website-unreachable",
+		})
+		const redirect = fakeCrawler({ "/": new Response(null, { status: 302 }) })
+		await expect(crawlWebsite("https://example.test/", redirect.dependencies)).rejects.toMatchObject({
+			reason: "website-unreachable",
+		})
+	})
+
+	it("rejects HTML responses without a readable body", async () => {
+		const { dependencies } = fakeCrawler({
+			"/": new Response(null, { headers: { "Content-Type": "text/html" } }),
+		})
+		await expect(crawlWebsite("https://example.test/", dependencies)).rejects.toMatchObject({
+			reason: "website-unreachable",
+		})
+	})
+
+	it("rejects streams that fail mid-body", async () => {
+		const stream = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(new TextEncoder().encode("<html>part"))
+				controller.error(new Error("connection reset"))
+			},
+		})
+		const { dependencies } = fakeCrawler({
+			"/": new Response(stream, { headers: { "Content-Type": "text/html" } }),
 		})
 		await expect(crawlWebsite("https://example.test/", dependencies)).rejects.toMatchObject({
 			reason: "website-unreachable",
