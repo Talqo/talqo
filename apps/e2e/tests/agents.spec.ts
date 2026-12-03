@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test"
+import { expect, type Page } from "@playwright/test"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 
@@ -8,6 +8,15 @@ import { createInvitedMember, findInvitedUser } from "./invited-member"
 import { ADMIN, logIn, logOut, MEMBER, openDashboard } from "./log-in"
 import { WIDGET_APPEARANCE } from "./widget-appearance"
 
+async function createAgent(page: Page): Promise<string> {
+	await page.getByRole("button", { name: web("agents.create") }).click()
+	await expect(page).toHaveURL(/\/dashboard\/agent\//)
+	const id = new URL(page.url()).pathname.split("/").pop()
+	assert(id, "Created agent ID is missing")
+	await expect(page.getByLabel(web("agentFields.name"))).toBeEnabled()
+	return id
+}
+
 test("manager creates, configures, and deletes an agent through the real API", async ({ page }) => {
 	const agentName = `Docs ${crypto.randomUUID()}`
 	let createdAgentId: string | undefined
@@ -16,9 +25,7 @@ test("manager creates, configures, and deletes an agent through the real API", a
 
 		await expect(page.getByRole("heading", { name: web("agents.heading") })).toBeVisible()
 
-		await page.getByRole("button", { name: web("agents.create") }).click()
-		await expect(page).toHaveURL(/\/dashboard\/agent\//)
-		createdAgentId = new URL(page.url()).pathname.split("/").pop()
+		createdAgentId = await createAgent(page)
 		await expect(page.getByRole("heading", { name: web("agents.defaultName"), exact: true })).toBeVisible()
 		await expect(page.getByLabel(web("agentFields.name"))).toHaveValue(web("agents.defaultName"))
 
@@ -105,10 +112,7 @@ test("an Agent Manager creates and configures a new agent", async ({ page }) => 
 		await page.getByRole("link", { name: web("nav.agents"), exact: true }).click()
 		await expect(page).toHaveURL("/dashboard/agents")
 		await expect(page.getByRole("link", { name: /Product Advisor/ })).toBeVisible()
-		await page.getByRole("button", { name: web("agents.create") }).click()
-		await expect(page).toHaveURL(/\/dashboard\/agent\//)
-		createdAgentId = new URL(page.url()).pathname.split("/").pop()
-		await expect(page.getByLabel(web("agentFields.name"))).toBeEnabled()
+		createdAgentId = await createAgent(page)
 		await page.getByLabel(web("agentFields.name")).fill(`Created by Agent Manager ${crypto.randomUUID()}`)
 		await page.getByRole("button", { name: web("agentConfig.save") }).click()
 		await expect(page.getByText(web("agentConfig.saved"))).toBeVisible()
