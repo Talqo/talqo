@@ -1,16 +1,27 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it, spyOn } from "bun:test"
 
+import * as doclingClient from "./docling-client.ts"
+import * as repository from "./knowledge-base.repository.ts"
 import {
 	BYTES_PER_MB,
+	convertWebsite,
+	failSource,
 	InvalidFileError,
+	InvalidWebsiteError,
 	MAX_FILE_NAME_LENGTH,
 	MAX_FILE_SIZE_BYTES,
 	MAX_FILE_SIZE_MB,
+	MAX_WEBSITE_URL_LENGTH,
+	normalizeWebsiteUrl,
 	resolveRenameTarget,
 	uploadExtension,
 	validateName,
 	validateUpload,
+	websiteIngestionError,
 } from "./knowledge-base.service.ts"
+import { IngestionError } from "./knowledge-base.worker.ts"
+import * as crawler from "./website-crawler.ts"
+import { WebsiteCrawlError } from "./website-crawler.ts"
 
 describe("uploadExtension", () => {
 	it("reports allowed extensions in lower case and everything else as other", () => {
@@ -70,6 +81,127 @@ describe("validateName", () => {
 
 	it("accepts a plain file name", () => {
 		expect(() => validateName("report.pdf")).not.toThrow()
+	})
+})
+
+describe("website sources", () => {
+	it("normalizes case, paths, default ports, and fragments", () => {
+		expect(normalizeWebsiteUrl(" HTTPS://Example.COM:443/docs/../guide/#part ")).toBe("https://example.com/guide/")
+	})
+
+	it("rejects invalid schemes, credentials, and overlong addresses", () => {
+		for (const input of [
+			"",
+			"ftp://example.com/file",
+			"https://user:secret@example.com/",
+			`https://example.com/${"a".repeat(MAX_WEBSITE_URL_LENGTH)}`,
+		]) {
+			expect(() => normalizeWebsiteUrl(input)).toThrow(InvalidWebsiteError)
+		}
+	})
+
+	it("maps each safe crawler failure to an ingestion error", () => {
+		for (const reason of ["website-blocked", "website-unreachable", "website-too-large"] as const) {
+			const mapped = websiteIngestionError(new WebsiteCrawlError(reason))
+			expect(mapped).toBeInstanceOf(IngestionError)
+			expect(mapped.reason).toBe(reason)
+		}
+	})
+})
+
+function ingestionJob(kind: repository.SourceKind): repository.Job {
+	return {
+		id: crypto.randomUUID(),
+		agentId: crypto.randomUUID(),
+		name: kind === "website" ? "https://example.test/docs/" : "guide.md",
+		kind,
+		generation: 2,
+	}
+}
+
+describe("website ingestion", () => {
+	it("converts crawled HTML in order through Docling", async () => {
+		const job = ingestionJob("website")
+		const converted: Array<string> = []
+		const crawl = spyOn(crawler, "crawlWebsite").mockImplementation(async (url) => {
+			expect(url).toBe(job.name)
+			return [
+				{ url: `${job.name}index.html`, html: new TextEncoder().encode("<h1>Guide</h1>") },
+				{ url: `${job.name}faq.html`, html: new TextEncoder().encode("<h1>Returns</h1>") },
+			]
+		})
+		const chunk = spyOn(doclingClient, "chunkFile").mockImplementation(async (name, bytes) => {
+			converted.push(new TextDecoder().decode(bytes))
+			return [name]
+		})
+		try {
+			const texts = await convertWebsite(job)
+			expect(texts).toEqual(["website-page-1.html", "website-page-2.html"])
+			expect(converted).toEqual(["<h1>Guide</h1>", "<h1>Returns</h1>"])
+		} finally {
+			crawl.mockRestore()
+			chunk.mockRestore()
+		}
+	})
+
+	it("keeps safe failure reasons for crawler and conversion errors", async () => {
+		const job = ingestionJob("website")
+		const crawl = spyOn(crawler, "crawlWebsite").mockRejectedValue(new WebsiteCrawlError("website-blocked"))
+		try {
+			await expect(convertWebsite(job)).rejects.toMatchObject({ reason: "website-blocked" })
+		} finally {
+			crawl.mockRestore()
+		}
+
+		const content = spyOn(crawler, "crawlWebsite").mockResolvedValue([
+			{ url: job.name, html: new TextEncoder().encode("<h1>Guide</h1>") },
+		])
+		const chunk = spyOn(doclingClient, "chunkFile").mockRejectedValue(new Error("Docling unavailable"))
+		try {
+			await expect(convertWebsite(job)).rejects.toMatchObject({ reason: "conversion-failed" })
+		} finally {
+			content.mockRestore()
+			chunk.mockRestore()
+		}
+	})
+
+	it("logs and persists only safe failure metadata", async () => {
+		const website = ingestionJob("website")
+		const file = ingestionJob("file")
+		const failures: Array<{ job: repository.Job; reason: repository.FailureReason }> = []
+		const log = spyOn(console, "error").mockImplementation(() => {})
+		const save = spyOn(repository, "fail").mockImplementation(async (job, reason) => {
+			failures.push({ job, reason })
+		})
+
+		try {
+			await failSource(website, new IngestionError("website-blocked"))
+			await failSource(file, new Error("Sensitive upstream response"))
+			await failSource(file, new IngestionError("provider-error"))
+
+			expect(failures.map(({ reason }) => reason)).toEqual(["website-blocked", "unknown", "provider-error"])
+			expect(save).toHaveBeenCalledTimes(3)
+			expect(save).toHaveBeenNthCalledWith(2, file, "unknown")
+			expect(log.mock.calls[0]).toEqual([
+				"agent-file.embedding.failed",
+				{ agentId: website.agentId, jobId: website.id, kind: "website", reason: "website-blocked" },
+			])
+			expect(JSON.stringify(log.mock.calls)).not.toContain(website.name)
+			expect(JSON.stringify(log.mock.calls)).not.toContain("Sensitive upstream response")
+			expect(log.mock.calls[1]?.[1]).toMatchObject({
+				file: "guide.md",
+				kind: "file",
+				reason: "unknown",
+			})
+			expect(log.mock.calls[2]?.[1]).toMatchObject({
+				file: "guide.md",
+				kind: "file",
+				reason: "provider-error",
+			})
+		} finally {
+			log.mockRestore()
+			save.mockRestore()
+		}
 	})
 })
 

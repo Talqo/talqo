@@ -10,6 +10,7 @@ const AGENT_ID = "11111111-1111-4111-8111-111111111111"
 const SERVER_ID = "22222222-2222-4222-8222-222222222222"
 const USER_ID = "33333333-3333-4333-8333-333333333333"
 const ROLE_ID = "44444444-4444-4444-8444-444444444444"
+const WEBSITE_ID = "55555555-5555-4555-8555-555555555555"
 
 function probe(write?: (event: WideEvent) => void) {
 	const logged: Array<WideEvent> = []
@@ -21,6 +22,7 @@ function probe(write?: (event: WideEvent) => void) {
 		return c.json({ ok: true })
 	})
 	app.get("/agents/:agentId/mcp-servers/:serverId", (c) => c.body(null))
+	app.get("/agents/:agentId/websites/:websiteId", (c) => c.body(null))
 	app.get("/users/:userId", (c) => c.body(null))
 	app.get("/roles/:roleId", (c) => c.body(null))
 	app.post("/denied", (c) => problemResponse(c, PROBLEM_CODES.PERMISSION_DENIED, HTTP_STATUS.FORBIDDEN))
@@ -74,6 +76,13 @@ describe("wide events", () => {
 		expect(logged[0]).toMatchObject({ "agent.id": AGENT_ID, "mcp.server.id": SERVER_ID })
 		expect(logged[1]).toMatchObject({ "target.user.id": USER_ID })
 		expect(logged[2]).toMatchObject({ "role.id": ROLE_ID })
+	})
+
+	it("records website IDs from route parameters", async () => {
+		const { app, logged } = probe()
+		await app.request(`/agents/${AGENT_ID}/websites/${WEBSITE_ID}`)
+
+		expect(logged[0]).toMatchObject({ "agent.id": AGENT_ID, "website.id": WEBSITE_ID })
 	})
 
 	it("drops route parameters that are not IDs", async () => {

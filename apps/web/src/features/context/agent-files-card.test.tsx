@@ -3,7 +3,8 @@ import type { QueryClient } from "@/testing/component-harness"
 import type { QueryObserverOptions } from "@tanstack/react-query"
 
 import { json } from "@/testing/api-responses"
-import { act, createTestHarness, QueryClientProvider, type Root } from "@/testing/component-harness"
+import { act, createTestHarness, QueryClientProvider, type Root, settle } from "@/testing/component-harness"
+import { click, findButton, findElement as element, typeInto } from "@/testing/dom"
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test"
 
 const { AgentFilesCard } = await import("./agent-files-card")
@@ -71,14 +72,6 @@ async function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Re
 	throw new Error(`unexpected request ${method} ${url}`)
 }
 
-async function settle() {
-	await act(async () => {
-		await new Promise((resolve) => {
-			setTimeout(resolve, 0)
-		})
-	})
-}
-
 async function renderCard(canManage = false) {
 	await act(async () =>
 		root.render(
@@ -131,32 +124,8 @@ function dropzone(): HTMLButtonElement {
 	return found
 }
 
-function element<T extends Element>(selector: string): T {
-	const found = document.querySelector<T>(selector)
-	if (!found) throw new Error(`${selector} not rendered`)
-	return found
-}
-
 function dialogButton(label: string, role: "dialog" | "alertdialog"): HTMLButtonElement {
-	const dialog = element<HTMLElement>(`[role="${role}"]`)
-	const found = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
-		(candidate) => candidate.textContent?.trim() === label,
-	)
-	if (!found) throw new Error(`button ${label} not rendered`)
-	return found
-}
-
-async function click(target: HTMLElement) {
-	await act(async () => target.click())
-	await settle()
-}
-
-async function replaceInputValue(input: HTMLInputElement, value: string) {
-	await act(async () => {
-		const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
-		valueSetter?.call(input, value)
-		input.dispatchEvent(new Event("input", { bubbles: true }))
-	})
+	return findButton(label, element<HTMLElement>(`[role="${role}"]`))
 }
 
 beforeEach(() => {
@@ -399,10 +368,10 @@ describe("AgentFilesCard for a managing operator", () => {
 		expect(element<HTMLElement>('[role="dialog"]').textContent).toContain(
 			t("agentFiles.renameExtensionKept", { extension: ".md" }),
 		)
-		await replaceInputValue(input, "   ")
+		await typeInto(input, "   ")
 		await settle()
 		expect(dialogButton(t("agentFiles.renameSave"), "dialog").disabled).toBe(true)
-		await replaceInputValue(input, "  renamed  ")
+		await typeInto(input, "  renamed  ")
 
 		await click(dialogButton(t("agentFiles.renameSave"), "dialog"))
 
@@ -595,7 +564,7 @@ describe("AgentFilesCard for a managing operator", () => {
 		await renderCard(true)
 		await click(element<HTMLButtonElement>(`button[aria-label="${t("agentFiles.rename", { name: FILE.name })}"]`))
 		const input = element<HTMLInputElement>("#rename-file-name")
-		await replaceInputValue(input, "   ")
+		await typeInto(input, "   ")
 
 		const submit = new Event("submit", { bubbles: true, cancelable: true })
 		await act(async () => input.closest("form")?.dispatchEvent(submit))

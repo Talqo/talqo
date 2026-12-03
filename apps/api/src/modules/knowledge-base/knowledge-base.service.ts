@@ -3,8 +3,9 @@ import type { ReservedSql } from "postgres"
 import { env } from "@/config/env.ts"
 import { ApiError, PROBLEM_CODES } from "@/http/problem.ts"
 import { HTTP_STATUS } from "@/http/status.ts"
-import { isForeignKeyViolation } from "@/lib/pg-error.ts"
+import { isForeignKeyViolation, isUniqueViolation } from "@/lib/pg-error.ts"
 import * as aiProvider from "@/modules/ai-provider/ai-provider.service.ts"
+import * as roles from "@/modules/roles/roles.service.ts"
 import { constants as fsConstants } from "node:fs"
 import { copyFile, mkdir, readdir, readFile, rm, stat, unlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -13,7 +14,14 @@ import { z } from "zod"
 
 import { chunkFile } from "./docling-client.ts"
 import * as repository from "./knowledge-base.repository.ts"
-import { IngestionError, processPendingFiles } from "./knowledge-base.worker.ts"
+import { IngestionError, processPendingSources } from "./knowledge-base.worker.ts"
+import {
+	canonicalWebsiteUrl,
+	crawlWebsite,
+	MAX_WEBSITE_PAGES,
+	MAX_WEBSITE_URL_LENGTH,
+	WebsiteCrawlError,
+} from "./website-crawler.ts"
 
 /* eslint-disable no-magic-numbers */
 export const MAX_FILE_SIZE_MB = 10
@@ -24,6 +32,7 @@ const MULTIPART_MARGIN_BYTES = 1024 * 1024
 
 export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * BYTES_PER_MB
 export const MAX_UPLOAD_BODY_BYTES = MAX_FILE_SIZE_BYTES + MULTIPART_MARGIN_BYTES
+export { MAX_WEBSITE_PAGES, MAX_WEBSITE_URL_LENGTH }
 
 export const ALLOWED_EXTENSIONS = [".docx", ".md", ".pdf", ".txt"] as const
 export type AllowedExtension = (typeof ALLOWED_EXTENSIONS)[number]
@@ -60,6 +69,14 @@ type StoredFile = {
 }
 export type IndexedFile = StoredFile & {
 	embeddingStatus: repository.FileStatus
+	embeddingError: repository.FileFailureReason | null
+}
+
+export type IndexedWebsite = {
+	id: string
+	url: string
+	createdAt: Date
+	embeddingStatus: repository.FileStatus
 	embeddingError: repository.FailureReason | null
 }
 
@@ -81,6 +98,27 @@ export class InvalidFileError extends ApiError {
 class FileTooLargeError extends ApiError {
 	constructor(message?: string, options?: ErrorOptions) {
 		super(PROBLEM_CODES.PAYLOAD_TOO_LARGE, HTTP_STATUS.PAYLOAD_TOO_LARGE, message, undefined, options)
+	}
+}
+
+export class InvalidWebsiteError extends ApiError {
+	constructor(message?: string, options?: ErrorOptions) {
+		super(PROBLEM_CODES.AGENT_WEBSITE_INVALID, HTTP_STATUS.BAD_REQUEST, message, undefined, options)
+	}
+}
+class DuplicateWebsiteError extends ApiError {
+	constructor(message?: string, options?: ErrorOptions) {
+		super(PROBLEM_CODES.AGENT_WEBSITE_DUPLICATE, HTTP_STATUS.CONFLICT, message, undefined, options)
+	}
+}
+class WebsiteNotFoundError extends ApiError {
+	constructor(message?: string, options?: ErrorOptions) {
+		super(PROBLEM_CODES.AGENT_WEBSITE_NOT_FOUND, HTTP_STATUS.NOT_FOUND, message, undefined, options)
+	}
+}
+class WebsiteNotRefreshableError extends ApiError {
+	constructor(message?: string, options?: ErrorOptions) {
+		super(PROBLEM_CODES.AGENT_WEBSITE_NOT_REFRESHABLE, HTTP_STATUS.CONFLICT, message, undefined, options)
 	}
 }
 
@@ -261,12 +299,20 @@ export async function rename(agentId: string, oldName: string, newName: string):
 		await repository.rename(agentId, oldName, newName)
 	} catch (error) {
 		await renameFile(agentId, newName, oldName).catch((compensationError: unknown) =>
-			console.error("agent-file.rename.compensation_failed", { agentId, newName, compensationError }),
+			console.error("agent-file.rename.compensation_failed", {
+				agentId,
+				newName,
+				compensationError,
+			}),
 		)
 		throw error
 	}
 	const status = (await repository.statuses(agentId)).get(newName)
-	return { ...file, embeddingStatus: status?.status ?? "pending", embeddingError: status?.error ?? null }
+	return {
+		...file,
+		embeddingStatus: status?.status ?? "pending",
+		embeddingError: status?.error ?? null,
+	}
 }
 
 export async function deleteFile(agentId: string, name: string): Promise<void> {
@@ -282,6 +328,55 @@ export async function deleteFile(agentId: string, name: string): Promise<void> {
 export async function retryEmbedding(agentId: string, name: string): Promise<void> {
 	await requireFile(agentId, name)
 	if (!(await repository.retry(agentId, name))) throw new FileNotRetryableError("File is not in a failed state")
+}
+
+export function normalizeWebsiteUrl(input: string): string {
+	try {
+		return canonicalWebsiteUrl(input)
+	} catch (error) {
+		if (error instanceof WebsiteCrawlError) {
+			throw new InvalidWebsiteError(`Use a public HTTP(S) address no longer than ${MAX_WEBSITE_URL_LENGTH} characters`)
+		}
+		throw error
+	}
+}
+
+function toIndexedWebsite(website: repository.StoredWebsite): IndexedWebsite {
+	return {
+		id: website.id,
+		url: website.name,
+		createdAt: website.createdAt,
+		embeddingStatus: website.status,
+		embeddingError: website.error,
+	}
+}
+
+export async function addWebsite(actor: roles.Actor, agentId: string, input: string): Promise<IndexedWebsite> {
+	await roles.requireAgentPermission(actor.id, agentId, roles.AgentPermission.AgentManage)
+	const url = normalizeWebsiteUrl(input)
+	try {
+		return toIndexedWebsite(await repository.insertWebsite(agentId, url))
+	} catch (error) {
+		if (isUniqueViolation(error)) throw new DuplicateWebsiteError("This website was already added")
+		throw error
+	}
+}
+
+export async function listWebsites(actor: roles.Actor, agentId: string): Promise<Array<IndexedWebsite>> {
+	await roles.requireAgentPermission(actor.id, agentId, roles.AgentPermission.AgentRead)
+	return (await repository.listWebsites(agentId)).map(toIndexedWebsite)
+}
+
+export async function refreshWebsite(actor: roles.Actor, agentId: string, websiteId: string): Promise<void> {
+	await roles.requireAgentPermission(actor.id, agentId, roles.AgentPermission.AgentManage)
+	if (await repository.refreshWebsite(agentId, websiteId)) return
+	if (!(await repository.findWebsite(agentId, websiteId))) throw new WebsiteNotFoundError("Website not found")
+	throw new WebsiteNotRefreshableError("Only ready or failed websites can be refreshed")
+}
+
+export async function deleteWebsite(actor: roles.Actor, agentId: string, websiteId: string): Promise<void> {
+	await roles.requireAgentPermission(actor.id, agentId, roles.AgentPermission.AgentManage)
+	if (!(await repository.removeWebsite(agentId, websiteId))) throw new WebsiteNotFoundError("Website not found")
 }
 
 const RETRIEVAL_TOP_K = 5
@@ -330,10 +425,37 @@ export async function reconcileDanglingRows(): Promise<void> {
 	)
 	if (!missing.length) return
 	await Promise.all(missing.map((row) => repository.remove(row.agentId, row.name)))
-	console.error("agent-file.recovery.dangling_rows_removed", { scanned: rows.length, removed: missing.length })
+	console.error("agent-file.recovery.dangling_rows_removed", {
+		scanned: rows.length,
+		removed: missing.length,
+	})
+}
+
+export function websiteIngestionError(error: WebsiteCrawlError): IngestionError {
+	return new IngestionError(error.reason, { cause: error })
+}
+
+export async function convertWebsite(job: repository.Job): Promise<Array<string>> {
+	let pages: Awaited<ReturnType<typeof crawlWebsite>>
+	try {
+		pages = await crawlWebsite(job.name)
+	} catch (error) {
+		if (error instanceof WebsiteCrawlError) throw websiteIngestionError(error)
+		throw error
+	}
+	const texts: Array<string> = []
+	for (const [pageIndex, page] of pages.entries()) {
+		try {
+			texts.push(...(await chunkFile(`website-page-${pageIndex + 1}.html`, page.html, env.TALQO_DOCLING_URL)))
+		} catch (error) {
+			throw new IngestionError("conversion-failed", { cause: error })
+		}
+	}
+	return texts
 }
 
 async function convert(job: repository.Job): Promise<Array<string>> {
+	if (job.kind === "website") return convertWebsite(job)
 	try {
 		return await chunkFile(job.name, await get(job.agentId, job.name), env.TALQO_DOCLING_URL)
 	} catch (error) {
@@ -343,7 +465,7 @@ async function convert(job: repository.Job): Promise<Array<string>> {
 
 type WorkerConnection = ReservedSql
 type EmbeddingOperation = Awaited<ReturnType<typeof aiProvider.prepareEmbeddingOperation>>
-type IngestionDependencies = Parameters<typeof processPendingFiles<repository.Job>>[0]
+type IngestionDependencies = Parameters<typeof processPendingSources<repository.Job>>[0]
 
 async function acquireWorkerLock(connection: WorkerConnection): Promise<boolean> {
 	const result = await connection<
@@ -354,6 +476,13 @@ async function acquireWorkerLock(connection: WorkerConnection): Promise<boolean>
 
 async function unlockWorker(connection: WorkerConnection): Promise<void> {
 	await connection`SELECT pg_advisory_unlock(${WORKER_LOCK_KEY.toString()}::bigint)`
+}
+
+export async function failSource(job: repository.Job, error: unknown): Promise<void> {
+	const reason = error instanceof IngestionError ? error.reason : "unknown"
+	const payload = { agentId: job.agentId, jobId: job.id, kind: job.kind, reason }
+	console.error("agent-file.embedding.failed", job.kind === "file" ? { ...payload, file: job.name } : payload)
+	await repository.fail(job, reason)
 }
 
 async function currentEmbeddingKey(): Promise<string | undefined> {
@@ -392,10 +521,7 @@ function ingestionDependencies(model: EmbeddingOperation, connection: WorkerConn
 			await repository.complete(job, model.key, chunks)
 			return true
 		},
-		fail: async (job, error) => {
-			console.error("agent-file.embedding.failed", { agentId: job.agentId, file: job.name, error })
-			await repository.fail(job, error instanceof IngestionError ? error.reason : "unknown")
-		},
+		fail: failSource,
 	}
 }
 
@@ -404,9 +530,12 @@ function logWorkerFailure(error: unknown): void {
 }
 
 async function runIngestionBatch(connection: WorkerConnection): Promise<void> {
-	const model = await aiProvider.prepareEmbeddingOperation({ timeoutMs: EMBEDDING_TIMEOUT_MS, background: true })
+	const model = await aiProvider.prepareEmbeddingOperation({
+		timeoutMs: EMBEDDING_TIMEOUT_MS,
+		background: true,
+	})
 	await repository.reindexChanged(model.key)
-	await processPendingFiles(ingestionDependencies(model, connection))
+	await processPendingSources(ingestionDependencies(model, connection))
 }
 
 async function processIngestionBatch(connection: WorkerConnection): Promise<void> {

@@ -8,6 +8,12 @@ export function findButton(label: string, scope: ParentNode = document): HTMLBut
 	return found
 }
 
+export function findElement<T extends Element>(selector: string, scope: ParentNode = document): T {
+	const element = scope.querySelector<T>(selector)
+	if (!element) throw new Error(`${selector} not rendered`)
+	return element
+}
+
 export function findCombobox(label: string, scope: ParentNode = document): HTMLElement {
 	const element = scope.querySelector<HTMLElement>(`[role=combobox][aria-label="${label}"]`)
 	if (!element) throw new Error(`${label} combobox not rendered`)
