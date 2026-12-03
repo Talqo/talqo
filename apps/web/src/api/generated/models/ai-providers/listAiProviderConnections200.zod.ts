@@ -20,7 +20,7 @@ export const listAiProviderConnections200ConnectionsItemRevisionMax = 2147483646
 export const ListAiProviderConnections200 = zod.object({
   "connections": zod.array(zod.object({
   "name": zod.string().min(1).max(listAiProviderConnections200ConnectionsItemNameMax),
-  "providerId": zod.enum(['openai', 'anthropic', 'google', 'mistral', 'azure', 'amazon-bedrock', 'openai-compatible']),
+  "providerId": zod.enum(['openai', 'anthropic', 'google', 'mistral', 'azure', 'amazon-bedrock', 'opencode-go', 'openai-compatible']),
   "authMode": zod.enum(['static', 'deployment-identity']),
   "settings": zod.record(zod.string(), zod.string().max(listAiProviderConnections200ConnectionsItemSettingsMaxOne)),
   "concurrencyLimit": zod.int().min(listAiProviderConnections200ConnectionsItemConcurrencyLimitMin).max(listAiProviderConnections200ConnectionsItemConcurrencyLimitMax),

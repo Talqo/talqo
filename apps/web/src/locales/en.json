@@ -221,7 +221,8 @@
 			"google": "Google Gemini",
 			"mistral": "Mistral",
 			"openai": "OpenAI",
-			"openaiCompatible": "OpenAI-compatible"
+			"openaiCompatible": "OpenAI-compatible",
+			"opencodeGo": "OpenCode Go"
 		},
 		"providersDescription": "Manage connections and credentials in one place.",
 		"providersEmptyDescription": "Add a provider to choose models.",

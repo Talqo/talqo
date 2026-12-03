@@ -225,7 +225,8 @@
 			"google": "Google Gemini",
 			"mistral": "Mistral",
 			"openai": "OpenAI",
-			"openaiCompatible": "Kompatibilní s OpenAI"
+			"openaiCompatible": "Kompatibilní s OpenAI",
+			"opencodeGo": "OpenCode Go"
 		},
 		"providersDescription": "Spravujte připojení a přihlašovací údaje na jednom místě.",
 		"providersEmptyDescription": "Přidejte poskytovatele a vyberte modely.",

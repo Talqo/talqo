@@ -83,30 +83,35 @@ async function expectSafeTail(instance: ReturnType<typeof customService>, assist
 function service(outputs: Array<string> = ["answer"], policy: { dailyLimit?: number; concurrencyLimit?: number } = {}) {
 	let call = 0
 	const prompts: Array<Array<ModelMessage>> = []
+	const sessions: Array<string> = []
 	return {
 		prompts,
+		sessions,
 		service: createConversationService({
 			dailyLimit: policy.dailyLimit ?? 100,
 			concurrencyLimit: policy.concurrencyLimit ?? 2,
 			maxInputCharacters: 400_000,
 			maxOutputTokens: 100,
 			timeoutMs: 10_000,
-			prepare: async (input) => ({
-				provider: "openai-compatible",
-				model: "fake-model",
-				async *invoke() {
-					prompts.push(input.messages)
-					yield { type: "text", text: outputs[call] ?? "answer" } as const
-					call += 1
-					yield {
-						type: "finish",
-						outcome: "completed",
-						provider: "openai-compatible",
-						model: "fake-model",
-						usage: { inputTokens: 8, outputTokens: 2 },
-					} as const
-				},
-			}),
+			prepare: async (input) => {
+				sessions.push(input.sessionId)
+				return {
+					provider: "openai-compatible",
+					model: "fake-model",
+					async *invoke() {
+						prompts.push(input.messages)
+						yield { type: "text", text: outputs[call] ?? "answer" } as const
+						call += 1
+						yield {
+							type: "finish",
+							outcome: "completed",
+							provider: "openai-compatible",
+							model: "fake-model",
+							usage: { inputTokens: 8, outputTokens: 2 },
+						} as const
+					},
+				}
+			},
 		}),
 	}
 }
@@ -699,6 +704,24 @@ describe("conversation lifecycle", () => {
 		} finally {
 			search.mockRestore()
 		}
+	})
+
+	it("gives providers a stable opaque session id instead of the chat credential", async () => {
+		const { createdEmbed } = await fixture()
+		const instance = service()
+		await sendAndCollectEvents(instance.service, createdEmbed.embedToken)
+		const second = await instance.service.send({
+			embedToken: createdEmbed.embedToken,
+			credential: CREDENTIAL_1,
+			requestId: REQUEST_2,
+			text: "again",
+			networkHash: "network-a",
+		})
+		await second.done
+
+		expect(instance.sessions).toHaveLength(2)
+		expect(instance.sessions[0]).not.toBe(CREDENTIAL_1)
+		expect(instance.sessions[1]).toBe(instance.sessions[0])
 	})
 
 	it("deduplicates identical requests, rejects conflicting text, and sends complete history", async () => {

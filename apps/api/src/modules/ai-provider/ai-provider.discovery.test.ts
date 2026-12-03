@@ -139,6 +139,27 @@ describe("discoverModels", () => {
 		expect(requestedUrl).toBe("http://models.internal/v1/models")
 	})
 
+	it("uses the fixed OpenCode Go endpoint with bearer credentials", async () => {
+		let seen: { headers: Headers; url: string } | undefined
+		const fetcher: ModelDiscoveryFetch = async (input, init) => {
+			seen = { headers: new Headers(init?.headers), url: fetchUrl(input) }
+			return new Response(JSON.stringify({ data: [] }))
+		}
+
+		await discoverModels(
+			{
+				providerId: "opencode-go",
+				authMode: "static",
+				settings: { baseURL: "http://models.internal/v1/" },
+				credentials: { apiKey: "go-key" },
+			},
+			fetcher,
+		)
+
+		expect(seen?.url).toBe("https://opencode.ai/inference/go/openai/v1/models")
+		expect(seen?.headers.get("authorization")).toBe("Bearer go-key")
+	})
+
 	it("rejects a non-HTTP provider endpoint before sending credentials", async () => {
 		let requestedUrl = ""
 		const fetcher: ModelDiscoveryFetch = async (input) => {

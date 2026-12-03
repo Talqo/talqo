@@ -48,6 +48,7 @@ export type ToolBinding = { names: Map<string, ToolIdentity>; tools: ToolSet }
 export type PrepareTextOperationInput = {
 	maxOutputTokens: number
 	messages: Array<ModelMessage>
+	sessionId: string
 	timeoutMs: number
 }
 
@@ -103,6 +104,12 @@ function embeddingKey(connection: StoredConnection, selection: ModelSelection) {
 function operationSignal(signal: AbortSignal | undefined, timeoutMs: number) {
 	const timeout = AbortSignal.timeout(timeoutMs)
 	return signal ? AbortSignal.any([signal, timeout]) : timeout
+}
+
+function draftFailureOutcome(signal: AbortSignal, callerSignal?: AbortSignal): "rejected" | "timeout" | "cancelled" {
+	if (callerSignal?.aborted) return "cancelled"
+	if (signal.aborted) return "timeout"
+	return "rejected"
 }
 
 function splitInstructions(messages: Array<ModelMessage>) {
@@ -371,6 +378,52 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		}
 	}
 
+	async function testDraftText(selection: ModelSelection, signal: AbortSignal) {
+		const { connection, credentials } = await resolve(selection, "text")
+		const model = createProviderModel({
+			...connection,
+			credentials,
+			modelId: selection.modelId,
+			role: "text",
+			sessionId: crypto.randomUUID(),
+		})
+		const releaseOperation = admission.retain(connection.id)
+		try {
+			await generateText({
+				model: admittedTextModel(model, { admission, connectionId: connection.id, signal }),
+				prompt: "Reply OK.",
+				maxOutputTokens: TEST_OUTPUT_TOKENS,
+				maxRetries: 2,
+				abortSignal: signal,
+				...reasoningOptions(connection.providerId, selection.reasoningEffort),
+			})
+		} finally {
+			releaseOperation()
+		}
+	}
+
+	async function testDraftEmbedding(selection: ModelSelection, signal: AbortSignal) {
+		const operation = await preparedEmbedding(selection, { timeoutMs: TEST_TIMEOUT_MS })
+		await operation.embed("Configuration test", signal)
+	}
+
+	async function testDraftRole(
+		role: "text" | "embedding" | "smallText",
+		selection: ModelSelection,
+		signal: AbortSignal,
+		callerSignal?: AbortSignal,
+	): Promise<"success" | "rejected" | "timeout" | "cancelled"> {
+		if (callerSignal?.aborted) return "cancelled"
+		if (signal.aborted) return "timeout"
+		try {
+			if (role === "embedding") await testDraftEmbedding(selection, signal)
+			else await testDraftText(selection, signal)
+			return "success"
+		} catch {
+			return draftFailureOutcome(signal, callerSignal)
+		}
+	}
+
 	return {
 		getProviders() {
 			return PROVIDER_DEFINITIONS.map((provider) => ({
@@ -462,49 +515,16 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		},
 		async testConfiguration(input: ModelDraft, callerSignal?: AbortSignal) {
 			await validateDraft(input)
-			const results = await Promise.all(
-				(["text", "embedding", "smallText"] as const).flatMap((role) => {
-					const selection = input[role]
-					if (!selection) return []
-					return [
-						(async () => {
-							const signal = operationSignal(callerSignal, TEST_TIMEOUT_MS)
-							try {
-								if (role === "embedding") {
-									const operation = await preparedEmbedding(selection, { timeoutMs: TEST_TIMEOUT_MS })
-									await operation.embed("Configuration test", signal)
-								} else {
-									const { connection, credentials } = await resolve(selection, "text")
-									const model = createProviderModel({
-										...connection,
-										credentials,
-										modelId: selection.modelId,
-										role: "text",
-									})
-									const releaseOperation = admission.retain(connection.id)
-									try {
-										await generateText({
-											model: admittedTextModel(model, { admission, connectionId: connection.id, signal }),
-											prompt: "Reply OK.",
-											maxOutputTokens: TEST_OUTPUT_TOKENS,
-											maxRetries: 2,
-											abortSignal: signal,
-											...reasoningOptions(connection.providerId, selection.reasoningEffort),
-										})
-									} finally {
-										releaseOperation()
-									}
-								}
-								return { role, outcome: "success" as const }
-							} catch {
-								if (callerSignal?.aborted) return { role, outcome: "cancelled" as const }
-								if (signal.aborted) return { role, outcome: "timeout" as const }
-								return { role, outcome: "rejected" as const }
-							}
-						})(),
-					]
-				}),
-			)
+			const signal = operationSignal(callerSignal, TEST_TIMEOUT_MS)
+			const results: Array<{
+				role: "text" | "embedding" | "smallText"
+				outcome: "success" | "rejected" | "timeout" | "cancelled"
+			}> = []
+			for (const role of ["text", "embedding", "smallText"] as const) {
+				const selection = input[role]
+				if (!selection) continue
+				results.push({ role, outcome: await testDraftRole(role, selection, signal, callerSignal) })
+			}
 			return { results }
 		},
 		async prepareEmbeddingOperation(options?: { timeoutMs?: number; background?: boolean }) {
@@ -517,7 +537,13 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		async prepareTextOperation(input: PrepareTextOperationInput) {
 			try {
 				const { connection, credentials, selection } = await resolve((await repository.find()).text, "text")
-				const model = createProviderModel({ ...connection, credentials, modelId: selection.modelId, role: "text" })
+				const model = createProviderModel({
+					...connection,
+					credentials,
+					modelId: selection.modelId,
+					role: "text",
+					sessionId: input.sessionId,
+				})
 				return {
 					provider: connection.providerId,
 					model: selection.modelId,

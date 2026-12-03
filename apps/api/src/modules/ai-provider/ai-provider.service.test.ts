@@ -58,26 +58,35 @@ function memoryService() {
 
 const requests: Array<Record<string, unknown>> = []
 let failures = 0
+let inFlight = 0
+let peakInFlight = 0
 const server = Bun.serve({
 	port: 0,
 	async fetch(request) {
-		const body = (await request.json()) as Record<string, unknown>
-		requests.push(body)
-		if (failures-- > 0)
-			return Response.json({ error: { message: "temporary" } }, { status: 429, headers: { "retry-after-ms": "1" } })
-		if (request.url.endsWith("/embeddings"))
+		inFlight += 1
+		peakInFlight = Math.max(peakInFlight, inFlight)
+		try {
+			await Bun.sleep(5)
+			const body = (await request.json()) as Record<string, unknown>
+			requests.push(body)
+			if (failures-- > 0)
+				return Response.json({ error: { message: "temporary" } }, { status: 429, headers: { "retry-after-ms": "1" } })
+			if (request.url.endsWith("/embeddings"))
+				return Response.json({
+					data: [{ embedding: [0.1, 0.2], index: 0 }],
+					usage: { prompt_tokens: 2, total_tokens: 2 },
+				})
 			return Response.json({
-				data: [{ embedding: [0.1, 0.2], index: 0 }],
-				usage: { prompt_tokens: 2, total_tokens: 2 },
+				id: "test",
+				object: "chat.completion",
+				created: 1,
+				model: "test-model",
+				choices: [{ index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
+				usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
 			})
-		return Response.json({
-			id: "test",
-			object: "chat.completion",
-			created: 1,
-			model: "test-model",
-			choices: [{ index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
-			usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-		})
+		} finally {
+			inFlight -= 1
+		}
 	},
 })
 afterAll(() => server.stop(true))
@@ -107,6 +116,7 @@ async function textOperationAt(baseURL: string) {
 	return service.prepareTextOperation({
 		messages: [{ role: "user", content: "Hello" }],
 		maxOutputTokens: 20,
+		sessionId: "conversation-id",
 		timeoutMs: 2000,
 	})
 }
@@ -146,6 +156,7 @@ async function toolOperation(
 	return service.prepareTextOperation({
 		messages: [{ role: "user", content: "Look up" }],
 		maxOutputTokens: 50,
+		sessionId: "conversation-id",
 		timeoutMs: 2000,
 	})
 }
@@ -362,6 +373,7 @@ describe("AI provider service", () => {
 				const operation = await service.prepareTextOperation({
 					messages: [{ role: "user", content: "Go" }],
 					maxOutputTokens: 10,
+					sessionId: "conversation-id",
 					timeoutMs: 30_000,
 				})
 				for await (const event of operation.invoke(new AbortController().signal, {
@@ -467,6 +479,63 @@ describe("AI provider service", () => {
 		expect(requests.filter((request) => request.reasoning_effort === "custom-effort").length).toBeGreaterThanOrEqual(1)
 		expect(requests).toHaveLength(3)
 		expect((await service.getConfiguration()).revision).toBe(0)
+	})
+
+	it("tests every role in sequence so one provider burst cannot reject the rest", async () => {
+		const { service } = memoryService()
+		const connection = await service.createConnection(connectionInput)
+		const input = draft(connection.id)
+		input.smallText = { ...input.text, modelId: "small" }
+		inFlight = 0
+		peakInFlight = 0
+		const result = await service.testConfiguration(input)
+		expect(result.results).toEqual([
+			{ role: "text", outcome: "success" },
+			{ role: "embedding", outcome: "success" },
+			{ role: "smallText", outcome: "success" },
+		])
+		expect(peakInFlight).toBe(1)
+	})
+
+	it("shares one timeout across draft probes and skips calls after it expires", async () => {
+		const { service } = memoryService()
+		const connection = await service.createConnection(connectionInput)
+		const input = draft(connection.id)
+		input.smallText = { ...input.text, modelId: "small" }
+		requests.length = 0
+		const timeout = AbortSignal.timeout
+		let calls = 0
+		AbortSignal.timeout = () => {
+			calls++
+			return AbortSignal.abort(new DOMException("Timed out", "TimeoutError"))
+		}
+		try {
+			const result = await service.testConfiguration(input)
+			expect(result.results).toEqual([
+				{ role: "text", outcome: "timeout" },
+				{ role: "embedding", outcome: "timeout" },
+				{ role: "smallText", outcome: "timeout" },
+			])
+			expect(calls).toBe(1)
+			expect(requests).toHaveLength(0)
+		} finally {
+			AbortSignal.timeout = timeout
+		}
+	})
+
+	it("skips draft probes when the caller has already cancelled", async () => {
+		const { service } = memoryService()
+		const connection = await service.createConnection(connectionInput)
+		const input = draft(connection.id)
+		input.smallText = { ...input.text, modelId: "small" }
+		requests.length = 0
+		const result = await service.testConfiguration(input, AbortSignal.abort())
+		expect(result.results).toEqual([
+			{ role: "text", outcome: "cancelled" },
+			{ role: "embedding", outcome: "cancelled" },
+			{ role: "smallText", outcome: "cancelled" },
+		])
+		expect(requests).toHaveLength(0)
 	})
 
 	it("tests an explicit small model and reports safe failures without returning provider data", async () => {

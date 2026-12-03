@@ -2671,6 +2671,7 @@
                               "mistral",
                               "azure",
                               "amazon-bedrock",
+                              "opencode-go",
                               "openai-compatible"
                             ]
                           },
@@ -2863,6 +2864,7 @@
                               "mistral",
                               "azure",
                               "amazon-bedrock",
+                              "opencode-go",
                               "openai-compatible"
                             ]
                           },
@@ -3030,6 +3032,7 @@
                       "mistral",
                       "azure",
                       "amazon-bedrock",
+                      "opencode-go",
                       "openai-compatible"
                     ]
                   },
@@ -3094,6 +3097,7 @@
                         "mistral",
                         "azure",
                         "amazon-bedrock",
+                        "opencode-go",
                         "openai-compatible"
                       ]
                     },
@@ -3269,6 +3273,7 @@
                       "mistral",
                       "azure",
                       "amazon-bedrock",
+                      "opencode-go",
                       "openai-compatible"
                     ]
                   },
@@ -3339,6 +3344,7 @@
                         "mistral",
                         "azure",
                         "amazon-bedrock",
+                        "opencode-go",
                         "openai-compatible"
                       ]
                     },
