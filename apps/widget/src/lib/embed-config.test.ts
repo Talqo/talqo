@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test"
 
-import { apiOrigin, appearanceFromDataset, mergeAppearance } from "./embed-config"
+import { apiOrigin, appearanceFromDataset, isPageContextEnabled, mergeAppearance } from "./embed-config"
 
 await import("@/test-setup")
 
@@ -54,6 +54,17 @@ describe("appearanceFromDataset", () => {
 			theme: "neon",
 			language: "xx",
 		})
+	})
+})
+
+describe("isPageContextEnabled", () => {
+	test("defaults on unless explicitly set to false", () => {
+		expect(isPageContextEnabled(undefined)).toBe(true)
+		expect(isPageContextEnabled({})).toBe(true)
+		expect(isPageContextEnabled({ talqoPageContext: "" })).toBe(true)
+		expect(isPageContextEnabled({ talqoPageContext: "other" })).toBe(true)
+		expect(isPageContextEnabled({ talqoPageContext: "true" })).toBe(true)
+		expect(isPageContextEnabled({ talqoPageContext: "false" })).toBe(false)
 	})
 })
 

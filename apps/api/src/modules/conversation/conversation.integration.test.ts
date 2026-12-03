@@ -333,6 +333,37 @@ describe("conversation lifecycle", () => {
 		).rejects.toBeInstanceOf(SessionUnauthorizedError)
 	})
 
+	it("persists site context as an ordinary user message", async () => {
+		const { createdEmbed } = await fixture()
+		const instance = service()
+		const search = spyOn(knowledge, "searchKnowledge").mockResolvedValue([])
+		const question = "where is my order?"
+		const text = `Site context:\nCurrent page path: /${"orders/".repeat(20)}\n\n---\n${question}`
+		try {
+			const sent = await instance.service.send({
+				embedToken: createdEmbed.embedToken,
+				credential: CREDENTIAL_1,
+				requestId: REQUEST_1,
+				text,
+				networkHash: "network-a",
+			})
+			await sent.done
+
+			expect(instance.prompts[0]?.at(-1)).toEqual({ role: "user", content: text })
+			expect((await instance.service.getSession(CREDENTIAL_1)).messages.map((message) => message.text)).toEqual([
+				text,
+				"answer",
+			])
+			const [summary] = (await listConversations({ page: 1 }, await testAdminId())).conversations
+			if (!summary) throw new Error("Expected a conversation")
+			expect(summary.preview).toBe(question)
+			const transcript = await getConversationTranscript(summary.id, await testAdminId())
+			expect(transcript.messages.map((message) => message.text)).toEqual([text, "answer"])
+		} finally {
+			search.mockRestore()
+		}
+	})
+
 	it("deduplicates identical requests, rejects conflicting text, and sends complete history", async () => {
 		const { createdEmbed } = await fixture()
 		const instance = service(["one", "two"])
