@@ -64,7 +64,7 @@ function waitForRelease(signal: AbortSignal, pendingStreams: Array<PendingStream
 }
 
 function answerFor(messages: Array<ChatMessage>): { chunks: Array<string>; delayed: boolean } {
-	const latest = text(messages.at(-1))
+	const latest = text(messages.at(-1)).replace(/^Site context:\nCurrent page path: \/[^\n]*\n\n---\n/, "")
 	if (latest === "Give me the first answer") return { chunks: ["First streame", "d answer", "."], delayed: true }
 	if (latest === "Where is my order?") return { chunks: ["It ships **tomorrow**."], delayed: false }
 	if (latest === "Stream until I cancel") {
