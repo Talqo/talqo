@@ -5,6 +5,8 @@ description: Connect text and embedding models to a self-hosted Talqo deployment
 
 Talqo requires your own provider credentials, one text model, and one embedding model. Embedded chats cannot reply until a text model is configured.
 
+Upgrading from the previous role-based configuration preserves model choices and connection settings but removes saved credentials. Enter provider credentials again after upgrading. Deployment identity does not require this step.
+
 After you save a working configuration, new page loads pick it up within a minute. A chat a visitor already has open updates when they reload the page.
 
 ## Providers
@@ -14,6 +16,10 @@ Talqo supports OpenAI, Anthropic, Google Gemini, Mistral, Azure OpenAI, Amazon B
 ## Model selection
 
 Model suggestions do not distinguish text models from embedding models. Choose the correct type for each role. If suggestions are unavailable, enter the exact model identifier from your provider.
+
+## Request limits
+
+Each saved connection has its own concurrency limit within one API process. Chat requests take priority over waiting background indexing. Running requests are not interrupted. This does not enforce a provider's requests-per-minute or token quotas.
 
 ## OpenAI-compatible endpoints
 

@@ -6,8 +6,13 @@
  */
 import * as zod from 'zod';
 
+export const discoverAiProviderModels200RevisionMin = 0;
+export const discoverAiProviderModels200RevisionMax = 2147483646;
+
+
 export const DiscoverAiProviderModels200 = zod.object({
-  "models": zod.array(zod.string())
+  "models": zod.array(zod.string()),
+  "revision": zod.int().min(discoverAiProviderModels200RevisionMin).max(discoverAiProviderModels200RevisionMax)
 })
 
 export type DiscoverAiProviderModels200 = zod.input<typeof DiscoverAiProviderModels200>;

@@ -17,7 +17,8 @@ import { Transcript } from "./transcript"
 const PREVIEW_LIMIT = 80
 
 function previewOf(text: string | undefined): string | undefined {
-	const trimmed = text?.trim()
+	const visibleText = text?.replace(/^Site context:\n[\s\S]*?\n\n---\n/, "")
+	const trimmed = visibleText?.trim()
 	if (!trimmed) return undefined
 	return trimmed.length > PREVIEW_LIMIT ? `${trimmed.slice(0, PREVIEW_LIMIT)}…` : trimmed
 }

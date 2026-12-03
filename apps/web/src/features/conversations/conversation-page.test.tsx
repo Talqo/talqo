@@ -104,7 +104,9 @@ describe("ConversationPage", () => {
 	})
 
 	test("offers a retry when the transcript request fails without a problem body", async () => {
-		transcript = async () => Promise.reject(new Error("offline"))
+		transcript = async () => {
+			throw new Error("offline")
+		}
 
 		await renderPage()
 
@@ -158,6 +160,17 @@ describe("ConversationPage", () => {
 		await renderPage()
 
 		expect(host.querySelector("h1")?.textContent).toBe("Where is my order?")
+	})
+
+	test("uses the visitor question instead of site context in the heading", async () => {
+		const question = "Where is my order?"
+		const text = `Site context:\nCurrent page path: /${"orders/".repeat(20)}\n\n---\n${question}`
+		transcript = async () => json({ conversation: conversationWith(text) })
+
+		await renderPage()
+
+		expect(host.querySelector("h1")?.textContent).toBe(question)
+		expect(host.textContent).toContain(text)
 	})
 
 	test("returns to the list page the operator came from", async () => {
