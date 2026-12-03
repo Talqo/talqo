@@ -10,14 +10,24 @@ import microsoftazureLogo from "./logos/microsoftazure.svg"
 import mistralaiLogo from "./logos/mistralai.svg"
 import openaiLogo from "./logos/openai.svg"
 
-const LOGOS: Record<Exclude<AiProviderId, "openai-compatible">, { src: string; label: string }> = {
-	openai: { src: openaiLogo, label: "OpenAI" },
-	anthropic: { src: anthropicLogo, label: "Anthropic" },
-	google: { src: googlegeminiLogo, label: "Google Gemini" },
-	mistral: { src: mistralaiLogo, label: "Mistral AI" },
-	azure: { src: microsoftazureLogo, label: "Microsoft Azure" },
-	"amazon-bedrock": { src: amazonwebservicesLogo, label: "Amazon Web Services" },
+const LOGOS: Record<Exclude<AiProviderId, "openai-compatible">, string> = {
+	openai: openaiLogo,
+	anthropic: anthropicLogo,
+	google: googlegeminiLogo,
+	mistral: mistralaiLogo,
+	azure: microsoftazureLogo,
+	"amazon-bedrock": amazonwebservicesLogo,
 }
+
+export const providerLabelKeys = {
+	openai: "aiConfiguration.providers.openai",
+	anthropic: "aiConfiguration.providers.anthropic",
+	google: "aiConfiguration.providers.google",
+	mistral: "aiConfiguration.providers.mistral",
+	azure: "aiConfiguration.providers.azure",
+	"amazon-bedrock": "aiConfiguration.providers.amazonBedrock",
+	"openai-compatible": "aiConfiguration.providers.openaiCompatible",
+} as const
 
 export function ProviderBrand({ providerId, className }: { providerId: AiProviderId; className?: string }) {
 	if (providerId === "openai-compatible") {
@@ -41,7 +51,7 @@ export function ProviderBrand({ providerId, className }: { providerId: AiProvide
 				className,
 			)}
 		>
-			<img src={logo.src} alt={logo.label} className="max-h-full max-w-full object-contain" />
+			<img src={logo} alt="" className="max-h-full max-w-full object-contain" />
 		</span>
 	)
 }

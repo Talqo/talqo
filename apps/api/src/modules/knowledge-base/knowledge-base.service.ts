@@ -387,9 +387,10 @@ function ingestionDependencies(model: EmbeddingOperation, connection: WorkerConn
 			const currentKey = await currentEmbeddingKey()
 			if (currentKey !== model.key) {
 				await repository.requeue(job)
-				return
+				return false
 			}
 			await repository.complete(job, model.key, chunks)
+			return true
 		},
 		fail: async (job, error) => {
 			console.error("agent-file.embedding.failed", { agentId: job.agentId, file: job.name, error })
@@ -403,7 +404,7 @@ function logWorkerFailure(error: unknown): void {
 }
 
 async function runIngestionBatch(connection: WorkerConnection): Promise<void> {
-	const model = await aiProvider.prepareEmbeddingOperation({ timeoutMs: EMBEDDING_TIMEOUT_MS })
+	const model = await aiProvider.prepareEmbeddingOperation({ timeoutMs: EMBEDDING_TIMEOUT_MS, background: true })
 	await repository.reindexChanged(model.key)
 	await processPendingFiles(ingestionDependencies(model, connection))
 }

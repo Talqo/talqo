@@ -1,36 +1,17 @@
-import type { AiConfigurationFormValues } from "@/features/ai-configuration/ai-configuration-form"
-import type { DiscoveryContext } from "@/features/ai-configuration/discovery-readiness.ts"
-import type {
-	AiProviderAuthMode,
-	AiProviderConfiguration,
-	AiProviderId,
-	ProviderMetadata,
-	RedactedRoleConfiguration,
-	RoleConfigurationInput,
-} from "@/features/ai-configuration/types.ts"
-
 import {
+	getListAiProviderConnectionsQueryKey,
+	useDeleteAiProviderConnection,
 	useGetAiProviderConfiguration,
+	useListAiProviderConnections,
 	useListAiProviders,
-	useSaveAiProviderConfiguration,
 } from "@/api/generated/ai-providers/ai-providers.ts"
 import { PageHeader } from "@/components/page-header"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { ProblemAlert } from "@/components/problem-alert"
-import {
-	aiConfigurationFormSchema,
-	buildSaveInput,
-	configurationToFormValues,
-} from "@/features/ai-configuration/ai-configuration-form"
-import { storedCredentialsMatch } from "@/features/ai-configuration/discovery-readiness.ts"
-import { ModelAutocomplete } from "@/features/ai-configuration/model-autocomplete"
-import { ProviderBrand } from "@/features/ai-configuration/provider-brand"
-import { useModelDiscovery } from "@/features/ai-configuration/use-model-discovery"
-import { getProblemMessage } from "@/lib/problem-message.ts"
 import { useDirtyFormGuard } from "@/lib/use-dirty-form-guard"
-import { zodResolver } from "@hookform/resolvers/zod"
+import { Badge } from "@talqo/ui/components/badge"
 import { Button } from "@talqo/ui/components/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@talqo/ui/components/card"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@talqo/ui/components/card"
 import {
 	Dialog,
 	DialogContent,
@@ -38,1090 +19,463 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
+	DialogTrigger,
 } from "@talqo/ui/components/dialog"
-import { FormActions } from "@talqo/ui/components/form-actions"
-import { Input } from "@talqo/ui/components/input"
-import { Label } from "@talqo/ui/components/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@talqo/ui/components/select"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@talqo/ui/components/tabs"
-import { LockIcon, PencilLineIcon } from "lucide-react"
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react"
-import {
-	type Control,
-	Controller,
-	type ControllerRenderProps,
-	type FieldErrors,
-	useForm,
-	useWatch,
-} from "react-hook-form"
+import { EmptyState } from "@talqo/ui/components/empty-state"
+import { useQueryClient } from "@tanstack/react-query"
+import { CircleCheckIcon, CircleXIcon, Layers, Link2, MessageSquareText, Plug, ScanText, Trash2 } from "lucide-react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-type RoleValue = RoleConfigurationInput & {
-	credentials: Record<string, string>
-	credentialSource?: AiConfigurationFormValues["embedding"]["credentialSource"]
-}
-type MissingField = { field: string; kind: "credential" | "setting"; role: "text" | "embedding" }
+import type { AiProviderConfiguration, ProviderConnection, ProviderMetadata } from "./types.ts"
 
-function settingsKey(settings: Record<string, string>): string {
-	return JSON.stringify(Object.entries(settings).toSorted(([a], [b]) => a.localeCompare(b)))
-}
+import { testSignature } from "./ai-configuration-form"
+import { useModelDraft } from "./model-configuration-form"
+import { ModelSelectionFields } from "./model-selection-fields"
+import { ProviderBrand, providerLabelKeys } from "./provider-brand"
+import { ProviderConnectionDialog } from "./provider-connection-dialog"
+import { type TestResult, useConfigurationTest } from "./test-configuration"
 
-const providerLabels = {
-	openai: "aiConfiguration.providers.openai",
-	anthropic: "aiConfiguration.providers.anthropic",
-	google: "aiConfiguration.providers.google",
-	mistral: "aiConfiguration.providers.mistral",
-	azure: "aiConfiguration.providers.azure",
-	"amazon-bedrock": "aiConfiguration.providers.amazonBedrock",
-	"openai-compatible": "aiConfiguration.providers.openaiCompatible",
-} as const satisfies Record<AiProviderId, string>
-
-function fieldLabel(field: string, t: (key: string) => string): string {
-	switch (field) {
-		case "apiKey":
-			return t("aiConfiguration.fields.apiKey")
-		case "accessKeyId":
-			return t("aiConfiguration.fields.accessKeyId")
-		case "secretAccessKey":
-			return t("aiConfiguration.fields.secretAccessKey")
-		case "sessionToken":
-			return t("aiConfiguration.fields.sessionToken")
-		case "baseURL":
-			return t("aiConfiguration.fields.baseURL")
-		case "project":
-			return t("aiConfiguration.fields.project")
-		case "apiVersion":
-			return t("aiConfiguration.fields.apiVersion")
-		case "region":
-			return t("aiConfiguration.fields.region")
-		default:
-			return field
-	}
-}
-
-function authModeLabel(mode: AiProviderAuthMode, t: (key: string) => string): string {
-	return mode === "static" ? t("aiConfiguration.auth.static") : t("aiConfiguration.auth.deploymentIdentity")
-}
-
-function focusFirstInvalidModel(errors: FieldErrors<AiConfigurationFormValues>): void {
-	if (errors.text?.modelId) {
-		document.getElementById("text-model")?.focus()
-		return
-	}
-	if (errors.embedding?.modelId) document.getElementById("embedding-model")?.focus()
-}
-
-function RequiredMark() {
-	return (
-		<span aria-hidden="true" className="text-muted-foreground">
-			*
-		</span>
-	)
-}
-
-function ProviderSelect({
-	id,
-	providers,
-	value,
-	onChange,
-	disabled = false,
+function RemoveConnection({
+	connection,
+	configuration,
 }: {
-	id: string
-	providers: Array<ProviderMetadata>
-	value: AiProviderId
-	onChange: (providerId: AiProviderId) => void
-	disabled?: boolean
+	connection: ProviderConnection
+	configuration: AiProviderConfiguration
 }) {
 	const { t } = useTranslation()
-	return (
-		<Select<AiProviderId>
-			value={value}
-			onValueChange={(next) => {
-				if (next === null) return
-				onChange(next)
-			}}
-			disabled={disabled}
-		>
-			<SelectTrigger id={id} className="w-full" aria-required="true">
-				<SelectValue>
-					{(providerId: AiProviderId) => {
-						const provider = providers.find((item) => item.id === providerId)
-						if (!provider) return null
-						return (
-							<span className="flex items-center gap-2">
-								<ProviderBrand providerId={provider.id} />
-								{t(providerLabels[provider.id])}
-							</span>
-						)
-					}}
-				</SelectValue>
-			</SelectTrigger>
-			<SelectContent>
-				{providers.map((item) => (
-					<SelectItem key={item.id} value={item.id}>
-						<span className="flex items-center gap-2">
-							<ProviderBrand providerId={item.id} />
-							{t(providerLabels[item.id])}
-						</span>
-					</SelectItem>
-				))}
-			</SelectContent>
-		</Select>
+	const client = useQueryClient()
+	const remove = useDeleteAiProviderConnection()
+	const [open, setOpen] = useState(false)
+	const referenced = (["text", "embedding", "smallText"] as const).filter(
+		(role) => configuration[role]?.connectionId === connection.id,
 	)
-}
-
-function ModelField({
-	modelRole: role,
-	label,
-	modelId,
-	onModelChange,
-	provider,
-	value,
-	stored,
-	storedCredentialRole,
-	disabled = false,
-	invalid = false,
-}: {
-	modelRole: "text" | "embedding"
-	label: string
-	modelId: string
-	onModelChange: (modelId: string) => void
-	provider: ProviderMetadata
-	value: Pick<RoleValue, "authMode" | "settings" | "credentials">
-	stored: RedactedRoleConfiguration | null
-	storedCredentialRole: "text" | "embedding"
-	disabled?: boolean
-	invalid?: boolean
-}) {
-	const { t } = useTranslation()
-	const context: DiscoveryContext = { provider, value, stored }
-	const discovery = useModelDiscovery({ ...context, storedCredentialRole })
-	const refreshWithStoredCredentials = storedCredentialsMatch(context)
-	const errorId = `${role}-model-error`
-	return (
-		<div className="space-y-2">
-			<Label htmlFor={`${role}-model`}>
-				{label} <RequiredMark />
-			</Label>
-			<ModelAutocomplete
-				id={`${role}-model`}
-				value={modelId}
-				onChange={onModelChange}
-				models={discovery.models}
-				loading={discovery.loading}
-				disabled={disabled}
-				required={!disabled}
-				invalid={invalid}
-				describedBy={invalid ? errorId : undefined}
-				emptyLabel={t("aiConfiguration.discovery.noResults")}
-				triggerLabel={t("aiConfiguration.discovery.showModels")}
-			/>
-			{invalid && (
-				<p id={errorId} role="alert" className="text-destructive text-xs">
-					{t("aiConfiguration.fields.modelRequired")}
-				</p>
-			)}
-			{discovery.failed && (
-				<p className="text-muted-foreground text-xs">
-					{refreshWithStoredCredentials
-						? t("aiConfiguration.discovery.unavailableStored")
-						: t("aiConfiguration.discovery.unavailable")}{" "}
-					<button type="button" className="text-foreground underline underline-offset-2" onClick={discovery.retry}>
-						{t("aiConfiguration.discovery.retry")}
-					</button>
-				</p>
-			)}
-		</div>
-	)
-}
-
-function ConnectionFields({
-	modelRole: role,
-	value,
-	onChange,
-	providers,
-	stored,
-	drafts,
-	disabled = false,
-	credentialRevision,
-	missing,
-}: {
-	modelRole: "text" | "embedding"
-	value: RoleValue
-	onChange: (value: RoleValue) => void
-	providers: Array<ProviderMetadata>
-	stored: RedactedRoleConfiguration | null
-	drafts: RefObject<Map<string, RoleValue>>
-	disabled?: boolean
-	credentialRevision: number
-	missing?: MissingField
-}) {
-	const { t } = useTranslation()
-	const provider = providers.find(({ id }) => id === value.providerId) ?? providers[0]
-	if (!provider) return null
-
-	function selectProvider(providerId: AiProviderId) {
-		if (providerId === value.providerId) return
-		const next = providers.find((item) => item.id === providerId)
-		if (!next) return
-		drafts.current.set(`${role}:${value.providerId}`, {
-			...value,
-			settings: { ...value.settings },
-			credentials: { ...value.credentials },
-		})
-		const draft = drafts.current.get(`${role}:${providerId}`)
-		if (draft) {
-			onChange({ ...draft, settings: { ...draft.settings }, credentials: { ...draft.credentials } })
-			return
-		}
-		const restored = stored && stored.providerId === providerId ? stored : undefined
-		const authMode = restored?.authMode ?? next.authModes[0] ?? "static"
-		onChange({
-			...value,
-			providerId,
-			modelId: restored?.modelId ?? "",
-			authMode,
-			settings: restored ? { ...restored.settings } : {},
-			credentials: {},
-			...(role === "embedding"
-				? { credentialSource: authMode === "deployment-identity" ? "deployment-identity" : "separate" }
-				: {}),
-		})
+	const labels = {
+		text: t("aiConfiguration.textTitle"),
+		embedding: t("aiConfiguration.embeddingTitle"),
+		smallText: t("aiConfiguration.smallTextTitle"),
 	}
-
-	return (
-		<>
-			<div className="space-y-2">
-				<Label htmlFor={`${role}-provider`}>
-					{t("aiConfiguration.fields.provider")} <RequiredMark />
-				</Label>
-				<ProviderSelect
-					id={`${role}-provider`}
-					providers={providers}
-					value={value.providerId}
-					onChange={selectProvider}
-					disabled={disabled}
-				/>
-			</div>
-
-			{provider.authModes.length > 1 && (
-				<div className="space-y-2">
-					<Label htmlFor={`${role}-authentication`}>{t("aiConfiguration.fields.authentication")}</Label>
-					<Select<AiProviderAuthMode>
-						value={value.authMode}
-						onValueChange={(mode) => {
-							if (mode === null) return
-							onChange({ ...value, authMode: mode, credentials: {} })
-						}}
-						disabled={disabled}
-					>
-						<SelectTrigger id={`${role}-authentication`} className="w-full">
-							<SelectValue>{(mode: AiProviderAuthMode) => authModeLabel(mode, t)}</SelectValue>
-						</SelectTrigger>
-						<SelectContent>
-							{provider.authModes.map((mode) => (
-								<SelectItem key={mode} value={mode}>
-									{authModeLabel(mode, t)}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-				</div>
-			)}
-
-			{provider.settingFields.map((field) => {
-				const required = provider.requiredSettingFields.includes(field)
-				const invalid =
-					required && missing?.kind === "setting" && missing.field === field && !value.settings[field]?.trim()
-				return (
-					<div className="space-y-2" key={field}>
-						<Label htmlFor={`${role}-${field}`}>
-							{fieldLabel(field, t)} {required && <RequiredMark />}
-						</Label>
-						<Input
-							id={`${role}-${field}`}
-							value={value.settings[field] ?? ""}
-							disabled={disabled}
-							required={required}
-							aria-invalid={invalid}
-							aria-describedby={invalid ? `${role}-${field}-error` : undefined}
-							onChange={(event) => onChange({ ...value, settings: { ...value.settings, [field]: event.target.value } })}
-						/>
-						{invalid && (
-							<p id={`${role}-${field}-error`} role="alert" className="text-destructive text-xs">
-								{t("aiConfiguration.fields.fieldRequired")}
-							</p>
-						)}
-					</div>
-				)
-			})}
-
-			{value.authMode === "static" && !disabled && (
-				<CredentialsSection
-					key={credentialRevision}
-					modelRole={role}
-					provider={provider}
-					value={value}
-					onChange={onChange}
-					stored={stored}
-					missing={missing}
-				/>
-			)}
-		</>
-	)
-}
-
-function CredentialsSection({
-	modelRole: role,
-	provider,
-	value,
-	onChange,
-	stored,
-	missing,
-}: {
-	modelRole: "text" | "embedding"
-	provider: ProviderMetadata
-	value: RoleValue
-	onChange: (value: RoleValue) => void
-	stored: RedactedRoleConfiguration | null
-	missing?: MissingField
-}) {
-	const { t } = useTranslation()
-	const configured = storedCredentialsMatch({ provider, value, stored })
-	const storedCredentials =
-		stored !== null && stored.hasCredentials && stored.providerId === provider.id && stored.authMode === value.authMode
-	const drafting = Object.values(value.credentials).some((credential) => credential.trim())
-	const [replacingContext, setReplacingContext] = useState<string | null>(null)
-	const contextSignature = useMemo(
-		() => JSON.stringify([value.providerId, value.authMode, value.settings, provider.id]),
-		[value.providerId, value.authMode, value.settings, provider.id],
-	)
-	const replacing = replacingContext === contextSignature
-
-	if (provider.credentialFields.length === 0) return null
-
-	if (configured && !replacing) {
-		return (
-			<div className="bg-muted/40 border-border h-control rounded-control flex items-center justify-between border pr-1 pl-4">
-				<p className="text-muted-foreground flex items-center gap-2 text-sm">
-					<LockIcon className="size-3.5" />
-					{t("aiConfiguration.savedCredentials")}
-				</p>
-				<Button type="button" variant="ghost" size="sm" onClick={() => setReplacingContext(contextSignature)}>
-					<PencilLineIcon data-icon="inline-start" />
-					{t("aiConfiguration.replaceCredentials")}
-				</Button>
-			</div>
-		)
-	}
-
-	return (
-		<>
-			{configured && (
-				<p className="text-muted-foreground flex items-center justify-between gap-2 text-xs">
-					<span>{t("aiConfiguration.keepCredentialsNote")}</span>
-					<button
-						type="button"
-						className="text-foreground shrink-0 underline underline-offset-2"
-						onClick={() => {
-							setReplacingContext(null)
-							onChange({ ...value, credentials: {} })
-						}}
-					>
-						{t("aiConfiguration.keepSavedCredentials")}
-					</button>
-				</p>
-			)}
-			{provider.credentialFields.map((field) => {
-				const required = (!storedCredentials || drafting) && provider.requiredCredentialFields.includes(field)
-				const invalid =
-					required && missing?.kind === "credential" && missing.field === field && !value.credentials[field]?.trim()
-				return (
-					<div className="space-y-2" key={field}>
-						<Label htmlFor={`${role}-${field}`}>
-							{fieldLabel(field, t)} {required && <RequiredMark />}
-						</Label>
-						<Input
-							id={`${role}-${field}`}
-							type="password"
-							autoComplete="off"
-							required={required}
-							aria-invalid={invalid}
-							aria-describedby={invalid ? `${role}-${field}-error` : undefined}
-							value={value.credentials[field] ?? ""}
-							onChange={(event) =>
-								onChange({ ...value, credentials: { ...value.credentials, [field]: event.target.value } })
-							}
-						/>
-						{invalid && (
-							<p id={`${role}-${field}-error`} role="alert" className="text-destructive text-xs">
-								{t("aiConfiguration.fields.fieldRequired")}
-							</p>
-						)}
-					</div>
-				)
-			})}
-		</>
-	)
-}
-
-function RoleFields(props: {
-	modelRole: "text" | "embedding"
-	value: RoleValue
-	onChange: (value: RoleValue) => void
-	providers: Array<ProviderMetadata>
-	stored: RedactedRoleConfiguration | null
-	drafts: RefObject<Map<string, RoleValue>>
-	disabled?: boolean
-	credentialRevision: number
-	invalid?: boolean
-	missing?: MissingField
-}) {
-	const { t } = useTranslation()
-	const { modelRole: role, value, onChange, providers, stored, disabled = false, invalid = false } = props
-	const provider = providers.find(({ id }) => id === value.providerId) ?? providers[0]
-	if (!provider) return null
-
-	return (
-		<div className="space-y-4">
-			<ConnectionFields {...props} />
-			<ModelField
-				modelRole={role}
-				label={role === "text" ? t("aiConfiguration.fields.textModel") : t("aiConfiguration.fields.embeddingModel")}
-				modelId={value.modelId}
-				onModelChange={(modelId) => onChange({ ...value, modelId })}
-				provider={provider}
-				value={value}
-				stored={stored}
-				storedCredentialRole={role}
-				disabled={disabled}
-				invalid={invalid}
-			/>
-		</div>
-	)
-}
-
-type SaveMutation = ReturnType<typeof useSaveAiProviderConfiguration>
-
-function findMissingField(
-	values: AiConfigurationFormValues,
-	providers: Array<ProviderMetadata>,
-	storedText: RedactedRoleConfiguration | null,
-	storedEmbedding: RedactedRoleConfiguration | null,
-): MissingField | undefined {
-	for (const role of ["text", "embedding"] as const) {
-		if (role === "embedding" && values.embedding.credentialSource === "text") continue
-		const missing = missingRoleField(role, values, providers, role === "text" ? storedText : storedEmbedding)
-		if (missing) return missing
-	}
-	return undefined
-}
-
-function missingRoleField(
-	role: "text" | "embedding",
-	values: AiConfigurationFormValues,
-	providers: Array<ProviderMetadata>,
-	stored: RedactedRoleConfiguration | null,
-): MissingField | undefined {
-	const roleValues = values[role]
-	const provider = providers.find((item) => item.id === roleValues.providerId)
-	if (!provider) return undefined
-	const missingSetting = provider.requiredSettingFields.find((field) => !roleValues.settings[field]?.trim())
-	if (missingSetting) return { field: missingSetting, kind: "setting", role }
-	if (roleValues.authMode !== "static") return undefined
-	const storedCredentials =
-		stored !== null &&
-		stored.hasCredentials &&
-		stored.providerId === provider.id &&
-		stored.authMode === roleValues.authMode
-	const drafting = Object.values(roleValues.credentials).some((credential) => credential.trim())
-	if (storedCredentials && !drafting) return undefined
-	const missingCredential = provider.requiredCredentialFields.find((field) => !roleValues.credentials[field]?.trim())
-	return missingCredential ? { field: missingCredential, kind: "credential", role } : undefined
-}
-
-function embeddingChanged(
-	stored: RedactedRoleConfiguration | null,
-	values: AiConfigurationFormValues["embedding"],
-): boolean {
-	if (!stored) return false
-	return (
-		stored.providerId !== values.providerId ||
-		stored.modelId !== values.modelId ||
-		settingsKey(stored.settings) !== settingsKey(values.settings)
-	)
-}
-
-function embeddingForTextChange(
-	next: RoleValue,
-	embedding: AiConfigurationFormValues["embedding"],
-	providers: Array<ProviderMetadata>,
-	embeddingProviders: Array<ProviderMetadata>,
-): AiConfigurationFormValues["embedding"] | undefined {
-	if (embedding.credentialSource !== "text") return undefined
-	const nextProvider = providers.find((provider) => provider.id === next.providerId)
-	if (nextProvider?.roles.includes("embedding")) {
-		return {
-			...embedding,
-			providerId: next.providerId,
-			authMode: next.authMode,
-			settings: next.settings,
-			credentials: next.credentials,
-		}
-	}
-	const fallback = embeddingProviders[0]
-	if (!fallback) return undefined
-	return {
-		providerId: fallback.id,
-		modelId: embedding.modelId,
-		authMode: fallback.authModes[0] ?? "static",
-		settings: {},
-		credentials: {},
-		credentialSource: "separate",
-	}
-}
-
-function useConfigurationForm(configuration: AiProviderConfiguration | undefined) {
-	const drafts = useRef(new Map<string, RoleValue>())
-	const form = useForm<AiConfigurationFormValues>({
-		resolver: zodResolver(aiConfigurationFormSchema),
-		defaultValues: configurationToFormValues({ revision: 0, health: "unconfigured", text: null, embedding: null }),
-	})
-	const dirtyGuard = useDirtyFormGuard(form.formState.isDirty)
-	const { reset } = form
-	useEffect(() => {
-		if (!configuration) return
-		drafts.current.clear()
-		reset(configurationToFormValues(configuration))
-	}, [configuration, reset])
-	const watchedTextRole = useWatch({ control: form.control, name: "text" })
-	return { ...form, drafts, dirtyGuard, watchedTextRole }
-}
-
-function useConfigurationSave(props: {
-	providers: Array<ProviderMetadata>
-	storedText: RedactedRoleConfiguration | null
-	storedEmbedding: RedactedRoleConfiguration | null
-	save: SaveMutation
-	refetch: () => Promise<unknown>
-}) {
-	const { providers, storedText, storedEmbedding, save, refetch } = props
-	const [saved, setSaved] = useState(false)
-	const [pendingSave, setPendingSave] = useState<AiConfigurationFormValues | null>(null)
-	const [missingField, setMissingField] = useState<MissingField | null>(null)
-
-	async function saveConfiguration(values: AiConfigurationFormValues) {
-		setSaved(false)
-		try {
-			await save.mutateAsync({ data: buildSaveInput(values) })
-			setPendingSave(null)
-			setSaved(true)
-			await refetch()
-		} catch {
-			// The mutation supplies the visible error; retain the draft for another attempt.
-		}
-	}
-
-	async function onValid(values: AiConfigurationFormValues) {
-		const missing = findMissingField(values, providers, storedText, storedEmbedding)
-		if (missing) {
-			setMissingField(missing)
-			document.getElementById(`${missing.role}-${missing.field}`)?.focus()
-			return
-		}
-		setMissingField(null)
-		if (embeddingChanged(storedEmbedding, values.embedding)) {
-			setPendingSave(values)
-			return
-		}
-		await saveConfiguration(values)
-	}
-
-	return { saved, pendingSave, setPendingSave, missingField, onValid, saveConfiguration }
-}
-
-type TextRoleCardProps = {
-	control: Control<AiConfigurationFormValues>
-	errors: FieldErrors<AiConfigurationFormValues>
-	providers: Array<ProviderMetadata>
-	stored: RedactedRoleConfiguration | null
-	drafts: RefObject<Map<string, RoleValue>>
-	credentialRevision: number
-	missing?: MissingField
-	onTextChange: (value: RoleValue) => void
-}
-
-function TextRoleCard(props: TextRoleCardProps) {
-	const { t } = useTranslation()
-	const { control, errors, providers, stored, drafts, credentialRevision, missing, onTextChange } = props
-	return (
-		<Card>
-			<CardHeader>
-				<CardTitle level={2}>{t("aiConfiguration.textTitle")}</CardTitle>
-				<CardDescription>{t("aiConfiguration.textDescription")}</CardDescription>
-			</CardHeader>
-			<CardContent>
-				<Controller
-					control={control}
-					name="text"
-					render={({ field }) => (
-						<RoleFields
-							modelRole="text"
-							value={field.value}
-							onChange={(next) => {
-								field.onChange(next)
-								onTextChange(next)
-							}}
-							providers={providers}
-							stored={stored}
-							drafts={drafts}
-							credentialRevision={credentialRevision}
-							invalid={Boolean(errors.text?.modelId)}
-							missing={missing?.role === "text" ? missing : undefined}
-						/>
-					)}
-				/>
-			</CardContent>
-		</Card>
-	)
-}
-
-type EmbeddingSourceFieldsProps = {
-	field: ControllerRenderProps<AiConfigurationFormValues, "embedding">
-	textRole: AiConfigurationFormValues["text"]
-	textProvider: ProviderMetadata | undefined
-	embeddingProviders: Array<ProviderMetadata>
-	errors: FieldErrors<AiConfigurationFormValues>
-	storedText: RedactedRoleConfiguration | null
-	storedEmbedding: RedactedRoleConfiguration | null
-	drafts: RefObject<Map<string, RoleValue>>
-	credentialRevision: number
-	missing?: MissingField
-}
-
-type EmbeddingSourceChange = Pick<EmbeddingSourceFieldsProps, "field" | "textRole" | "textProvider" | "drafts">
-
-function changeEmbeddingSource(next: string, props: EmbeddingSourceChange) {
-	const { field, textRole, textProvider, drafts } = props
-	if (next === "same") {
-		if (!textProvider) return
-		drafts.current.set("embedding:separate", {
-			...field.value,
-			settings: { ...field.value.settings },
-			credentials: { ...field.value.credentials },
-		})
-		field.onChange({
-			...field.value,
-			providerId: textRole.providerId,
-			authMode: textRole.authMode,
-			settings: textRole.settings,
-			credentials: textRole.credentials,
-			credentialSource: "text",
-		})
-		return
-	}
-	const sameProvider = field.value.credentialSource === "text"
-	if (sameProvider) {
-		const draft = drafts.current.get("embedding:separate")
-		if (draft) {
-			field.onChange({
-				...draft,
-				settings: { ...draft.settings },
-				credentials: { ...draft.credentials },
-			})
-			return
-		}
-		field.onChange({
-			...field.value,
-			settings: {},
-			credentials: {},
-			credentialSource: "separate",
-		})
-		return
-	}
-}
-
-function SameEmbeddingTab(
-	props: Pick<EmbeddingSourceFieldsProps, "field" | "textRole" | "textProvider" | "storedText" | "errors">,
-) {
-	if (!props.textProvider) return null
-	return (
-		<TabsContent value="same">
-			<SameEmbeddingPanel
-				field={props.field}
-				textRole={props.textRole}
-				textProvider={props.textProvider}
-				stored={props.storedText}
-				invalid={Boolean(props.errors.embedding?.modelId)}
-			/>
-		</TabsContent>
-	)
-}
-
-type DifferentEmbeddingTabProps = Pick<
-	EmbeddingSourceFieldsProps,
-	"field" | "embeddingProviders" | "storedEmbedding" | "drafts" | "credentialRevision" | "errors" | "missing"
-> & { sameProvider: boolean }
-
-function DifferentEmbeddingTab(props: DifferentEmbeddingTabProps) {
-	return (
-		<TabsContent value="different">
-			{props.sameProvider ? null : (
-				<RoleFields
-					modelRole="embedding"
-					value={props.field.value}
-					onChange={props.field.onChange}
-					providers={props.embeddingProviders}
-					stored={props.storedEmbedding}
-					drafts={props.drafts}
-					credentialRevision={props.credentialRevision}
-					invalid={Boolean(props.errors.embedding?.modelId)}
-					missing={props.missing?.role === "embedding" ? props.missing : undefined}
-				/>
-			)}
-		</TabsContent>
-	)
-}
-
-function EmbeddingSourceFields(props: EmbeddingSourceFieldsProps) {
-	const { t } = useTranslation()
-	const canReuse = props.textProvider?.roles.includes("embedding") ?? false
-	const sameProvider = props.field.value.credentialSource === "text"
-	return (
-		<div className="space-y-4">
-			<Tabs
-				value={sameProvider ? "same" : "different"}
-				onValueChange={(next: string) => changeEmbeddingSource(next, props)}
-			>
-				<TabsList aria-label={t("aiConfiguration.embeddingSourceLabel")}>
-					<TabsTrigger value="same" disabled={!canReuse}>
-						{t("aiConfiguration.tabs.sameProvider")}
-					</TabsTrigger>
-					<TabsTrigger value="different">{t("aiConfiguration.tabs.differentProvider")}</TabsTrigger>
-				</TabsList>
-				<SameEmbeddingTab {...props} />
-				<DifferentEmbeddingTab {...props} sameProvider={sameProvider} />
-			</Tabs>
-			{!canReuse && <p className="text-muted-foreground text-xs">{t("aiConfiguration.sameProviderUnavailable")}</p>}
-		</div>
-	)
-}
-
-function SameEmbeddingPanel(props: {
-	field: ControllerRenderProps<AiConfigurationFormValues, "embedding">
-	textRole: AiConfigurationFormValues["text"]
-	textProvider: ProviderMetadata
-	stored: RedactedRoleConfiguration | null
-	invalid: boolean
-}) {
-	const { t } = useTranslation()
-	return (
-		<div className="space-y-4">
-			<p className="text-muted-foreground flex items-center gap-2 text-sm">
-				<ProviderBrand providerId={props.textProvider.id} />
-				{t("aiConfiguration.sameProviderNote")}
-			</p>
-			<ModelField
-				modelRole="embedding"
-				label={t("aiConfiguration.fields.embeddingModel")}
-				modelId={props.field.value.modelId}
-				onModelChange={(modelId) => props.field.onChange({ ...props.field.value, modelId })}
-				provider={props.textProvider}
-				value={props.textRole}
-				stored={props.stored}
-				storedCredentialRole="text"
-				invalid={props.invalid}
-			/>
-		</div>
-	)
-}
-
-type EmbeddingRoleCardProps = {
-	control: Control<AiConfigurationFormValues>
-	errors: FieldErrors<AiConfigurationFormValues>
-	providers: Array<ProviderMetadata>
-	embeddingProviders: Array<ProviderMetadata>
-	textRole: AiConfigurationFormValues["text"]
-	storedText: RedactedRoleConfiguration | null
-	storedEmbedding: RedactedRoleConfiguration | null
-	drafts: RefObject<Map<string, RoleValue>>
-	credentialRevision: number
-	missing?: MissingField
-}
-
-function EmbeddingRoleCard(props: EmbeddingRoleCardProps) {
-	const { t } = useTranslation()
-	const { control, providers, textRole, errors, ...rest } = props
-	return (
-		<Card>
-			<CardHeader>
-				<CardTitle level={2}>{t("aiConfiguration.embeddingTitle")}</CardTitle>
-				<CardDescription>{t("aiConfiguration.embeddingDescription")}</CardDescription>
-			</CardHeader>
-			<CardContent>
-				<Controller
-					control={control}
-					name="embedding"
-					render={({ field }) => (
-						<EmbeddingSourceFields
-							field={field}
-							textRole={textRole}
-							textProvider={providers.find((provider) => provider.id === textRole.providerId)}
-							errors={errors}
-							{...rest}
-						/>
-					)}
-				/>
-			</CardContent>
-		</Card>
-	)
-}
-
-function ConfigurationFormStatus(props: {
-	errors: FieldErrors<AiConfigurationFormValues>
-	save: SaveMutation
-	saved: boolean
-	isDirty: boolean
-}) {
-	const { t } = useTranslation()
-	return (
-		<>
-			{Object.keys(props.errors).length > 0 && (
-				<p role="alert" className="text-destructive text-sm">
-					{t("aiConfiguration.validationError")}
-				</p>
-			)}
-			{props.save.isError && (
-				<p role="alert" className="text-destructive text-sm">
-					{getProblemMessage(props.save.error, t, t("aiConfiguration.saveFailed"))}
-				</p>
-			)}
-			<FormActions status={props.saved && !props.isDirty ? t("aiConfiguration.saved") : undefined}>
-				<Button type="submit" disabled={props.save.isPending || !props.isDirty}>
-					{props.save.isPending ? t("aiConfiguration.saving") : t("aiConfiguration.save")}
-				</Button>
-			</FormActions>
-		</>
-	)
-}
-
-type ConfigurationFormProps = {
-	control: Control<AiConfigurationFormValues>
-	errors: FieldErrors<AiConfigurationFormValues>
-	isDirty: boolean
-	saved: boolean
-	save: SaveMutation
-	providers: Array<ProviderMetadata>
-	embeddingProviders: Array<ProviderMetadata>
-	textRole: AiConfigurationFormValues["text"]
-	storedText: RedactedRoleConfiguration | null
-	storedEmbedding: RedactedRoleConfiguration | null
-	drafts: RefObject<Map<string, RoleValue>>
-	credentialRevision: number
-	missingField: MissingField | null
-	onTextChange: (value: RoleValue) => void
-	onSubmit: () => void
-}
-
-function ConfigurationForm(props: ConfigurationFormProps) {
-	const { t } = useTranslation()
-	const {
-		control,
-		errors,
-		isDirty,
-		saved,
-		save,
-		providers,
-		embeddingProviders,
-		textRole,
-		storedText,
-		storedEmbedding,
-		drafts,
-		credentialRevision,
-		missingField,
-		onTextChange,
-		onSubmit,
-	} = props
-	return (
-		<form
-			className="space-y-6"
-			noValidate
-			onSubmit={(event) => {
-				event.preventDefault()
-				onSubmit()
-			}}
-		>
-			<p className="text-muted-foreground text-xs">{t("common.requiredHint")}</p>
-			<TextRoleCard
-				control={control}
-				errors={errors}
-				providers={providers}
-				stored={storedText}
-				drafts={drafts}
-				credentialRevision={credentialRevision}
-				missing={missingField?.role === "text" ? missingField : undefined}
-				onTextChange={onTextChange}
-			/>
-			<EmbeddingRoleCard
-				control={control}
-				errors={errors}
-				providers={providers}
-				embeddingProviders={embeddingProviders}
-				textRole={textRole}
-				storedText={storedText}
-				storedEmbedding={storedEmbedding}
-				drafts={drafts}
-				credentialRevision={credentialRevision}
-				missing={missingField?.role === "embedding" ? missingField : undefined}
-			/>
-			<ConfigurationFormStatus errors={errors} save={save} saved={saved} isDirty={isDirty} />
-		</form>
-	)
-}
-
-function ReembedDialog(props: {
-	open: boolean
-	pendingSave: AiConfigurationFormValues | null
-	save: SaveMutation
-	onClose: () => void
-	onConfirm: (values: AiConfigurationFormValues) => void
-}) {
-	const { t } = useTranslation()
-	const { save, pendingSave } = props
 	return (
 		<Dialog
-			open={props.open}
-			onOpenChange={(open) => {
-				if (!open && !save.isPending) props.onClose()
+			open={open}
+			onOpenChange={(next) => {
+				if (!remove.isPending) setOpen(next)
 			}}
 		>
+			<DialogTrigger
+				render={
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						aria-label={t("aiConfiguration.removeProviderNamed", { name: connection.name })}
+					/>
+				}
+			>
+				<Trash2 className="size-4" />
+			</DialogTrigger>
 			<DialogContent closeLabel={t("common.close")}>
 				<DialogHeader>
-					<DialogTitle>{t("aiConfiguration.reembedTitle")}</DialogTitle>
-					<DialogDescription>{t("aiConfiguration.reembedWarning")}</DialogDescription>
+					<DialogTitle>{t("aiConfiguration.removeProvider")}</DialogTitle>
+					<DialogDescription>
+						{referenced.length
+							? t("aiConfiguration.providerInUse", { selections: referenced.map((role) => labels[role]).join(", ") })
+							: t("aiConfiguration.removeProviderHelp", { name: connection.name })}
+					</DialogDescription>
 				</DialogHeader>
-				{save.isError && (
-					<p role="alert" className="text-destructive text-sm">
-						{getProblemMessage(save.error, t, t("aiConfiguration.saveFailed"))}
-					</p>
-				)}
+				{remove.isError && <ProblemAlert error={remove.error} fallback={t("aiConfiguration.saveFailed")} />}
 				<DialogFooter>
-					<Button type="button" variant="outline" disabled={save.isPending} onClick={props.onClose}>
-						{t("aiConfiguration.reembedCancel")}
+					<Button variant="outline" disabled={remove.isPending} onClick={() => setOpen(false)}>
+						{t("common.cancel")}
 					</Button>
-					<Button
-						type="button"
-						disabled={save.isPending}
-						onClick={() => {
-							if (pendingSave) props.onConfirm(pendingSave)
-						}}
-					>
-						{save.isPending ? t("aiConfiguration.saving") : t("aiConfiguration.reembedConfirm")}
-					</Button>
+					{!referenced.length && (
+						<Button
+							variant="destructive"
+							disabled={remove.isPending}
+							onClick={() => {
+								void remove
+									.mutateAsync({ connectionId: connection.id, data: { expectedRevision: connection.revision } })
+									.then(async () => {
+										await client.invalidateQueries({ queryKey: getListAiProviderConnectionsQueryKey() })
+										setOpen(false)
+									})
+									.catch(() => undefined)
+							}}
+						>
+							{t("aiConfiguration.removeProvider")}
+						</Button>
+					)}
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>
 	)
 }
 
-function AiConfigurationEditor(props: {
+function ModelsEditor({
+	configuration,
+	connections,
+	providers,
+}: {
 	configuration: AiProviderConfiguration
+	connections: Array<ProviderConnection>
 	providers: Array<ProviderMetadata>
-	save: SaveMutation
-	refetch: () => Promise<unknown>
 }) {
 	const { t } = useTranslation()
-	const { configuration, providers, save, refetch } = props
-	const form = useConfigurationForm(configuration)
-	const saveState = useConfigurationSave({
-		providers,
-		storedText: configuration.text,
-		storedEmbedding: configuration.embedding,
-		save,
-		refetch,
-	})
-	const embeddingProviders = providers.filter((provider) => provider.roles.includes("embedding"))
+	const form = useModelDraft(configuration, connections)
+	const { draft, setDraft, confirming, setConfirming, save, dirty, reloading, reloadError } = form
+	const testing = useConfigurationTest(draft, connections)
+	const guard = useDirtyFormGuard(dirty)
+	const latestSignature = useRef(testSignature(draft, connections))
+	useEffect(() => {
+		latestSignature.current = testSignature(draft, connections)
+	}, [draft, connections])
+	const statusOf = (role: TestResult["role"]) => testing.results?.find((result) => result.role === role)?.outcome
+	const roleSections = [
+		{
+			role: "text",
+			title: t("aiConfiguration.textTitle"),
+			description: t("aiConfiguration.textDescription"),
+			icon: MessageSquareText,
+		},
+		{
+			role: "embedding",
+			title: t("aiConfiguration.embeddingTitle"),
+			description: t("aiConfiguration.embeddingDescription"),
+			icon: Layers,
+		},
+	] as const
 
-	function onTextChange(next: RoleValue) {
-		const embedding = embeddingForTextChange(next, form.getValues("embedding"), providers, embeddingProviders)
-		if (embedding) form.setValue("embedding", embedding)
+	async function testAndSave() {
+		if (!form.ready || testing.testing || save.isPending || reloading) return
+		const test = await testing.test()
+		if (!test || test.signature !== latestSignature.current) return
+		const tested = (["text", "embedding", "smallText"] as const).filter((role) => draft[role])
+		const passed = tested.every((role) =>
+			test.results.some((result) => result.role === role && result.outcome === "success"),
+		)
+		if (passed) form.submit()
 	}
 
 	return (
-		<div className="space-y-6">
-			<PageHeader title={t("aiConfiguration.heading")} description={t("aiConfiguration.subheading")} />
-			{configuration.health === "unusable" && (
-				<p
-					role="alert"
-					className="border-destructive/30 bg-destructive/10 text-destructive rounded-surface p-surface-padding border text-sm"
+		<Card>
+			<CardHeader>
+				<CardTitle level={2}>{t("aiConfiguration.modelsTitle")}</CardTitle>
+				<CardDescription>{t("aiConfiguration.modelsDescription")}</CardDescription>
+			</CardHeader>
+			<CardContent>
+				<form
+					className="space-y-6"
+					onSubmit={(event) => {
+						event.preventDefault()
+						void testAndSave()
+					}}
 				>
-					{t("aiConfiguration.unusableWarning")}
-				</p>
+					{roleSections.map(({ role, ...section }) => (
+						<section key={role} className="space-y-4">
+							<ModelIntro {...section} status={statusOf(role)} />
+							<ModelSelectionFields
+								modelRole={role}
+								value={draft[role]}
+								providers={providers}
+								connections={connections}
+								disabled={save.isPending}
+								onChange={(selection) => setDraft({ ...draft, [role]: selection })}
+							/>
+						</section>
+					))}
+					<SmallTextSelection
+						form={form}
+						providers={providers}
+						connections={connections}
+						status={statusOf("smallText")}
+					/>
+					{save.isError && <ProblemAlert error={save.error} fallback={t("aiConfiguration.saveFailed")} />}
+					{form.conflict && (
+						<div role="alert" className="space-y-2">
+							<p>{t("aiConfiguration.revisionConflict")}</p>
+							<Button type="button" variant="outline" disabled={reloading} onClick={() => void form.reload()}>
+								{t("aiConfiguration.reloadSettings")}
+							</Button>
+						</div>
+					)}
+					{reloadError !== null && <ProblemAlert error={reloadError} fallback={t("aiConfiguration.loadError")} />}
+					<TestAnnouncement results={testing.results} />
+					<ModelActions form={form} testing={testing} />
+					{guard}
+				</form>
+				<Dialog
+					open={confirming}
+					onOpenChange={(open) => {
+						if (!save.isPending) setConfirming(open)
+					}}
+				>
+					<DialogContent closeLabel={t("common.close")}>
+						<DialogHeader>
+							<DialogTitle>{t("aiConfiguration.reembedTitle")}</DialogTitle>
+							<DialogDescription>{t("aiConfiguration.reembedWarning")}</DialogDescription>
+						</DialogHeader>
+						{save.isError && <ProblemAlert error={save.error} fallback={t("aiConfiguration.saveFailed")} />}
+						<DialogFooter>
+							<Button variant="outline" disabled={save.isPending} onClick={() => setConfirming(false)}>
+								{t("common.cancel")}
+							</Button>
+							<Button disabled={save.isPending} onClick={() => form.commit()}>
+								{t("aiConfiguration.reembedConfirm")}
+							</Button>
+						</DialogFooter>
+					</DialogContent>
+				</Dialog>
+			</CardContent>
+		</Card>
+	)
+}
+
+function ModelActions({
+	form,
+	testing,
+}: {
+	form: ReturnType<typeof useModelDraft>
+	testing: ReturnType<typeof useConfigurationTest>
+}) {
+	const { t } = useTranslation()
+	const { ready, dirty, save, reloading } = form
+	return (
+		<div className="flex flex-wrap justify-end gap-2">
+			{testing.testing && (
+				<Button type="button" variant="outline" onClick={testing.cancel}>
+					{t("common.cancel")}
+				</Button>
 			)}
-			<ConfigurationForm
-				control={form.control}
-				errors={form.formState.errors}
-				isDirty={form.formState.isDirty}
-				saved={saveState.saved}
-				save={save}
-				providers={providers}
-				embeddingProviders={embeddingProviders}
-				textRole={form.watchedTextRole}
-				storedText={configuration.text}
-				storedEmbedding={configuration.embedding}
-				drafts={form.drafts}
-				credentialRevision={configuration.revision}
-				missingField={saveState.missingField}
-				onTextChange={onTextChange}
-				onSubmit={form.handleSubmit(saveState.onValid, focusFirstInvalidModel)}
-			/>
-			{form.dirtyGuard}
-			<ReembedDialog
-				open={saveState.pendingSave !== null}
-				pendingSave={saveState.pendingSave}
-				save={save}
-				onClose={() => saveState.setPendingSave(null)}
-				onConfirm={(values) => void saveState.saveConfiguration(values)}
-			/>
+			<Button
+				type="button"
+				variant="outline"
+				disabled={!ready || testing.testing || save.isPending}
+				onClick={() => void testing.test()}
+			>
+				{testing.testing ? t("aiConfiguration.testing") : t("aiConfiguration.testConfiguration")}
+			</Button>
+			{save.isSuccess && !dirty && (
+				<output className="text-muted-foreground self-center text-sm">{t("aiConfiguration.saved")}</output>
+			)}
+			<Button type="submit" disabled={!ready || !dirty || testing.testing || save.isPending || reloading}>
+				{save.isPending ? t("aiConfiguration.saving") : t("aiConfiguration.testAndSave")}
+			</Button>
 		</div>
+	)
+}
+
+function ModelIntro({
+	icon: Icon,
+	title,
+	description,
+	action,
+	status,
+}: {
+	icon: typeof MessageSquareText
+	title: string
+	description: string
+	action?: ReactNode
+	status?: TestResult["outcome"]
+}) {
+	const { t } = useTranslation()
+	return (
+		<div className="flex items-start justify-between gap-4">
+			<div className="flex items-start gap-3">
+				{status === undefined ? (
+					<Icon aria-hidden className="text-muted-foreground mt-0.5 size-4" />
+				) : (
+					<>
+						{status === "success" ? (
+							<CircleCheckIcon aria-hidden className="text-success mt-0.5 size-4" />
+						) : (
+							<CircleXIcon aria-hidden className="text-destructive mt-0.5 size-4" />
+						)}
+						<span className="sr-only">
+							{status === "success" ? t("aiConfiguration.testSuccess") : t("aiConfiguration.testFailed")}
+						</span>
+					</>
+				)}
+				<div className="space-y-1">
+					<h3 className="font-medium">{title}</h3>
+					<p className="text-muted-foreground text-sm">{description}</p>
+				</div>
+			</div>
+			{action}
+		</div>
+	)
+}
+
+function SmallTextSelection({
+	form,
+	providers,
+	connections,
+	status,
+}: {
+	form: ReturnType<typeof useModelDraft>
+	providers: Array<ProviderMetadata>
+	connections: Array<ProviderConnection>
+	status?: TestResult["outcome"]
+}) {
+	const { t } = useTranslation()
+	const { draft, setDraft, save } = form
+	const inherited = draft.smallText === null
+	const textConnection = connections.find(({ id }) => id === draft.text.connectionId)
+	return (
+		<section className="space-y-4">
+			<ModelIntro
+				icon={ScanText}
+				title={t("aiConfiguration.smallTextTitle")}
+				description={t("aiConfiguration.smallTextDescription")}
+				status={status}
+				action={
+					inherited ? (
+						<Badge variant="secondary">
+							<Link2 aria-hidden />
+							{t("aiConfiguration.sameAsText")}
+						</Badge>
+					) : (
+						<Button
+							type="button"
+							variant="link"
+							size="sm"
+							disabled={save.isPending}
+							onClick={() => setDraft({ ...draft, smallText: null })}
+						>
+							{t("aiConfiguration.useTextModel")}
+						</Button>
+					)
+				}
+			/>
+			{draft.smallText === null ? (
+				<div className="flex flex-wrap items-center justify-between gap-3 pl-7">
+					<p className="text-muted-foreground text-sm">
+						{textConnection?.name ?? t("aiConfiguration.chooseProvider")} ·{" "}
+						{draft.text.modelId || t("aiConfiguration.noModelSelected")} ·{" "}
+						{draft.text.reasoningEffort ?? t("aiConfiguration.providerDefault")}
+					</p>
+					<Button
+						type="button"
+						variant="link"
+						size="sm"
+						disabled={save.isPending}
+						onClick={() => setDraft({ ...draft, smallText: { ...draft.text, modelId: "", reasoningEffort: null } })}
+					>
+						{t("aiConfiguration.chooseDifferentModel")}
+					</Button>
+				</div>
+			) : (
+				<ModelSelectionFields
+					modelRole="smallText"
+					value={draft.smallText}
+					providers={providers}
+					connections={connections}
+					disabled={save.isPending}
+					onChange={(smallText) => setDraft({ ...draft, smallText })}
+				/>
+			)}
+		</section>
+	)
+}
+
+function TestAnnouncement({ results }: { results: Array<TestResult> | null }) {
+	const { t } = useTranslation()
+	const roles = {
+		text: t("aiConfiguration.textTitle"),
+		embedding: t("aiConfiguration.embeddingTitle"),
+		smallText: t("aiConfiguration.smallTextTitle"),
+	}
+	return (
+		<p aria-live="polite" aria-atomic="true" className="sr-only">
+			{(results ?? [])
+				.map(
+					({ role, outcome }) =>
+						`${roles[role]}: ${outcome === "success" ? t("aiConfiguration.testSuccess") : t("aiConfiguration.testFailed")}`,
+				)
+				.join(". ")}
+		</p>
 	)
 }
 
 export function AiConfigurationPage() {
 	const { t } = useTranslation()
-	const providersQuery = useListAiProviders()
-	const configurationQuery = useGetAiProviderConfiguration()
-	const save = useSaveAiProviderConfiguration()
-	const configuration = configurationQuery.data?.data
-
-	if (providersQuery.isLoading || configurationQuery.isLoading)
+	const providers = useListAiProviders()
+	const configuration = useGetAiProviderConfiguration()
+	const connections = useListAiProviderConnections()
+	if (providers.isLoading || configuration.isLoading || connections.isLoading) return <PageSkeleton />
+	if (!providers.data || !configuration.data || !connections.data)
 		return (
-			<>
-				<output className="sr-only">{t("aiConfiguration.loading")}</output>
-				<PageSkeleton />
-			</>
+			<ProblemAlert
+				error={providers.error ?? configuration.error ?? connections.error}
+				fallback={t("aiConfiguration.loadError")}
+				onRetry={() => {
+					void providers.refetch()
+					void configuration.refetch()
+					void connections.refetch()
+				}}
+			/>
 		)
-	if (providersQuery.isError || configurationQuery.isError || !providersQuery.data || !configuration)
-		return (
-			<div className="space-y-6">
-				<PageHeader title={t("aiConfiguration.heading")} description={t("aiConfiguration.subheading")} />
-				<ProblemAlert
-					error={providersQuery.error ?? configurationQuery.error}
-					fallback={t("aiConfiguration.loadError")}
-					onRetry={() => {
-						void providersQuery.refetch()
-						void configurationQuery.refetch()
-					}}
-				/>
-			</div>
-		)
-
+	const metadata = providers.data.data.providers
+	const saved = configuration.data.data
 	return (
-		<AiConfigurationEditor
-			configuration={configuration}
-			providers={providersQuery.data.data.providers}
-			save={save}
-			refetch={configurationQuery.refetch}
-		/>
+		<div className="space-y-6">
+			<PageHeader title={t("aiConfiguration.heading")} description={t("aiConfiguration.subheading")} />
+			{saved.health === "unusable" && (
+				<p role="alert" className="text-destructive text-sm">
+					{t("aiConfiguration.credentialsRequired")}
+				</p>
+			)}
+			<Card>
+				<CardHeader>
+					<CardTitle level={2}>{t("aiConfiguration.providersTitle")}</CardTitle>
+					<CardDescription>{t("aiConfiguration.providersDescription")}</CardDescription>
+					<CardAction>
+						<ProviderConnectionDialog providers={metadata} />
+					</CardAction>
+				</CardHeader>
+				<CardContent>
+					{connections.data.data.connections.length === 0 ? (
+						<EmptyState
+							icon={Plug}
+							title={t("aiConfiguration.noProviders")}
+							description={t("aiConfiguration.providersEmptyDescription")}
+							actions={<ProviderConnectionDialog providers={metadata} />}
+						/>
+					) : (
+						<div className="divide-y">
+							{connections.data.data.connections.map((connection) => (
+								<div key={connection.id} className="flex flex-wrap items-center gap-3 py-4 first:pt-0 last:pb-0">
+									<ProviderBrand providerId={connection.providerId} />
+									<div className="min-w-0 flex-1">
+										<p className="font-medium">{connection.name}</p>
+										<p className="text-muted-foreground text-xs wrap-anywhere">
+											{t(providerLabelKeys[connection.providerId])}
+											{connection.settings.baseURL
+												? ` · ${connection.settings.baseURL.replace(/^https?:\/\//, "")}`
+												: ""}
+										</p>
+									</div>
+									<div className="text-right">
+										<p className="text-muted-foreground text-xs">{t("aiConfiguration.requestLimit")}</p>
+										<p className="text-sm">
+											{connection.concurrencyLimit === 0
+												? t("aiConfiguration.unlimited")
+												: t("aiConfiguration.atOnce", { count: connection.concurrencyLimit })}
+										</p>
+									</div>
+									<div className="flex">
+										<ProviderConnectionDialog
+											connection={connection}
+											providers={metadata}
+											embeddingConnectionId={saved.embedding?.connectionId}
+										/>
+										<RemoveConnection connection={connection} configuration={saved} />
+									</div>
+								</div>
+							))}
+						</div>
+					)}
+				</CardContent>
+			</Card>
+			<ModelsEditor configuration={saved} connections={connections.data.data.connections} providers={metadata} />
+		</div>
 	)
 }

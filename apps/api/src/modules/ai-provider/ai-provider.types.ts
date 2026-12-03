@@ -2,21 +2,26 @@ import type { CredentialEnvelope } from "@/lib/credential-vault.ts"
 
 import type { AiProviderId, AuthMode } from "./ai-provider.registry.ts"
 
-export type StoredTextConfiguration = {
-	authMode: AuthMode
-	credentials: CredentialEnvelope | null
-	modelId: string
+export type StoredConnection = {
+	id: string
+	name: string
 	providerId: AiProviderId
+	authMode: AuthMode
 	settings: Record<string, string>
+	credentials: CredentialEnvelope | null
+	concurrencyLimit: number
+	revision: number
 }
 
-export type StoredEmbeddingConfiguration = StoredTextConfiguration & {
-	credentialSource: "text" | "separate" | "deployment-identity"
+export type ModelSelection = {
+	connectionId: string
+	modelId: string
+	reasoningEffort: string | null
 }
 
 export type StoredConfiguration = {
-	id: string
 	revision: number
-	text: StoredTextConfiguration
-	embedding: StoredEmbeddingConfiguration
+	text: ModelSelection | null
+	embedding: ModelSelection | null
+	smallText: ModelSelection | null
 }

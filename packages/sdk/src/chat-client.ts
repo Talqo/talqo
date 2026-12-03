@@ -28,6 +28,8 @@ const MAX_RECOVERY_POLLS = 65
 const HTTP_CLIENT_ERROR = 400
 const HTTP_UNAUTHORIZED = 401
 const HTTP_SERVER_ERROR = 500
+const SITE_CONTEXT_PREFIX = "Site context:\n"
+const SITE_CONTEXT_SEPARATOR = "\n\n---\n"
 const NEW_CHAT_ERRORS = new Set(["chat-conversation-too-long", "chat-context-limit", "chat-session-unauthorized"])
 type GenerationState = "idle" | "sending" | "streaming" | "recovery" | "recovery-exhausted" | "cancelling"
 const GENERATION_ACTIVITIES: Record<Exclude<GenerationState, "idle" | "cancelling">, ChatSnapshot["activity"]> = {
@@ -134,6 +136,24 @@ function isUnauthorizedCancellation(state: CancellationState, cause: unknown): b
 	return state.preAcceptance && cause instanceof ChatTransportError && cause.detail.status === HTTP_UNAUTHORIZED
 }
 
+function findSiteContextSeparator(text: string): number {
+	if (!text.startsWith(SITE_CONTEXT_PREFIX)) return -1
+	return text.indexOf(SITE_CONTEXT_SEPARATOR, SITE_CONTEXT_PREFIX.length)
+}
+
+function composeUserText(text: string, siteContext: string | undefined): string {
+	if (findSiteContextSeparator(text) !== -1) throw new Error("Message text contains the reserved site context envelope")
+	if (!siteContext) return text
+	if (siteContext.includes(SITE_CONTEXT_SEPARATOR.slice(0, -1)))
+		throw new Error("Site context contains the reserved separator")
+	return `${SITE_CONTEXT_PREFIX}${siteContext}${SITE_CONTEXT_SEPARATOR}${text}`
+}
+
+function visibleUserText(text: string): string {
+	const separatorIndex = findSiteContextSeparator(text)
+	return separatorIndex === -1 ? text : text.slice(separatorIndex + SITE_CONTEXT_SEPARATOR.length)
+}
+
 export function createChatClient(options: ChatClientOptions): ChatClient {
 	let configuration: ChatConfiguration | undefined
 	let messages: ReadonlyArray<ChatMessage> = []
@@ -177,7 +197,19 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 			publish()
 		},
 	)
+	const publicMessageCache = new WeakMap<ChatMessage, ChatMessage>()
 	let snapshot = createSnapshot()
+
+	function toPublicMessage(message: ChatMessage): ChatMessage {
+		if (message.role !== "user") return message
+		const cached = publicMessageCache.get(message)
+		if (cached !== undefined) return cached
+		const text = visibleUserText(message.text)
+		if (text === message.text) return message
+		const projected = { ...message, text }
+		publicMessageCache.set(message, projected)
+		return projected
+	}
 
 	function newChatAvailable(): boolean {
 		if (error === undefined) return false
@@ -228,7 +260,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 			isAvailable,
 			configuration,
 			activeTools,
-			messages,
+			messages: messages.map(toPublicMessage),
 			activity: currentActivity(),
 			actions: snapshotActions(isAvailable, availableAfterError),
 			notices: snapshotNotices(),
@@ -577,7 +609,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		}
 	}
 
-	async function sendMessage(text: string): Promise<void> {
+	async function sendText(text: string): Promise<void> {
 		requireReadyToSend()
 		requireIdleSend()
 		if (text.length === 0) throw new Error("Message text must not be empty")
@@ -682,6 +714,23 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		}
 	}
 
+	async function sendMessage(text: string): Promise<void> {
+		requireReadyToSend()
+		requireIdleSend()
+		if (text.length === 0) throw new Error("Message text must not be empty")
+		let composedText: string
+		try {
+			composedText = composeUserText(text, options.getSiteContext?.())
+		} catch (cause) {
+			if (error === undefined) {
+				error = { code: "invalid-request", retriable: false }
+				publish()
+			}
+			throw cause
+		}
+		await sendText(composedText)
+	}
+
 	function cancelResponse(): Promise<void> {
 		requireUsable()
 		if (cancellationPromise !== undefined) return cancellationPromise
@@ -719,7 +768,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 			.slice(0, failedAssistantIndex)
 			.findLast((message) => message.role === "user" && message.outcome === "completed")
 		if (failedUserMessage === undefined) throw new Error("No failed message is available to retry")
-		await sendMessage(failedUserMessage.text)
+		await sendText(failedUserMessage.text)
 	}
 
 	async function removeSessionRecord(): Promise<void> {

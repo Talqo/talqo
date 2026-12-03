@@ -7,6 +7,7 @@ import type { AiProviderId, AuthMode } from "./ai-provider.registry.ts"
 import { assertHttpBaseUrl } from "./base-url.ts"
 
 export type DiscoveryRequest = {
+	signal?: AbortSignal
 	authMode: AuthMode
 	credentials?: Record<string, string>
 	providerId: AiProviderId
@@ -101,13 +102,18 @@ async function readResponseBody(response: Response): Promise<unknown> {
 	return parseResponseBody(chunks)
 }
 
-async function fetchJson(url: string, headers: Record<string, string>, fetcher: ModelDiscoveryFetch): Promise<unknown> {
+async function fetchJson(
+	url: string,
+	headers: Record<string, string>,
+	fetcher: ModelDiscoveryFetch,
+	signal?: AbortSignal,
+): Promise<unknown> {
 	let response: Response
 	try {
 		response = await fetcher(url, {
 			headers,
 			redirect: "manual",
-			signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS),
+			signal: signal ?? AbortSignal.timeout(DISCOVERY_TIMEOUT_MS),
 		})
 	} catch {
 		throw new ModelDiscoveryError("unreachable", "Provider could not be reached")
@@ -164,11 +170,16 @@ function discoveryHeaders(providerId: AiProviderId, apiKey: string): Record<stri
 		: { Authorization: `Bearer ${apiKey}` }
 }
 
-async function discoverGoogleModels(apiKey: string, fetcher: ModelDiscoveryFetch): Promise<Array<string>> {
+async function discoverGoogleModels(
+	apiKey: string,
+	fetcher: ModelDiscoveryFetch,
+	signal?: AbortSignal,
+): Promise<Array<string>> {
 	const response = await fetchJson(
 		"https://generativelanguage.googleapis.com/v1beta/models",
 		{ "x-goog-api-key": apiKey },
 		fetcher,
+		signal,
 	)
 	return googleResponseSchema.parse(response).models.map(({ name }) => name.replace(/^models\//, ""))
 }
@@ -179,9 +190,14 @@ export async function discoverModels(
 ): Promise<Array<string>> {
 	assertDiscoverySupported(input)
 	const apiKey = requireApiKey(input)
-	if (input.providerId === "google") return discoverGoogleModels(apiKey, fetcher)
+	if (input.providerId === "google") return discoverGoogleModels(apiKey, fetcher, input.signal)
 
 	const baseURL = requireDiscoveryBaseUrl(input)
-	const response = await fetchJson(modelsUrl(baseURL), discoveryHeaders(input.providerId, apiKey), fetcher)
+	const response = await fetchJson(
+		modelsUrl(baseURL),
+		discoveryHeaders(input.providerId, apiKey),
+		fetcher,
+		input.signal,
+	)
 	return openAiResponseSchema.parse(response).data.map(({ id }) => id)
 }

@@ -333,6 +333,37 @@ describe("conversation lifecycle", () => {
 		).rejects.toBeInstanceOf(SessionUnauthorizedError)
 	})
 
+	it("persists site context as an ordinary user message", async () => {
+		const { createdEmbed } = await fixture()
+		const instance = service()
+		const search = spyOn(knowledge, "searchKnowledge").mockResolvedValue([])
+		const question = "where is my order?"
+		const text = `Site context:\nCurrent page path: /${"orders/".repeat(20)}\n\n---\n${question}`
+		try {
+			const sent = await instance.service.send({
+				embedToken: createdEmbed.embedToken,
+				credential: CREDENTIAL_1,
+				requestId: REQUEST_1,
+				text,
+				networkHash: "network-a",
+			})
+			await sent.done
+
+			expect(instance.prompts[0]?.at(-1)).toEqual({ role: "user", content: text })
+			expect((await instance.service.getSession(CREDENTIAL_1)).messages.map((message) => message.text)).toEqual([
+				text,
+				"answer",
+			])
+			const [summary] = (await listConversations({ page: 1 }, await testAdminId())).conversations
+			if (!summary) throw new Error("Expected a conversation")
+			expect(summary.preview).toBe(question)
+			const transcript = await getConversationTranscript(summary.id, await testAdminId())
+			expect(transcript.messages.map((message) => message.text)).toEqual([text, "answer"])
+		} finally {
+			search.mockRestore()
+		}
+	})
+
 	it("deduplicates identical requests, rejects conflicting text, and sends complete history", async () => {
 		const { createdEmbed } = await fixture()
 		const instance = service(["one", "two"])
@@ -1286,20 +1317,9 @@ describe("conversation lifecycle", () => {
 
 	it("rejects unusable provider configuration before acceptance without charging or creating data", async () => {
 		const { createdEmbed } = await fixture()
-		const [savedConfig] = (await sql`
-			SELECT id, revision, text_config, embedding_config, created_at, updated_at FROM ai_provider_config
-		`) as [
-			{
-				id: string
-				revision: number
-				text_config: unknown
-				embedding_config: unknown
-				created_at: Date
-				updated_at: Date
-			}?,
-		]
+		const selections = await sql`SELECT * FROM ai_provider_selections`
 		try {
-			await sql`DELETE FROM ai_provider_config`
+			await sql`DELETE FROM ai_provider_selections`
 
 			await expect(
 				getConversationService().send({
@@ -1319,11 +1339,7 @@ describe("conversation lifecycle", () => {
 		`
 			expect(counts).toMatchObject({ conversations: 0, generation_attempts: 0, allowance: 0, usage_records: 0 })
 		} finally {
-			if (savedConfig) {
-				await sql`INSERT INTO ai_provider_config (id, revision, text_config, embedding_config, created_at, updated_at)
-					VALUES (${savedConfig.id}, ${savedConfig.revision}, ${JSON.stringify(savedConfig.text_config)}::jsonb, ${JSON.stringify(savedConfig.embedding_config)}::jsonb, ${savedConfig.created_at}, ${savedConfig.updated_at})
-					ON CONFLICT (id) DO NOTHING`
-			}
+			if (selections.length) await sql`INSERT INTO ai_provider_selections ${sql(selections)}`
 		}
 	})
 

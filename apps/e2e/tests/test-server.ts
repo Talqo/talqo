@@ -9,6 +9,7 @@ type ProviderState = {
 	pendingStreams: Array<PendingStream>
 }
 const encoder = new TextEncoder()
+const TESTED_CHAT_MODELS = new Set(["chat-model", "chat-model-next", "small-manual-model"])
 
 function isChatMessage(value: unknown): value is ChatMessage {
 	return (
@@ -63,7 +64,7 @@ function waitForRelease(signal: AbortSignal, pendingStreams: Array<PendingStream
 }
 
 function answerFor(messages: Array<ChatMessage>): { chunks: Array<string>; delayed: boolean } {
-	const latest = text(messages.at(-1))
+	const latest = text(messages.at(-1)).replace(/^Site context:\nCurrent page path: \/[^\n]*\n\n---\n/, "")
 	if (latest === "Give me the first answer") return { chunks: ["First streame", "d answer", "."], delayed: true }
 	if (latest === "Where is my order?") return { chunks: ["It ships **tomorrow**."], delayed: false }
 	if (latest === "Stream until I cancel") {
@@ -187,6 +188,22 @@ export function createTestServer(): Bun.Server<undefined> {
 				const body: unknown = await request.json()
 				if (!body || typeof body !== "object") return Response.json({ error: "Invalid request" }, { status: 400 })
 				const completion = body as CompletionRequest
+				if (
+					completion.stream !== true &&
+					typeof completion.model === "string" &&
+					TESTED_CHAT_MODELS.has(completion.model) &&
+					Array.isArray(completion.messages) &&
+					completion.messages.every(isChatMessage)
+				) {
+					return Response.json({
+						id: "configuration-test",
+						object: "chat.completion",
+						created: 1,
+						model: completion.model,
+						choices: [{ index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
+						usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+					})
+				}
 				if (
 					completion.model !== "chat-model" ||
 					completion.stream !== true ||
