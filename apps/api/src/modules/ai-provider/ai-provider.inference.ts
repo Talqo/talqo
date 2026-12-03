@@ -27,6 +27,7 @@ const nativeReasoning: Record<AiProviderId, (effort: string) => SharedV4Provider
 	openai: (reasoningEffort) => ({ openai: { reasoningEffort } }),
 	azure: (reasoningEffort) => ({ azure: { reasoningEffort } }),
 	"openai-compatible": (reasoningEffort) => ({ "openai-compatible": { reasoningEffort } }),
+	"opencode-go": (reasoningEffort) => ({ "opencode-go": { reasoningEffort } }),
 	anthropic: (effort) => ({ anthropic: { effort } }),
 	google: (thinkingLevel) => ({ google: { thinkingConfig: { thinkingLevel } } }),
 	mistral: (reasoningEffort) => ({ mistral: { reasoningEffort } }),

@@ -1,5 +1,5 @@
 {
-	"id": "e276e298-26bf-4dac-8011-3e5d2ee08a8d",
+	"id": "f1428669-24bc-4c94-8374-a7de37eb8d6a",
 	"prevId": "7927c271-5844-4a3b-bdc8-4a0d7706dd5a",
 	"version": "7",
 	"dialect": "postgresql",
@@ -600,6 +600,12 @@
 					"primaryKey": false,
 					"notNull": true
 				},
+				"client_manifest_fingerprint": {
+					"name": "client_manifest_fingerprint",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
 				"estimated_input_tokens": {
 					"name": "estimated_input_tokens",
 					"type": "integer",
@@ -850,11 +856,12 @@
 					"primaryKey": false,
 					"notNull": true
 				},
-				"text": {
-					"name": "text",
-					"type": "text",
+				"parts": {
+					"name": "parts",
+					"type": "jsonb",
 					"primaryKey": false,
-					"notNull": true
+					"notNull": true,
+					"default": "'[]'::jsonb"
 				},
 				"outcome": {
 					"name": "outcome",
@@ -1317,13 +1324,6 @@
 					"type": "text",
 					"primaryKey": false,
 					"notNull": true
-				},
-				"kind": {
-					"name": "kind",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": true,
-					"default": "'file'"
 				},
 				"status": {
 					"name": "status",

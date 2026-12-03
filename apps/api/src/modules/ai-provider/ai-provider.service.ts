@@ -4,7 +4,7 @@ import type { LanguageModelV4 } from "@ai-sdk/provider"
 
 import { ApiError, PROBLEM_CODES } from "@/http/problem.ts"
 import { HTTP_STATUS } from "@/http/status.ts"
-import { embed as aiEmbed, generateText, isStepCount, streamText as aiStreamText, type ToolSet } from "ai"
+import { embed as aiEmbed, generateText, type ModelMessage, streamText as aiStreamText, type ToolSet } from "ai"
 
 import type {
 	CreateConnectionInput,
@@ -33,13 +33,24 @@ import { createProviderModel } from "./ai-provider.models.ts"
 import { getProviderDefinition, PROVIDER_DEFINITIONS } from "./ai-provider.registry.ts"
 
 export type { AiProviderId } from "./ai-provider.registry.ts"
-export type ToolIdentity = { serverName: string; toolName: string }
+export type ToolIdentity = { serverName: string; toolName: string; source?: "client" | "mcp" }
 export type ToolEvent =
-	| { identity: ToolIdentity; toolCallId: string; type: "tool-start" }
-	| { identity: ToolIdentity; outcome: "completed" | "failed"; toolCallId: string; type: "tool-end" }
+	| { identity: ToolIdentity; toolCallId: string; toolName: string; input: unknown; type: "tool-start" }
+	| {
+			identity: ToolIdentity
+			outcome: "completed" | "failed"
+			toolCallId: string
+			output?: unknown
+			errorText?: string
+			type: "tool-end"
+	  }
 export type ToolBinding = { names: Map<string, ToolIdentity>; tools: ToolSet }
-export type TextMessage = { content: string; role: "assistant" | "system" | "user" }
-export type PrepareTextOperationInput = { maxOutputTokens: number; messages: Array<TextMessage>; timeoutMs: number }
+export type PrepareTextOperationInput = {
+	maxOutputTokens: number
+	messages: Array<ModelMessage>
+	sessionId: string
+	timeoutMs: number
+}
 
 type Repository = Pick<
 	typeof repositoryModule,
@@ -57,6 +68,7 @@ const DISCOVERY_TIMEOUT_MS = 10_000
 const TEST_TIMEOUT_MS = 20_000
 const TEST_OUTPUT_TOKENS = 32
 const MAX_TOOL_STEPS = 5
+const MAX_PAGE_TOOL_STEPS = 64
 type Vault = ReturnType<typeof createCredentialVault>
 type ServiceDependencies = {
 	discover(input: DiscoveryRequest): Promise<Array<string>>
@@ -94,39 +106,20 @@ function operationSignal(signal: AbortSignal | undefined, timeoutMs: number) {
 	return signal ? AbortSignal.any([signal, timeout]) : timeout
 }
 
-function splitInstructions(messages: Array<TextMessage>) {
+function draftFailureOutcome(signal: AbortSignal, callerSignal?: AbortSignal): "rejected" | "timeout" | "cancelled" {
+	if (callerSignal?.aborted) return "cancelled"
+	if (signal.aborted) return "timeout"
+	return "rejected"
+}
+
+function splitInstructions(messages: Array<ModelMessage>) {
 	const [first, ...rest] = messages
 	return first?.role === "system" ? { instructions: first.content, messages: rest } : { messages }
 }
 
-async function* textEvents(result: ReturnType<typeof aiStreamText>) {
-	for await (const event of result.fullStream) {
-		if (event.type === "error") throw event.error
-		if (event.type === "text-delta") yield { type: "text" as const, text: event.text }
-	}
-}
-
-function toolOutputFailed(output: unknown) {
-	return !!output && typeof output === "object" && "isError" in output && output.isError === true
-}
-
-function toolCallbacks(
-	binding?: ToolBinding,
-	emit?: (event: ToolEvent) => void,
-): Pick<Parameters<typeof aiStreamText>[0], "onToolExecutionStart" | "onToolExecutionEnd"> {
-	if (!binding || !emit) return {}
-	const identity = (name: string) => binding.names.get(name) ?? { serverName: "", toolName: name }
-	return {
-		onToolExecutionStart: ({ toolCall }) =>
-			emit({ type: "tool-start", identity: identity(toolCall.toolName), toolCallId: toolCall.toolCallId }),
-		onToolExecutionEnd: ({ toolCall, toolOutput }) =>
-			emit({
-				type: "tool-end",
-				identity: identity(toolCall.toolName),
-				toolCallId: toolCall.toolCallId,
-				outcome: toolOutput.type === "tool-result" && !toolOutputFailed(toolOutput.output) ? "completed" : "failed",
-			}),
-	}
+/** MCP servers answer failures inside a successful result envelope. */
+function isErrorOutput(output: unknown) {
+	return !!output && typeof output === "object" && (output as { isError?: unknown }).isError === true
 }
 
 export function createAiProviderService(dependencies: ServiceDependencies) {
@@ -258,11 +251,58 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		input: PrepareTextOperationInput,
 		callerSignal: AbortSignal,
 		tools?: ToolBinding,
-		onToolEvent?: (event: ToolEvent) => void,
+		onToolEvent?: (event: ToolEvent) => void | Promise<void>,
 	) {
 		const cancelled = new AbortController()
 		const signal = operationSignal(AbortSignal.any([callerSignal, cancelled.signal]), input.timeoutMs)
 		const releaseOperation = admission.retain(connection.id)
+		const persistedCalls = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>()
+		const completedCalls = new Set<string>()
+		function callPersistence(id: string) {
+			let pending = persistedCalls.get(id)
+			if (!pending) {
+				pending = Promise.withResolvers<void>()
+				void pending.promise.catch(() => undefined)
+				persistedCalls.set(id, pending)
+			}
+			return pending
+		}
+		const abort = () => {
+			for (const pending of persistedCalls.values()) pending.reject(new Error("Tool execution aborted"))
+		}
+		const identity = (name: string) => tools?.names.get(name) ?? { serverName: "", toolName: name }
+		async function recordToolCall(part: { input: unknown; toolCallId: string; toolName: string }) {
+			await onToolEvent?.({
+				type: "tool-start",
+				identity: identity(part.toolName),
+				toolCallId: part.toolCallId,
+				toolName: part.toolName,
+				input: part.input,
+			})
+			callPersistence(part.toolCallId).resolve()
+		}
+		async function recordToolError(part: { toolCallId: string; toolName: string }) {
+			if (completedCalls.has(part.toolCallId)) return
+			// Claim before awaiting so the execution callback cannot emit a second end for this call.
+			completedCalls.add(part.toolCallId)
+			await onToolEvent?.({
+				type: "tool-end",
+				identity: identity(part.toolName),
+				toolCallId: part.toolCallId,
+				outcome: "failed",
+				errorText: "Tool execution failed",
+			})
+		}
+		async function* streamParts(stream: ReturnType<typeof aiStreamText>) {
+			for await (const part of stream.fullStream) {
+				if (part.type === "text-delta") yield { type: "text" as const, text: part.text }
+				else if (part.type === "start-step") yield { type: "step-start" as const }
+				else if (part.type === "tool-call") await recordToolCall(part)
+				else if (part.type === "tool-error") await recordToolError(part)
+				else if (part.type === "error") throw part.error
+			}
+		}
+		signal.addEventListener("abort", abort, { once: true })
 		let result: ReturnType<typeof aiStreamText> | undefined
 		try {
 			result = aiStreamText({
@@ -273,12 +313,39 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 				maxRetries: 2,
 				streamRetries: 0,
 				abortSignal: signal,
-				stopWhen: isStepCount(MAX_TOOL_STEPS),
+				stopWhen: ({ steps }) => {
+					const usedPage = steps.some((step) =>
+						step.toolCalls.some((call) => {
+							const entry = tools?.names.get(call.toolName)
+							return entry?.source === "client" && entry.toolName === "talqo_page"
+						}),
+					)
+					return steps.length >= (usedPage ? MAX_PAGE_TOOL_STEPS : MAX_TOOL_STEPS)
+				},
 				onError: () => undefined,
 				...(tools ? { tools: tools.tools } : {}),
-				...toolCallbacks(tools, onToolEvent),
+				onAbort: abort,
+				onToolExecutionStart: async ({ toolCall }) => {
+					// Execution can run ahead of fullStream; wait for the ordered call to become durable.
+					signal.throwIfAborted()
+					await callPersistence(toolCall.toolCallId).promise
+				},
+				onToolExecutionEnd: async ({ toolCall, toolOutput }) => {
+					if (completedCalls.has(toolCall.toolCallId)) return
+					// Claim before awaiting so the stream callback cannot emit a second end for this call.
+					completedCalls.add(toolCall.toolCallId)
+					await onToolEvent?.({
+						type: "tool-end",
+						identity: identity(toolCall.toolName),
+						toolCallId: toolCall.toolCallId,
+						outcome: toolOutput.type === "tool-result" && !isErrorOutput(toolOutput.output) ? "completed" : "failed",
+						...(toolOutput.type === "tool-result"
+							? { output: toolOutput.output }
+							: { errorText: "Tool execution failed" }),
+					})
+				},
 			})
-			yield* textEvents(result)
+			yield* streamParts(result)
 			signal.throwIfAborted()
 			const usage = await result.usage
 			const outcome = (await result.finishReason) === "interrupted" ? ("interrupted" as const) : ("completed" as const)
@@ -303,9 +370,57 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 			if (isProviderContextLimit(error)) throw new ProviderContextLimitError("Provider context limit exceeded")
 			throw new UnusableConfigurationError("Text generation failed")
 		} finally {
+			signal.removeEventListener("abort", abort)
+			abort()
 			cancelled.abort()
 			if (result) void Promise.resolve(result.usage).catch(() => undefined)
 			releaseOperation()
+		}
+	}
+
+	async function testDraftText(selection: ModelSelection, signal: AbortSignal) {
+		const { connection, credentials } = await resolve(selection, "text")
+		const model = createProviderModel({
+			...connection,
+			credentials,
+			modelId: selection.modelId,
+			role: "text",
+			sessionId: crypto.randomUUID(),
+		})
+		const releaseOperation = admission.retain(connection.id)
+		try {
+			await generateText({
+				model: admittedTextModel(model, { admission, connectionId: connection.id, signal }),
+				prompt: "Reply OK.",
+				maxOutputTokens: TEST_OUTPUT_TOKENS,
+				maxRetries: 2,
+				abortSignal: signal,
+				...reasoningOptions(connection.providerId, selection.reasoningEffort),
+			})
+		} finally {
+			releaseOperation()
+		}
+	}
+
+	async function testDraftEmbedding(selection: ModelSelection, signal: AbortSignal) {
+		const operation = await preparedEmbedding(selection, { timeoutMs: TEST_TIMEOUT_MS })
+		await operation.embed("Configuration test", signal)
+	}
+
+	async function testDraftRole(
+		role: "text" | "embedding" | "smallText",
+		selection: ModelSelection,
+		signal: AbortSignal,
+		callerSignal?: AbortSignal,
+	): Promise<"success" | "rejected" | "timeout" | "cancelled"> {
+		if (callerSignal?.aborted) return "cancelled"
+		if (signal.aborted) return "timeout"
+		try {
+			if (role === "embedding") await testDraftEmbedding(selection, signal)
+			else await testDraftText(selection, signal)
+			return "success"
+		} catch {
+			return draftFailureOutcome(signal, callerSignal)
 		}
 	}
 
@@ -400,49 +515,16 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		},
 		async testConfiguration(input: ModelDraft, callerSignal?: AbortSignal) {
 			await validateDraft(input)
-			const results = await Promise.all(
-				(["text", "embedding", "smallText"] as const).flatMap((role) => {
-					const selection = input[role]
-					if (!selection) return []
-					return [
-						(async () => {
-							const signal = operationSignal(callerSignal, TEST_TIMEOUT_MS)
-							try {
-								if (role === "embedding") {
-									const operation = await preparedEmbedding(selection, { timeoutMs: TEST_TIMEOUT_MS })
-									await operation.embed("Configuration test", signal)
-								} else {
-									const { connection, credentials } = await resolve(selection, "text")
-									const model = createProviderModel({
-										...connection,
-										credentials,
-										modelId: selection.modelId,
-										role: "text",
-									})
-									const releaseOperation = admission.retain(connection.id)
-									try {
-										await generateText({
-											model: admittedTextModel(model, { admission, connectionId: connection.id, signal }),
-											prompt: "Reply OK.",
-											maxOutputTokens: TEST_OUTPUT_TOKENS,
-											maxRetries: 2,
-											abortSignal: signal,
-											...reasoningOptions(connection.providerId, selection.reasoningEffort),
-										})
-									} finally {
-										releaseOperation()
-									}
-								}
-								return { role, outcome: "success" as const }
-							} catch {
-								if (callerSignal?.aborted) return { role, outcome: "cancelled" as const }
-								if (signal.aborted) return { role, outcome: "timeout" as const }
-								return { role, outcome: "rejected" as const }
-							}
-						})(),
-					]
-				}),
-			)
+			const signal = operationSignal(callerSignal, TEST_TIMEOUT_MS)
+			const results: Array<{
+				role: "text" | "embedding" | "smallText"
+				outcome: "success" | "rejected" | "timeout" | "cancelled"
+			}> = []
+			for (const role of ["text", "embedding", "smallText"] as const) {
+				const selection = input[role]
+				if (!selection) continue
+				results.push({ role, outcome: await testDraftRole(role, selection, signal, callerSignal) })
+			}
 			return { results }
 		},
 		async prepareEmbeddingOperation(options?: { timeoutMs?: number; background?: boolean }) {
@@ -455,12 +537,21 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		async prepareTextOperation(input: PrepareTextOperationInput) {
 			try {
 				const { connection, credentials, selection } = await resolve((await repository.find()).text, "text")
-				const model = createProviderModel({ ...connection, credentials, modelId: selection.modelId, role: "text" })
+				const model = createProviderModel({
+					...connection,
+					credentials,
+					modelId: selection.modelId,
+					role: "text",
+					sessionId: input.sessionId,
+				})
 				return {
 					provider: connection.providerId,
 					model: selection.modelId,
-					invoke: (signal: AbortSignal, tools?: ToolBinding, onToolEvent?: (event: ToolEvent) => void) =>
-						invokeText(model, connection, selection, input, signal, tools, onToolEvent),
+					invoke: (
+						signal: AbortSignal,
+						tools?: ToolBinding,
+						onToolEvent?: (event: ToolEvent) => void | Promise<void>,
+					) => invokeText(model, connection, selection, input, signal, tools, onToolEvent),
 				}
 			} catch {
 				throw new UnusableConfigurationError("AI text configuration is unusable")

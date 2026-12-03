@@ -10,18 +10,22 @@ import logoUrl from "@talqo/ui/assets/logo.svg"
 
 import { activeScheme, resolveAppearance } from "./lib/appearance"
 import { type ChatBoot, type ChatModule, widgetGlobals } from "./lib/chat-bridge"
-import { apiOrigin, appearanceFromDataset, mergeAppearance } from "./lib/embed-config"
+import { apiOrigin, appearanceFromDataset, isPageContextEnabled, mergeAppearance } from "./lib/embed-config"
 import { launcherText } from "./lib/launcher-text"
 
 import "./launcher.css"
 
 export type MountTarget = string | HTMLElement
-export type ChatClientFactory = (options: Pick<ChatClientOptions, "apiUrl" | "embedToken">) => ChatClient
-export type MountOptions = { createClient?: ChatClientFactory }
+export type ChatClientFactory = (
+	options: Pick<ChatClientOptions, "apiUrl" | "embedToken" | "getSiteContext" | "tools" | "pageControl">,
+) => ChatClient
+export type MountOptions = { createClient?: ChatClientFactory; tools?: ChatClientOptions["tools"] }
 
 const DEFAULT_TARGET = "#talqo-widget"
 const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)"
 const CHAT_SCRIPT_NAME = "widget-chat.js"
+const MAX_PAGE_PATH_LENGTH = 2048
+const UNSAFE_PAGE_PATH_CHARACTERS = /[\s\p{Cc}\p{Cf}?#]/u
 
 const LAUNCHER_OFFSETS: Record<WidgetPosition, { right: string; left: string }> = {
 	"bottom-right": { right: "1rem", left: "auto" },
@@ -39,6 +43,7 @@ let launcher: HTMLButtonElement | null = null
 let chatModule: ChatModule | null = null
 let chatPromise: Promise<ChatModule> | null = null
 let chatBoot: ChatBoot | null = null
+let openStateKey: string | undefined
 let appearanceOverrides: WidgetAppearanceInput = {}
 let datasetTitle: string | undefined
 let mediaQuery: MediaQueryList | null = null
@@ -48,6 +53,7 @@ let generation = 0
 let loading = false
 let loadFailed = false
 let handedOff = false
+let mountAttempted = false
 
 function findEmbedScript(): HTMLScriptElement | null {
 	const scripts = document.querySelectorAll<HTMLScriptElement>(
@@ -72,6 +78,19 @@ function resolveMountElement(target: MountTarget): HTMLElement | null {
 	created.id = DEFAULT_TARGET.slice(1)
 	document.body.append(created)
 	return created
+}
+
+function currentSiteContext(): string | undefined {
+	const pagePath = globalThis.location?.pathname
+	if (!pagePath?.startsWith("/") || pagePath.length > MAX_PAGE_PATH_LENGTH) return undefined
+	let decodedPath: string
+	try {
+		decodedPath = decodeURIComponent(pagePath)
+	} catch {
+		return undefined
+	}
+	if (UNSAFE_PAGE_PATH_CHARACTERS.test(decodedPath)) return undefined
+	return `Current page path: ${pagePath}`
 }
 
 function prefersDark(): boolean {
@@ -166,7 +185,7 @@ function syncLauncher() {
 	lastLauncherKey = key
 	const button = ensureLauncher()
 	applyLauncher(button, appearance, scheme)
-	chatBoot = { mode: "connected", client, appearance, title: datasetTitle }
+	chatBoot = { mode: "connected", client, appearance, title: datasetTitle, openStateKey }
 }
 
 function chatScriptUrl(): string | undefined {
@@ -280,6 +299,14 @@ function mountPreview(target: HTMLElement, dataset: DOMStringMap): void {
 		.catch((cause: unknown) => console.warn("TalqoWidget: failed to load chat", cause))
 }
 
+function wasChatOpen(key: string): boolean {
+	try {
+		return localStorage.getItem(key) === "true"
+	} catch {
+		return false
+	}
+}
+
 function mountConnected(target: HTMLElement, dataset: DOMStringMap | undefined, options: MountOptions): void {
 	const embedToken = dataset?.talqoEmbedToken
 	const origin = apiOrigin(embedScript)
@@ -292,11 +319,26 @@ function mountConnected(target: HTMLElement, dataset: DOMStringMap | undefined, 
 
 	appearanceOverrides = appearanceFromDataset(dataset)
 	datasetTitle = dataset?.talqoTitle
-	client = (options.createClient ?? createChatClient)({ apiUrl: origin, embedToken })
+	const getSiteContext = isPageContextEnabled(dataset) ? currentSiteContext : undefined
+	openStateKey = `talqo:widget-open:${encodeURIComponent(origin)}:${encodeURIComponent(embedToken)}`
+	client = (options.createClient ?? createChatClient)({
+		apiUrl: origin,
+		embedToken,
+		getSiteContext,
+		tools: options.tools,
+		pageControl: { exclude: [target], themeRoot: () => target.querySelector(".talqo-widget") },
+	})
 	unsubscribe = client.subscribe(syncLauncher)
 	attachMediaListener()
 	syncLauncher()
-	void client.initialize().catch((cause: unknown) => console.warn("TalqoWidget: initialization failed", cause))
+	const mountedClient = client
+	const visibilityKey = openStateKey
+	void mountedClient
+		.initialize()
+		.then(() => {
+			if (client === mountedClient && wasChatOpen(visibilityKey)) void openChat()
+		})
+		.catch((cause: unknown) => console.warn("TalqoWidget: initialization failed", cause))
 }
 
 export function mount(target: MountTarget = DEFAULT_TARGET, options: MountOptions = {}) {
@@ -307,6 +349,7 @@ export function mount(target: MountTarget = DEFAULT_TARGET, options: MountOption
 	}
 
 	unmount()
+	mountAttempted = true
 
 	const dataset = embedScript?.dataset
 	container = createMountRoot(element)
@@ -344,7 +387,13 @@ const globalScope = window as { TalqoWidget?: { mount: typeof mount; unmount: ty
 globalScope.TalqoWidget = { mount, unmount }
 
 if (document.readyState === "loading") {
-	document.addEventListener("DOMContentLoaded", () => mount())
+	document.addEventListener(
+		"DOMContentLoaded",
+		() => {
+			if (!mountAttempted) mount()
+		},
+		{ once: true },
+	)
 } else {
 	mount()
 }

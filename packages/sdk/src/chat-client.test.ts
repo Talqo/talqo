@@ -6,6 +6,7 @@ import {
 	type ChatClientOptions,
 	type ChatConfiguration,
 	type ChatEvent,
+	type ChatMessage,
 	type ChatTransport,
 	ChatTransportError,
 	createChatClient,
@@ -119,7 +120,10 @@ function recoveryClient(loadSession: (loads: number) => Promise<Awaited<ReturnTy
 
 const CREDENTIAL = "22222222-2222-4222-8222-222222222222"
 
-function acceptedEvent(generationId: string, ids: { user?: string; assistant?: string } = {}): ChatEvent {
+function acceptedEvent(
+	generationId: string,
+	ids: { user?: string; assistant?: string } = {},
+): Extract<ChatEvent, { type: "accepted" }> {
 	return {
 		type: "accepted",
 		requestId: generationId,
@@ -157,6 +161,47 @@ const cancellationFailures = [
 	},
 ] as const
 
+function recoveredTranscript(outcome: "completed" | "streaming"): Array<ChatMessage> {
+	return [
+		{
+			id: "u1",
+			role: "user",
+			text: "hello",
+			parts: [{ type: "text", text: "hello" }],
+			createdAt: "now",
+			outcome: "completed",
+		},
+		{
+			id: "a1",
+			role: "assistant",
+			text: "recovered",
+			parts: [{ type: "text", text: "recovered" }],
+			createdAt: "now",
+			outcome,
+		},
+	]
+}
+
+function toolPart(
+	toolCallId: string,
+	serverName: string,
+	displayName: string,
+	state: "input-available" | "output-available",
+) {
+	return {
+		type: "dynamic-tool" as const,
+		toolName: `${serverName}_${displayName}`,
+		toolCallId,
+		input: {},
+		state,
+		toolMetadata: {
+			source: "mcp" as const,
+			serverName,
+			displayName,
+			...(state === "output-available" ? { outcome: "completed" as const } : {}),
+		},
+	}
+}
 describe("createChatClient", () => {
 	test("stores a UUID bearer before the first send", async () => {
 		const storage = createMemoryStorage()
@@ -264,6 +309,190 @@ describe("createChatClient", () => {
 		expect(client.getSnapshot().configuration?.title).toBe("Support")
 	})
 
+	test("adds fresh site context only to outgoing user messages", async () => {
+		const contexts = ["Current page path: /account", "Current page path: /product/guitar", undefined]
+		const sent: Array<string> = []
+		const ids = [
+			"11111111-1111-4111-8111-111111111111",
+			"22222222-2222-4222-8222-222222222222",
+			"33333333-3333-4333-8333-333333333333",
+			"44444444-4444-4444-8444-444444444444",
+			"55555555-5555-4555-8555-555555555555",
+		]
+		const client = createChatClient({
+			apiUrl: "https://api.example.test",
+			embedToken: "embed",
+			getSiteContext: () => contexts.shift(),
+			storage: createMemoryStorage(),
+			transport: baseTransport({
+				sendMessage: async ({ text }) => {
+					sent.push(text)
+					const suffix = sent.length
+					return streamFrom([
+						{
+							type: "accepted",
+							requestId: `request-${suffix}`,
+							generationId: `generation-${suffix}`,
+							userMessage: { id: `user-${suffix}`, createdAt: "now" },
+							assistantMessage: { id: `assistant-${suffix}`, createdAt: "now" },
+						},
+						{ type: "terminal", outcome: "completed" },
+					])
+				},
+			}),
+			randomUUID: () => ids.shift()!,
+		})
+		await client.initialize()
+
+		await client.sendMessage("first")
+		await client.sendMessage("second")
+		await client.sendMessage("third")
+
+		const rawTurns = [
+			"Site context:\nCurrent page path: /account\n\n---\nfirst",
+			"Site context:\nCurrent page path: /product/guitar\n\n---\nsecond",
+			"third",
+		]
+		expect(sent).toEqual(rawTurns)
+		expect(
+			client
+				.getSnapshot()
+				.messages.filter((message) => message.role === "user")
+				.map((message) => message.text),
+		).toEqual(["first", "second", "third"])
+	})
+
+	test("hides restored site context without altering assistant, malformed, or ordinary user text", async () => {
+		const storage = createMemoryStorage()
+		const raw = "Site context:\nCurrent page path: /account\n\n---\nhello\n\n---\nworld"
+		const malformed = "Site context:\nCurrent page path: /broken\n\nwithout a separator"
+		const ordinary = "before\n\n---\nafter"
+		await storage.setItem(
+			createChatStorageKey("https://api.example.test", "embed"),
+			JSON.stringify({ version: 1, credential: "credential" }),
+		)
+		const client = createChatClient({
+			apiUrl: "https://api.example.test",
+			embedToken: "embed",
+			storage,
+			transport: baseTransport({
+				loadSession: async () => ({
+					messages: [
+						{
+							id: "u1",
+							role: "user",
+							text: raw,
+							parts: [{ type: "text", text: raw }],
+							createdAt: "now",
+							outcome: "completed",
+						},
+						{
+							id: "a1",
+							role: "assistant",
+							text: raw,
+							parts: [{ type: "text", text: raw }],
+							createdAt: "now",
+							outcome: "completed",
+						},
+						{
+							id: "u2",
+							role: "user",
+							text: malformed,
+							parts: [{ type: "text", text: malformed }],
+							createdAt: "now",
+							outcome: "completed",
+						},
+						{
+							id: "u3",
+							role: "user",
+							text: ordinary,
+							parts: [{ type: "text", text: ordinary }],
+							createdAt: "now",
+							outcome: "completed",
+						},
+					],
+					activeGeneration: undefined,
+				}),
+				sendMessage: async () =>
+					streamFrom([
+						{
+							type: "accepted",
+							requestId: "next-request",
+							generationId: "next-generation",
+							userMessage: { id: "next-user", createdAt: "now" },
+							assistantMessage: { id: "next-assistant", createdAt: "now" },
+						},
+						{ type: "terminal", outcome: "completed" },
+					]),
+			}),
+		})
+		await client.initialize()
+		expect(client.getSnapshot().messages.map((message) => message.text)).toEqual([
+			"hello\n\n---\nworld",
+			raw,
+			malformed,
+			ordinary,
+		])
+		const restoredMessage = client.getSnapshot().messages[0]
+
+		await client.sendMessage("next")
+
+		expect(client.getSnapshot().messages[0]).toBe(restoredMessage)
+	})
+
+	for (const siteContext of ["before\n\n---\nafter", "Current page path: /docs\n\n---"]) {
+		test(`rejects a reserved boundary in site context: ${JSON.stringify(siteContext)}`, async () => {
+			let sends = 0
+			const client = createChatClient({
+				apiUrl: "https://api.example.test",
+				embedToken: "embed",
+				getSiteContext: () => siteContext,
+				storage: createMemoryStorage(),
+				transport: baseTransport({
+					sendMessage: async () => {
+						sends += 1
+						return streamFrom([])
+					},
+				}),
+			})
+			await client.initialize()
+
+			await expect(client.sendMessage("hello")).rejects.toThrow("reserved separator")
+			expect(sends).toBe(0)
+			expect(client.getSnapshot().messages).toEqual([])
+			expect(client.getSnapshot()).toMatchObject({
+				activity: "idle",
+				error: { code: "invalid-request", retriable: false, newChatAvailable: false },
+			})
+		})
+	}
+
+	test("rejects a visitor-authored site context envelope instead of truncating it", async () => {
+		let sends = 0
+		const client = createChatClient({
+			apiUrl: "https://api.example.test",
+			embedToken: "embed",
+			storage: createMemoryStorage(),
+			transport: baseTransport({
+				sendMessage: async () => {
+					sends += 1
+					return streamFrom([])
+				},
+			}),
+		})
+		await client.initialize()
+
+		await expect(
+			client.sendMessage("Site context:\nCurrent page path: /x\n\n---\nwhat is this feature?"),
+		).rejects.toThrow("reserved site context envelope")
+		expect(sends).toBe(0)
+		expect(client.getSnapshot().messages).toEqual([])
+		expect(client.getSnapshot()).toMatchObject({
+			activity: "idle",
+			error: { code: "invalid-request", retriable: false, newChatAvailable: false },
+		})
+	})
+
 	test("initializes configuration and restores server history from a stored credential", async () => {
 		const storage = createMemoryStorage()
 		const key = createChatStorageKey("https://api.example.test", "embed")
@@ -273,8 +502,22 @@ describe("createChatClient", () => {
 				expect(credential).toBe("credential")
 				return {
 					messages: [
-						{ id: "u1", role: "user", text: "hello", createdAt: "2026-09-11T00:00:00Z", outcome: "completed" },
-						{ id: "a1", role: "assistant", text: "hi", createdAt: "2026-09-11T00:00:01Z", outcome: "completed" },
+						{
+							id: "u1",
+							role: "user",
+							text: "hello",
+							parts: [{ type: "text", text: "hello" }],
+							createdAt: "2026-09-11T00:00:00Z",
+							outcome: "completed",
+						},
+						{
+							id: "a1",
+							role: "assistant",
+							text: "hi",
+							parts: [{ type: "text", text: "hi" }],
+							createdAt: "2026-09-11T00:00:01Z",
+							outcome: "completed",
+						},
 					],
 					activeGeneration: undefined,
 				}
@@ -352,8 +595,9 @@ describe("createChatClient", () => {
 						userMessage: { id: "server-user", createdAt: "2026-09-11T00:00:00Z" },
 						assistantMessage: { id: "server-assistant", createdAt: "2026-09-11T00:00:01Z" },
 					},
-					{ type: "delta", assistantMessageId: "server-assistant", text: "Hel" },
-					{ type: "delta", assistantMessageId: "server-assistant", text: "lo" },
+					{ type: "part", assistantMessageId: "server-assistant", index: 0, part: { type: "text", text: "" } },
+					{ type: "delta", assistantMessageId: "server-assistant", index: 0, text: "Hel" },
+					{ type: "delta", assistantMessageId: "server-assistant", index: 0, text: "lo" },
 					{ type: "terminal", outcome: "completed" },
 				]),
 		})
@@ -387,9 +631,86 @@ describe("createChatClient", () => {
 		expect(stored).toEqual({ version: 1, credential })
 	})
 
+	test("reconciles the optimistic message when the server reports a duplicate send", async () => {
+		const client = testClient({
+			transport: baseTransport({
+				sendMessage: async () => streamFrom([{ ...acceptedEvent("generation"), type: "accepted", duplicate: true }]),
+				loadSession: async () => ({
+					messages: [
+						{
+							id: "u1",
+							role: "user",
+							text: "hello",
+							parts: [{ type: "text", text: "hello" }],
+							createdAt: "now",
+							outcome: "completed",
+						},
+					],
+					activeGeneration: undefined,
+				}),
+			}),
+			recoveryDelays: [0],
+		})
+		await client.initialize()
+
+		await client.sendMessage("hello")
+
+		// The accepted frame settles the optimistic message before recovery observes the generation.
+		expect(client.getSnapshot().messages.some(({ id }) => id.startsWith("pending:"))).toBe(false)
+		await waitForSnapshot(client, () => client.getSnapshot().activity === "idle")
+		expect(client.getSnapshot().messages).toMatchObject([{ id: "u1", text: "hello", outcome: "completed" }])
+	})
+
+	test("does not restart recovery when a stop settles during duplicate acceptance", async () => {
+		const acceptedWriteStarted = deferred<void>()
+		const acceptedWriteFinished = deferred<void>()
+		let cancelled: Parameters<ChatTransport["cancelResponse"]>[0] | undefined
+		let writes = 0
+		const memory = createMemoryStorage()
+		const client = createChatClient({
+			apiUrl: "https://api.example.test",
+			embedToken: "embed",
+			storage: {
+				getItem: memory.getItem,
+				removeItem: memory.removeItem,
+				setItem: async (key, value) => {
+					writes += 1
+					if (writes === 2) {
+						acceptedWriteStarted.resolve()
+						await acceptedWriteFinished.promise
+					}
+					await memory.setItem(key, value)
+				},
+			},
+			transport: baseTransport({
+				sendMessage: async () => streamFrom([{ ...acceptedEvent("generation"), type: "accepted", duplicate: true }]),
+				cancelResponse: async (input) => {
+					cancelled = input
+				},
+			}),
+			randomUUID: () => "11111111-1111-4111-8111-111111111111",
+			recoveryDelays: [0],
+		})
+		await client.initialize()
+
+		const sending = client.sendMessage("hello").catch((cause: unknown) => cause)
+		await acceptedWriteStarted.promise
+		await client.cancelResponse()
+		acceptedWriteFinished.resolve()
+
+		expect(await sending).toBeUndefined()
+		expect(cancelled).toMatchObject({
+			credential: "11111111-1111-4111-8111-111111111111",
+			generationId: "generation",
+		})
+		expect(client.getSnapshot()).toMatchObject({ activity: "idle", error: undefined })
+		expect(client.getSnapshot().messages.at(-1)).toMatchObject({ role: "assistant", outcome: "cancelled" })
+	})
+
 	test("allows only one send and never regenerates after an uncertain transport failure", async () => {
 		const pending = deferred<AsyncIterable<ChatEvent>>()
 		let sends = 0
+		let siteContext = ""
 		const transport = baseTransport({
 			sendMessage: () => {
 				sends += 1
@@ -399,13 +720,17 @@ describe("createChatClient", () => {
 		const client = createChatClient({
 			apiUrl: "https://api.example.test",
 			embedToken: "embed",
+			getSiteContext: () => siteContext,
 			transport,
 			randomUUID: () => "11111111-1111-4111-8111-111111111111",
 		})
 		await client.initialize()
 		const first = client.sendMessage("first")
 		expect(client.getSnapshot()).toMatchObject({ activity: "sending", actions: ["stop", "new-chat"] })
+		const errorBeforeSecond = client.getSnapshot().error
+		siteContext = "before\n\n---\nafter"
 		await expect(client.sendMessage("second")).rejects.toThrow("already active")
+		expect(client.getSnapshot().error).toBe(errorBeforeSecond)
 		pending.reject(new Error("connection lost"))
 		await expect(first).rejects.toThrow("connection lost")
 
@@ -563,15 +888,43 @@ describe("createChatClient", () => {
 					return loads === 1
 						? {
 								messages: [
-									{ id: "u1", role: "user", text: "hello", createdAt: "now", outcome: "completed" as const },
-									{ id: "a1", role: "assistant", text: "partial", createdAt: "now", outcome: "streaming" as const },
+									{
+										id: "u1",
+										role: "user",
+										text: "hello",
+										parts: [{ type: "text" as const, text: "hello" }],
+										createdAt: "now",
+										outcome: "completed" as const,
+									},
+									{
+										id: "a1",
+										role: "assistant",
+										text: "partial",
+										parts: [{ type: "text" as const, text: "partial" }],
+										createdAt: "now",
+										outcome: "streaming" as const,
+									},
 								],
 								activeGeneration: { id: "generation" },
 							}
 						: {
 								messages: [
-									{ id: "u1", role: "user", text: "hello", createdAt: "now", outcome: "completed" as const },
-									{ id: "a1", role: "assistant", text: "recovered", createdAt: "now", outcome: "completed" as const },
+									{
+										id: "u1",
+										role: "user",
+										text: "hello",
+										parts: [{ type: "text" as const, text: "hello" }],
+										createdAt: "now",
+										outcome: "completed" as const,
+									},
+									{
+										id: "a1",
+										role: "assistant",
+										text: "recovered",
+										parts: [{ type: "text" as const, text: "recovered" }],
+										createdAt: "now",
+										outcome: "completed" as const,
+									},
 								],
 								activeGeneration: undefined,
 							}
@@ -640,10 +993,7 @@ describe("createChatClient", () => {
 		const { client, loads } = recoveryClient(async (count) => {
 			if (count === 1) throw new Error("session temporarily unavailable")
 			return {
-				messages: [
-					{ id: "u1", role: "user", text: "hello", createdAt: "now", outcome: "completed" },
-					{ id: "a1", role: "assistant", text: "recovered", createdAt: "now", outcome: "completed" },
-				],
+				messages: recoveredTranscript("completed"),
 				activeGeneration: undefined,
 			}
 		})
@@ -771,7 +1121,7 @@ describe("createChatClient", () => {
 			apiUrl: "https://api.example.test",
 			embedToken: "embed",
 			transport: baseTransport({
-				sendMessage: async () => streamFrom([{ type: "delta", assistantMessageId: "a1", text: "invalid" }]),
+				sendMessage: async () => streamFrom([{ type: "delta", assistantMessageId: "a1", index: 0, text: "invalid" }]),
 				loadSession: async () => {
 					throw new Error("not accepted")
 				},
@@ -802,7 +1152,16 @@ describe("createChatClient", () => {
 					return loads === 1
 						? { messages: [], activeGeneration: undefined }
 						: {
-								messages: [{ id: "u1", role: "user", text: "hello", createdAt: "now", outcome: "completed" }],
+								messages: [
+									{
+										id: "u1",
+										role: "user",
+										text: "hello",
+										parts: [{ type: "text", text: "hello" }],
+										createdAt: "now",
+										outcome: "completed",
+									},
+								],
 								activeGeneration: undefined,
 							}
 				},
@@ -865,10 +1224,7 @@ describe("createChatClient", () => {
 			if (client.getSnapshot().messages.at(-1)?.text === "recovered") recoveryObserved.resolve()
 		})
 		recoveredSession.resolve({
-			messages: [
-				{ id: "u1", role: "user", text: "hello", createdAt: "now", outcome: "completed" },
-				{ id: "a1", role: "assistant", text: "recovered", createdAt: "now", outcome: "streaming" },
-			],
+			messages: recoveredTranscript("streaming"),
 			activeGeneration: { id: "generation" },
 		})
 		await recoveryObserved.promise
@@ -881,11 +1237,13 @@ describe("createChatClient", () => {
 		client.dispose()
 	})
 
-	test("retries the latest retriable failed turn as a new attempt", async () => {
+	test("preserves retry when another message has invalid site context", async () => {
 		const sent: Array<string> = []
+		let siteContext: string | undefined = "Current page path: /account"
 		const client = createChatClient({
 			apiUrl: "https://api.example.test",
 			embedToken: "embed",
+			getSiteContext: () => siteContext,
 			transport: baseTransport({
 				sendMessage: async ({ text }) => {
 					sent.push(text)
@@ -923,15 +1281,25 @@ describe("createChatClient", () => {
 		await expect(client.sendMessage("hello")).rejects.toThrow("provider-error")
 
 		expect(client.getSnapshot().actions).toEqual(["send", "retry", "new-chat"])
+		siteContext = "before\n\n---\nafter"
+		await expect(client.sendMessage("another")).rejects.toThrow("reserved separator")
+		expect(sent).toHaveLength(1)
+		expect(client.getSnapshot()).toMatchObject({
+			actions: ["send", "retry", "new-chat"],
+			error: { code: "provider-error", retriable: true },
+		})
 		await client.retryLastMessage()
 
-		expect(sent).toEqual(["hello", "hello"])
+		expect(sent).toEqual([
+			"Site context:\nCurrent page path: /account\n\n---\nhello",
+			"Site context:\nCurrent page path: /account\n\n---\nhello",
+		])
 		expect(client.getSnapshot()).toMatchObject({
 			error: undefined,
 			messages: [
-				{ id: "user-1", outcome: "completed" },
+				{ id: "user-1", text: "hello", outcome: "completed" },
 				{ id: "assistant-1", outcome: "failed" },
-				{ id: "user-2", outcome: "completed" },
+				{ id: "user-2", text: "hello", outcome: "completed" },
 				{ id: "assistant-2", outcome: "completed" },
 			],
 		})
@@ -953,10 +1321,65 @@ describe("createChatClient", () => {
 							userMessage: { id: "u1", createdAt: "now" },
 							assistantMessage: { id: "a1", createdAt: "now" },
 						},
-						{ type: "tool-start", serverName: "Shopify", toolName: "get_product" },
-						{ type: "delta", assistantMessageId: "a1", text: "Checking" },
-						{ type: "tool-end", serverName: "Shopify", toolName: "get_product", outcome: "completed" },
-						{ type: "delta", assistantMessageId: "a1", text: " stock" },
+						{
+							type: "part",
+							assistantMessageId: "a1",
+							index: 0,
+							part: {
+								type: "dynamic-tool",
+								toolCallId: "first",
+								toolName: "shopify_get_product",
+								input: {},
+								state: "input-available",
+								toolMetadata: { source: "mcp", displayName: "get_product", serverName: "Shopify" },
+							},
+						},
+						{
+							type: "part",
+							assistantMessageId: "a1",
+							index: 1,
+							part: {
+								type: "dynamic-tool",
+								toolCallId: "second",
+								toolName: "shopify_get_product",
+								input: {},
+								state: "input-available",
+								toolMetadata: { source: "mcp", displayName: "get_product", serverName: "Shopify" },
+							},
+						},
+						{ type: "part", assistantMessageId: "a1", index: 2, part: { type: "text", text: "" } },
+						{ type: "delta", assistantMessageId: "a1", index: 2, text: "Checking" },
+						{
+							type: "part",
+							assistantMessageId: "a1",
+							index: 0,
+							part: {
+								type: "dynamic-tool",
+								toolCallId: "first",
+								toolName: "shopify_get_product",
+								input: {},
+								output: { stock: 1 },
+								state: "output-available",
+								toolMetadata: { source: "mcp", displayName: "get_product", serverName: "Shopify" },
+							},
+						},
+						{
+							type: "part",
+							assistantMessageId: "a1",
+							index: 1,
+							part: {
+								type: "dynamic-tool",
+								toolCallId: "second",
+								toolName: "shopify_get_product",
+								input: {},
+								output: { stock: 2 },
+								state: "output-available",
+								toolMetadata: { source: "mcp", displayName: "get_product", serverName: "Shopify" },
+							},
+						},
+						{ type: "part", assistantMessageId: "a1", index: 3, part: { type: "step-start" } },
+						{ type: "part", assistantMessageId: "a1", index: 4, part: { type: "text", text: "!" } },
+						{ type: "delta", assistantMessageId: "a1", index: 2, text: " stock" },
 						{ type: "terminal", outcome: "completed" },
 					]),
 			}),
@@ -968,10 +1391,11 @@ describe("createChatClient", () => {
 		await client.sendMessage("is it in stock?")
 
 		expect(observed).toContainEqual(["get_product"])
+		expect(observed).toContainEqual(["get_product", "get_product"])
 		expect(observed).toContainEqual([])
 		expect(client.getSnapshot().messages).toMatchObject([
 			{ id: "u1", outcome: "completed" },
-			{ id: "a1", text: "Checking stock", outcome: "completed" },
+			{ id: "a1", text: "Checking stock!", outcome: "completed" },
 		])
 		expect(client.getSnapshot().activeTools).toEqual([])
 	})
@@ -1080,7 +1504,16 @@ describe("createChatClient", () => {
 					expect(input.credential).toBe(credential)
 					loads += 1
 					return {
-						messages: [{ id: "u1", role: "user", text: "hello", createdAt: "now", outcome: "completed" }],
+						messages: [
+							{
+								id: "u1",
+								role: "user",
+								text: "hello",
+								parts: [{ type: "text", text: "hello" }],
+								createdAt: "now",
+								outcome: "completed",
+							},
+						],
 						activeGeneration: undefined,
 					}
 				},
@@ -1095,9 +1528,177 @@ describe("createChatClient", () => {
 		expect(readChatStorageRecord(await storage.getItem(key))).toEqual({ version: 1, credential })
 	})
 
-	test("resubmits a stored pending message with its original identity", async () => {
+	test("restores an interrupted website action without resending it or offering retry", async () => {
 		const storage = createMemoryStorage()
-		const pending = { requestId: "request", text: "hello" }
+		const key = createChatStorageKey("https://api.example.test", "embed")
+		await storage.setItem(
+			key,
+			JSON.stringify({
+				version: 1,
+				credential: "credential",
+				pending: { requestId: "request", text: "Update the page", clientTools: true },
+			}),
+		)
+		let sends = 0
+		const client = createChatClient({
+			apiUrl: "https://api.example.test",
+			embedToken: "embed",
+			storage,
+			recoveryDelays: [0],
+			transport: baseTransport({
+				sendMessage: async () => {
+					sends++
+					throw new Error("Website actions must not be resubmitted")
+				},
+				loadSession: async () => ({
+					messages: [
+						{
+							id: "u1",
+							requestId: "request",
+							role: "user",
+							text: "Update the page",
+							parts: [{ type: "text", text: "Update the page" }],
+							createdAt: "now",
+							outcome: "completed",
+						},
+						{
+							id: "a1",
+							requestId: "request",
+							role: "assistant",
+							text: "",
+							parts: [
+								{
+									type: "dynamic-tool",
+									toolCallId: "action",
+									toolName: "updatePage",
+									input: {},
+									state: "output-error",
+									errorText: "Interrupted",
+									toolMetadata: { source: "client", displayName: "updatePage", outcome: "interrupted" },
+								},
+							],
+							createdAt: "now",
+							outcome: "interrupted",
+						},
+					],
+					activeGeneration: undefined,
+				}),
+			}),
+		})
+		try {
+			await client.initialize()
+			await waitForSnapshot(client, () => client.getSnapshot().activity === "idle")
+			expect(sends).toBe(0)
+			expect(client.getSnapshot().error).toMatchObject({ code: "website-action-uncertain", retriable: false })
+			expect(client.getSnapshot().actions).not.toContain("retry")
+			expect(readChatStorageRecord(await storage.getItem(key))).toEqual({ version: 1, credential: "credential" })
+		} finally {
+			client.dispose()
+		}
+	})
+
+	test("keeps an unrelated failure when the website action finished", async () => {
+		const client = testClient({
+			transport: baseTransport({
+				sendMessage: async () =>
+					streamFrom([
+						acceptedEvent("generation"),
+						{
+							type: "part",
+							assistantMessageId: "a1",
+							index: 0,
+							part: {
+								type: "dynamic-tool",
+								toolName: "readPage",
+								toolCallId: "call-1",
+								input: {},
+								state: "output-available",
+								output: { text: "Shop" },
+								toolMetadata: { source: "client", displayName: "Read page", outcome: "completed" },
+							},
+						},
+						{
+							type: "error",
+							outcome: "failed",
+							error: { code: "provider-error", retriable: true, newChatAvailable: false },
+						},
+					]),
+			}),
+		})
+		try {
+			await client.initialize()
+			await expect(client.sendMessage("Read it")).rejects.toMatchObject({ detail: { code: "provider-error" } })
+
+			expect(client.getSnapshot().error).toMatchObject({ code: "provider-error", retriable: true })
+		} finally {
+			client.dispose()
+		}
+	})
+
+	test("drops an unrecoverable website-tool send so the session can be used again", async () => {
+		const memory = createMemoryStorage()
+		const key = createChatStorageKey("https://api.example.test", "embed")
+		await memory.setItem(
+			key,
+			JSON.stringify({
+				version: 1,
+				credential: "credential",
+				pending: { requestId: "request", text: "Update the page", clientTools: true },
+			}),
+		)
+		const clearingStarted = Promise.withResolvers<void>()
+		const finishClearing = Promise.withResolvers<void>()
+		const clearingFinished = Promise.withResolvers<void>()
+		const storage = {
+			...memory,
+			async setItem(storageKey: string, value: string) {
+				const cleared = readChatStorageRecord(value)?.pending === undefined
+				if (cleared) {
+					clearingStarted.resolve()
+					await finishClearing.promise
+				}
+				await memory.setItem(storageKey, value)
+				if (cleared) clearingFinished.resolve()
+			},
+		}
+		const options = {
+			apiUrl: "https://api.example.test",
+			embedToken: "embed",
+			storage,
+			transport: baseTransport({
+				loadSession: async () => ({ messages: [], activeGeneration: undefined }),
+			}),
+			recoveryDelays: [0],
+		}
+		const client = createChatClient(options)
+		try {
+			await client.initialize()
+			// The exhausted state must publish before the cleanup write finishes.
+			await waitForSnapshot(client, () => client.getSnapshot().notices.includes("recovery-unavailable"))
+			await clearingStarted.promise
+			finishClearing.resolve()
+			await clearingFinished.promise
+
+			expect(readChatStorageRecord(await memory.getItem(key))).toEqual({ version: 1, credential: "credential" })
+			expect(client.getSnapshot().messages.at(-1)).toMatchObject({ text: "Update the page", outcome: "interrupted" })
+		} finally {
+			client.dispose()
+		}
+
+		const reloaded = createChatClient(options)
+		try {
+			await reloaded.initialize()
+			await waitForSnapshot(reloaded, () => reloaded.getSnapshot().activity === "idle")
+
+			expect(reloaded.getSnapshot().actions).toContain("send")
+		} finally {
+			reloaded.dispose()
+		}
+	})
+
+	test("resubmits a stored pending message with its original identity and hides its site context", async () => {
+		const storage = createMemoryStorage()
+		const pending = { requestId: "request", text: "Site context:\nCurrent page path: /account\n\n---\nhello" }
 		await storage.setItem(
 			createChatStorageKey("https://api.example.test", "embed"),
 			JSON.stringify({ version: 1, credential: "credential", pending }),
@@ -1127,6 +1728,7 @@ describe("createChatClient", () => {
 		})
 
 		await client.initialize()
+		expect(client.getSnapshot().messages[0]).toMatchObject({ text: "hello", outcome: "interrupted" })
 		await waitForSnapshot(client, () => client.getSnapshot().notices.includes("recovery-unavailable"))
 		await expect(client.sendMessage("hello")).rejects.toThrow("already active")
 
@@ -1225,7 +1827,16 @@ describe("createChatClient", () => {
 			storage,
 			transport: baseTransport({
 				loadSession: async () => ({
-					messages: [{ id: "u1", role: "user", text: "hello", createdAt: "now", outcome: "completed" }],
+					messages: [
+						{
+							id: "u1",
+							role: "user",
+							text: "hello",
+							parts: [{ type: "text", text: "hello" }],
+							createdAt: "now",
+							outcome: "completed",
+						},
+					],
 					activeGeneration: { id: "generation" },
 				}),
 				cancelResponse: async () => {
@@ -1305,7 +1916,16 @@ describe("createChatClient", () => {
 			storage,
 			transport: baseTransport({
 				loadSession: async () => ({
-					messages: [{ id: "u1", role: "user", text: "keep me", createdAt: "now", outcome: "completed" }],
+					messages: [
+						{
+							id: "u1",
+							role: "user",
+							text: "keep me",
+							parts: [{ type: "text", text: "keep me" }],
+							createdAt: "now",
+							outcome: "completed",
+						},
+					],
 					activeGeneration: { id: "generation" },
 				}),
 				cancelResponse: async () => {
@@ -1327,6 +1947,7 @@ describe("createChatClient", () => {
 		const client = createChatClient({
 			apiUrl: "https://api.example.test",
 			embedToken: "embed",
+			getSiteContext: () => "before\n\n---\nafter",
 			storage,
 			transport: baseTransport({
 				loadSession: async () => {
@@ -1342,6 +1963,11 @@ describe("createChatClient", () => {
 		expect(client.getSnapshot()).toMatchObject({ isAvailable: true, activity: "blocked", configuration })
 		expect(client.getSnapshot().actions).toEqual(["new-chat"])
 		expect(client.getSnapshot().error?.newChatAvailable).toBe(true)
+		await expect(client.sendMessage("hello")).rejects.toThrow("Chat client is not initialized")
+		expect(client.getSnapshot()).toMatchObject({
+			actions: ["new-chat"],
+			error: { code: "chat-session-unauthorized", newChatAvailable: true },
+		})
 		await client.startNewChat()
 
 		expect(client.getSnapshot()).toMatchObject({
@@ -1370,7 +1996,16 @@ describe("createChatClient", () => {
 			},
 			transport: baseTransport({
 				loadSession: async () => ({
-					messages: [{ id: "u1", role: "user", text: "keep me", createdAt: "now", outcome: "completed" }],
+					messages: [
+						{
+							id: "u1",
+							role: "user",
+							text: "keep me",
+							parts: [{ type: "text", text: "keep me" }],
+							createdAt: "now",
+							outcome: "completed",
+						},
+					],
 					activeGeneration: undefined,
 				}),
 				sendMessage: async (input) => {
@@ -1393,7 +2028,7 @@ describe("createChatClient", () => {
 		await expect(client.startNewChat()).rejects.toThrow("Persistent chat credential")
 
 		expect(client.getSnapshot()).toMatchObject({
-			messages: [expect.objectContaining({ text: "keep me" })],
+			messages: [{ text: "keep me" }],
 			error: { code: "reset-failed" },
 			notices: ["storage-unavailable"],
 		})
@@ -1466,7 +2101,16 @@ describe("createChatClient", () => {
 						await cancellation.promise
 					},
 					loadSession: async () => ({
-						messages: [{ id: "u1", role: "user", text: "hello", createdAt: "now", outcome: "completed" }],
+						messages: [
+							{
+								id: "u1",
+								role: "user",
+								text: "hello",
+								parts: [{ type: "text", text: "hello" }],
+								createdAt: "now",
+								outcome: "completed",
+							},
+						],
 						activeGeneration: undefined,
 					}),
 				}),
@@ -1495,6 +2139,96 @@ describe("createChatClient", () => {
 			).toEqual({ version: 1, credential: "11111111-1111-4111-8111-111111111111" })
 		})
 	}
+
+	test("a definite rejection settles before the cancellation failure", async () => {
+		const storage = createMemoryStorage()
+		const sent = Promise.withResolvers<void>()
+		const sendRejected = Promise.withResolvers<void>()
+		const sendSettled = Promise.withResolvers<unknown>()
+		const client = createChatClient({
+			apiUrl: "https://api.example.test",
+			embedToken: "embed",
+			storage,
+			transport: baseTransport({
+				sendMessage: async () => {
+					sent.resolve()
+					await sendRejected.promise
+					throw new ChatTransportError({ code: "chat-session-unauthorized", status: 401 })
+				},
+				cancelResponse: async () => {
+					await sendSettled.promise
+					throw new ChatTransportError({ code: "chat-session-unauthorized", status: 401 })
+				},
+				// Keeps recovery from settling through a success path before the assertions run.
+				loadSession: async () => {
+					throw new Error("A rejected send is not recoverable")
+				},
+			}),
+			randomUUID: () => "11111111-1111-4111-8111-111111111111",
+			recoveryDelays: [0],
+		})
+		await client.initialize()
+		const sending = client.sendMessage("hello").catch((cause: unknown) => cause)
+		sendSettled.resolve(sending)
+		await sent.promise
+		const cancelling = client.cancelResponse()
+		sendRejected.resolve()
+		await sending
+		await cancelling
+
+		expect(client.getSnapshot()).toMatchObject({
+			activity: "idle",
+			messages: [],
+			error: { code: "chat-session-unauthorized", status: 401 },
+		})
+		expect(await storage.getItem(createChatStorageKey("https://api.example.test", "embed"))).toBeNull()
+	})
+
+	test("a definite rejection still settles idle when the cancellation failure arrives first", async () => {
+		const storage = createMemoryStorage()
+		const sent = Promise.withResolvers<void>()
+		const sendRejected = Promise.withResolvers<void>()
+		const cancellationFailed = Promise.withResolvers<void>()
+		const client = createChatClient({
+			apiUrl: "https://api.example.test",
+			embedToken: "embed",
+			storage,
+			transport: baseTransport({
+				sendMessage: async () => {
+					sent.resolve()
+					await sendRejected.promise
+					throw new ChatTransportError({ code: "chat-session-unauthorized", status: 401 })
+				},
+				cancelResponse: async () => {
+					await cancellationFailed.promise
+					throw new ChatTransportError({ code: "chat-session-unauthorized", status: 401 })
+				},
+			}),
+			randomUUID: () => "11111111-1111-4111-8111-111111111111",
+			recoveryDelays: [0],
+		})
+		await client.initialize()
+		const sending = client.sendMessage("hello").catch((cause: unknown) => cause)
+		await sent.promise
+		const cancelling = client.cancelResponse()
+		cancellationFailed.resolve()
+		await cancelling
+		// Read before `sendRejected.resolve()`: afterwards the client is idle, and recovery polling
+		// never reaches `loadSession`.
+		expect(client.getSnapshot()).toMatchObject({
+			activity: "recovering",
+			error: { code: "chat-session-unauthorized", status: 401 },
+		})
+		sendRejected.resolve()
+		await sending
+
+		expect(client.getSnapshot()).toMatchObject({
+			activity: "idle",
+			messages: [],
+			error: { code: "chat-session-unauthorized", status: 401 },
+		})
+		expect(await storage.getItem(createChatStorageKey("https://api.example.test", "embed"))).toBeNull()
+	})
 
 	test("a failed post-acceptance cancellation keeps a concurrently completed state", async () => {
 		const terminal = deferred<void>()
@@ -1791,9 +2525,30 @@ describe("chat client snapshots", () => {
 			transport: baseTransport({
 				loadSession: async () => ({
 					messages: [
-						{ id: "u1", role: "user", text: "one", createdAt: "now", outcome: "completed" },
-						{ id: "a1", role: "assistant", text: "reply", createdAt: "now", outcome: "completed" },
-						{ id: "u2", role: "user", text: "two", createdAt: "now", outcome: "interrupted" },
+						{
+							id: "u1",
+							role: "user",
+							text: "one",
+							parts: [{ type: "text", text: "one" }],
+							createdAt: "now",
+							outcome: "completed",
+						},
+						{
+							id: "a1",
+							role: "assistant",
+							text: "reply",
+							parts: [{ type: "text", text: "reply" }],
+							createdAt: "now",
+							outcome: "completed",
+						},
+						{
+							id: "u2",
+							role: "user",
+							text: "two",
+							parts: [{ type: "text", text: "two" }],
+							createdAt: "now",
+							outcome: "interrupted",
+						},
 					],
 					activeGeneration: undefined,
 				}),
@@ -1945,7 +2700,16 @@ describe("chat send lifecycle", () => {
 			storage,
 			transport: baseTransport({
 				loadSession: async () => ({
-					messages: [{ id: "u1", role: "user", text: "earlier", createdAt: "now", outcome: "completed" }],
+					messages: [
+						{
+							id: "u1",
+							role: "user",
+							text: "earlier",
+							parts: [{ type: "text", text: "earlier" }],
+							createdAt: "now",
+							outcome: "completed",
+						},
+					],
 					activeGeneration: undefined,
 				}),
 				sendMessage: async (input) => {
@@ -1987,6 +2751,7 @@ describe("chat send lifecycle", () => {
 				id: `pending:${CREDENTIAL}`,
 				role: "user",
 				text: "hello",
+				parts: [{ type: "text", text: "hello" }],
 				createdAt: "2026-09-11T00:00:00.000Z",
 				outcome: "pending",
 			},
@@ -2031,32 +2796,49 @@ describe("chat send lifecycle", () => {
 		client.dispose()
 	})
 
-	test("tracks tool activity per server and clears only the finished tool", async () => {
+	test("tracks each tool call until it finishes and clears unfinished calls on terminal", async () => {
 		const client = testClient({
 			transport: baseTransport({
 				sendMessage: async () =>
 					streamFrom([
 						acceptedEvent("generation"),
-						{ type: "tool-start", serverName: "Shopify", toolName: "get_product" },
-						{ type: "tool-start", serverName: "Shopify", toolName: "get_product" },
-						{ type: "tool-start", serverName: "Warehouse", toolName: "get_product" },
-						{ type: "tool-end", serverName: "Shopify", toolName: "get_product", outcome: "completed" },
+						{
+							type: "part",
+							assistantMessageId: "a1",
+							index: 0,
+							part: toolPart("call-1", "Shopify", "get_product", "input-available"),
+						},
+						{
+							type: "part",
+							assistantMessageId: "a1",
+							index: 1,
+							part: toolPart("call-2", "Shopify", "get_product", "input-available"),
+						},
+						{
+							type: "part",
+							assistantMessageId: "a1",
+							index: 2,
+							part: toolPart("call-3", "Warehouse", "get_product", "input-available"),
+						},
+						{
+							type: "part",
+							assistantMessageId: "a1",
+							index: 0,
+							part: toolPart("call-1", "Shopify", "get_product", "output-available"),
+						},
 						{ type: "terminal", outcome: "completed" },
 					]),
 			}),
 		})
 		await client.initialize()
-		const observed: Array<Array<{ serverName: string; toolName: string }>> = []
-		client.subscribe(() => observed.push([...client.getSnapshot().activeTools]))
+		const observed: Array<Array<string>> = []
+		client.subscribe(() => observed.push(client.getSnapshot().activeTools.map((tool) => tool.toolCallId ?? "")))
 
 		await client.sendMessage("is it in stock?")
 
-		expect(observed).toContainEqual([{ serverName: "Shopify", toolName: "get_product" }])
-		expect(observed).toContainEqual([
-			{ serverName: "Shopify", toolName: "get_product" },
-			{ serverName: "Warehouse", toolName: "get_product" },
-		])
-		expect(client.getSnapshot().activeTools).toEqual([{ serverName: "Warehouse", toolName: "get_product" }])
+		expect(observed).toContainEqual(["call-1", "call-2", "call-3"])
+		expect(observed).toContainEqual(["call-2", "call-3"])
+		expect(client.getSnapshot().activeTools).toEqual([])
 	})
 })
 
@@ -2276,8 +3058,22 @@ describe("chat recovery", () => {
 				},
 				loadSession: async () => ({
 					messages: [
-						{ id: "u1", role: "user", text: "hello", createdAt: "now", outcome: "completed" },
-						{ id: "a1", role: "assistant", text: "partial", createdAt: "now", outcome: "streaming" },
+						{
+							id: "u1",
+							role: "user",
+							text: "hello",
+							parts: [{ type: "text", text: "hello" }],
+							createdAt: "now",
+							outcome: "completed",
+						},
+						{
+							id: "a1",
+							role: "assistant",
+							text: "partial",
+							parts: [{ type: "text", text: "partial" }],
+							createdAt: "now",
+							outcome: "streaming",
+						},
 					],
 					activeGeneration: { id: "generation" },
 				}),
@@ -2319,6 +3115,7 @@ describe("chat recovery", () => {
 				id: "pending:request",
 				role: "user",
 				text: "hello",
+				parts: [{ type: "text", text: "hello" }],
 				createdAt: "2026-09-11T00:00:00.000Z",
 				outcome: "interrupted",
 			},
@@ -2340,7 +3137,16 @@ describe("chat recovery", () => {
 					loads += 1
 					return loads === 1
 						? {
-								messages: [{ id: "a1", role: "assistant", text: "partial", createdAt: "now", outcome: "streaming" }],
+								messages: [
+									{
+										id: "a1",
+										role: "assistant",
+										text: "partial",
+										parts: [{ type: "text", text: "partial" }],
+										createdAt: "now",
+										outcome: "streaming",
+									},
+								],
 								activeGeneration: { id: "generation" },
 							}
 						: { messages: [], activeGeneration: undefined }
@@ -2438,7 +3244,16 @@ describe("chat storage", () => {
 				randomUUID: () => CREDENTIAL,
 				transport: baseTransport({
 					loadSession: async () => ({
-						messages: [{ id: "u1", role: "user", text: "earlier", createdAt: "now", outcome: "completed" }],
+						messages: [
+							{
+								id: "u1",
+								role: "user",
+								text: "earlier",
+								parts: [{ type: "text", text: "earlier" }],
+								createdAt: "now",
+								outcome: "completed",
+							},
+						],
 						activeGeneration: undefined,
 					}),
 					sendMessage: async (input) => {

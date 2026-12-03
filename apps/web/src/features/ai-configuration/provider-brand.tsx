@@ -9,14 +9,19 @@ import googlegeminiLogo from "./logos/googlegemini.svg"
 import microsoftazureLogo from "./logos/microsoftazure.svg"
 import mistralaiLogo from "./logos/mistralai.svg"
 import openaiLogo from "./logos/openai.svg"
+import opencodeLogo from "./logos/opencode.svg"
 
-const LOGOS: Record<Exclude<AiProviderId, "openai-compatible">, string> = {
-	openai: openaiLogo,
-	anthropic: anthropicLogo,
-	google: googlegeminiLogo,
-	mistral: mistralaiLogo,
-	azure: microsoftazureLogo,
-	"amazon-bedrock": amazonwebservicesLogo,
+type BrandAsset = { ownTile?: boolean; src: string }
+
+const LOGOS: Record<AiProviderId, BrandAsset | undefined> = {
+	openai: { src: openaiLogo },
+	anthropic: { src: anthropicLogo },
+	google: { src: googlegeminiLogo },
+	mistral: { src: mistralaiLogo },
+	azure: { src: microsoftazureLogo },
+	"amazon-bedrock": { src: amazonwebservicesLogo },
+	"opencode-go": { ownTile: true, src: opencodeLogo },
+	"openai-compatible": undefined,
 }
 
 export const providerLabelKeys = {
@@ -26,11 +31,13 @@ export const providerLabelKeys = {
 	mistral: "aiConfiguration.providers.mistral",
 	azure: "aiConfiguration.providers.azure",
 	"amazon-bedrock": "aiConfiguration.providers.amazonBedrock",
+	"opencode-go": "aiConfiguration.providers.opencodeGo",
 	"openai-compatible": "aiConfiguration.providers.openaiCompatible",
 } as const
 
 export function ProviderBrand({ providerId, className }: { providerId: AiProviderId; className?: string }) {
-	if (providerId === "openai-compatible") {
+	const logo = Object.hasOwn(LOGOS, providerId) ? LOGOS[providerId] : undefined
+	if (!logo) {
 		return (
 			<span
 				aria-hidden
@@ -43,15 +50,15 @@ export function ProviderBrand({ providerId, className }: { providerId: AiProvide
 			</span>
 		)
 	}
-	const logo = LOGOS[providerId]
 	return (
 		<span
 			className={cn(
-				"border-border inline-flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-white p-0.5 shadow-xs",
+				"inline-flex size-5 shrink-0 items-center justify-center overflow-hidden",
+				!logo.ownTile && "border-border rounded-md border bg-white p-0.5 shadow-xs",
 				className,
 			)}
 		>
-			<img src={logo} alt="" className="max-h-full max-w-full object-contain" />
+			<img src={logo.src} alt="" className="max-h-full max-w-full object-contain" />
 		</span>
 	)
 }
