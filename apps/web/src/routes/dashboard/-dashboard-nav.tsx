@@ -2,6 +2,7 @@ import { useListAgents } from "@/api/generated/agent/agent.ts"
 import { useGetSession, useLogout } from "@/api/generated/identity/identity.ts"
 import { useGetMyPermissions } from "@/api/generated/roles/roles.ts"
 import { ProblemAlert } from "@/components/problem-alert"
+import { hasFullAgentAccess } from "@/features/permissions/require-permission"
 import { Avatar, AvatarFallback } from "@talqo/ui/components/avatar"
 import { Button } from "@talqo/ui/components/button"
 import { Skeleton } from "@talqo/ui/components/skeleton"
@@ -46,7 +47,7 @@ export function allowedNavItems(
 	permissions: Array<string>,
 	agents: Array<{ permissions: Array<string> }>,
 ): ReadonlyArray<NavItem> {
-	const canManageAgents = permissions.includes("admin") || permissions.includes("agents:create")
+	const canManageAgents = hasFullAgentAccess(permissions)
 	const canReadAgents = canManageAgents || agents.some((agent) => agent.permissions.includes("agents:read"))
 	const canReadConversations =
 		canManageAgents || agents.some((agent) => agent.permissions.includes("conversations:read"))

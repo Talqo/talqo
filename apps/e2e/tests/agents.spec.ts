@@ -91,38 +91,29 @@ test("manager creates, configures, and deletes an agent through the real API", a
 
 test("an Agent Manager creates and configures a new agent", async ({ page }) => {
 	const manager = { username: crypto.randomUUID().replaceAll("-", ""), password: "agent-manager-password" }
-	let userId: string | undefined
-	let createdAgentId: string | undefined
-	try {
-		await createInvitedMember(page.request, manager)
-		const user = await findInvitedUser(page.request, manager.username)
-		assert(user, "Invited Agent Manager is missing")
-		userId = user.id
-		const rolesResponse = await page.request.get("/api/roles")
-		await expect(rolesResponse).toBeOK()
-		const { roles } = (await rolesResponse.json()) as { roles: Array<{ id: string; name: string }> }
-		const agentManager = roles.find(({ name }) => name === "Agent Manager")
-		assert(agentManager, "Agent Manager role is missing")
-		await expect(
-			await page.request.put(`/api/users/${userId}/roles`, { data: { roleIds: [agentManager.id] } }),
-		).toBeOK()
+	await createInvitedMember(page.request, manager)
+	const user = await findInvitedUser(page.request, manager.username)
+	assert(user, "Invited Agent Manager is missing")
+	const rolesResponse = await page.request.get("/api/roles")
+	await expect(rolesResponse).toBeOK()
+	const { roles } = (await rolesResponse.json()) as { roles: Array<{ id: string; name: string }> }
+	const agentManager = roles.find(({ name }) => name === "Agent Manager")
+	assert(agentManager, "Agent Manager role is missing")
+	await expect(await page.request.put(`/api/users/${user.id}/roles`, { data: { roleIds: [agentManager.id] } })).toBeOK()
 
-		await logIn(page, manager)
-		await expect(page).toHaveURL("/dashboard")
-		await page.getByRole("link", { name: web("nav.agents"), exact: true }).click()
-		await expect(page).toHaveURL("/dashboard/agents")
-		await expect(page.getByRole("link", { name: /Product Advisor/ })).toBeVisible()
-		createdAgentId = await createAgent(page)
-		await page.getByLabel(web("agentFields.name")).fill(`Created by Agent Manager ${crypto.randomUUID()}`)
-		await page.getByRole("button", { name: web("agentConfig.save") }).click()
-		await expect(page.getByText(web("agentConfig.saved"))).toBeVisible()
-	} finally {
-		await expect(await page.request.post("/api/auth/login", { data: ADMIN })).toBeOK()
-		// oxlint-disable-next-line playwright/no-conditional-in-test, playwright/no-conditional-expect -- Cleanup must handle a partially completed journey.
-		if (createdAgentId) await expect(await page.request.delete(`/api/agents/${createdAgentId}`)).toBeOK()
-		// oxlint-disable-next-line playwright/no-conditional-in-test, playwright/no-conditional-expect -- Cleanup must handle a partially completed journey.
-		if (userId) await expect(await page.request.delete(`/api/users/${userId}`)).toBeOK()
-	}
+	await logIn(page, manager)
+	await expect(page).toHaveURL("/dashboard")
+	await page.getByRole("link", { name: web("nav.agents"), exact: true }).click()
+	await expect(page).toHaveURL("/dashboard/agents")
+	await expect(page.getByRole("link", { name: /Product Advisor/ })).toBeVisible()
+	const createdAgentId = await createAgent(page)
+	await page.getByLabel(web("agentFields.name")).fill(`Created by Agent Manager ${crypto.randomUUID()}`)
+	await page.getByRole("button", { name: web("agentConfig.save") }).click()
+	await expect(page.getByText(web("agentConfig.saved"))).toBeVisible()
+
+	await expect(await page.request.post("/api/auth/login", { data: ADMIN })).toBeOK()
+	await expect(await page.request.delete(`/api/agents/${createdAgentId}`)).toBeOK()
+	await expect(await page.request.delete(`/api/users/${user.id}`)).toBeOK()
 })
 
 test("a read-only operator can inspect agents but finds no management controls", async ({ page, agent }) => {

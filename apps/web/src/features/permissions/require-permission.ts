@@ -50,6 +50,10 @@ function permissionState(query: PermissionQuery): "pending" | "error" | undefine
 	return undefined
 }
 
+export function hasFullAgentAccess(permissions: ReadonlyArray<string>): boolean {
+	return permissions.includes("admin") || permissions.includes("agents:create")
+}
+
 function hasPermission(query: PermissionQuery, required: Permission): boolean {
 	const permissions: ReadonlyArray<string> = query.data?.data.permissions ?? []
 	return permissions.includes("admin") || permissions.includes(required)
@@ -62,6 +66,6 @@ export function accessGate(required: Permission | undefined, query: PermissionQu
 	if (state) return state
 	if (hasPermission(query, required)) return "open"
 	if (!isAgentScoped(required)) return "denied"
-	if (query.data?.data.permissions.includes("agents:create")) return "open"
+	if (hasFullAgentAccess(query.data?.data.permissions ?? [])) return "open"
 	return agentAccessGate(required, agents)
 }
