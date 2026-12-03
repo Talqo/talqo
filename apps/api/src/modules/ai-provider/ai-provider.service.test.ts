@@ -111,6 +111,45 @@ async function textOperationAt(baseURL: string) {
 	})
 }
 
+function toolServer(options: { embeddings?: boolean; failSecond?: boolean } = {}) {
+	let generationCalls = 0
+	const provider = Bun.serve({
+		port: 0,
+		async fetch(request) {
+			const body = (await request.json()) as { messages?: Array<{ role: string }> }
+			if (options.embeddings && request.url.endsWith("/embeddings"))
+				return Response.json({ data: [{ embedding: [1, 2], index: 0 }] })
+			generationCalls++
+			if (options.failSecond && generationCalls === 2)
+				return Response.json({ error: { message: "temporary" } }, { status: 429, headers: { "retry-after-ms": "1" } })
+			const afterTool = body.messages?.some(({ role }) => role === "tool")
+			const delta = afterTool
+				? { content: "Done" }
+				: {
+						tool_calls: [{ index: 0, id: "call-one", type: "function", function: { name: "lookup", arguments: "{}" } }],
+					}
+			return new Response(chunk(delta, null) + chunk({}, afterTool ? "stop" : "tool_calls") + "data: [DONE]\n\n", {
+				headers: { "content-type": "text/event-stream" },
+			})
+		},
+	})
+	return { generationCalls: () => generationCalls, provider }
+}
+
+async function toolOperation(
+	service: ReturnType<typeof memoryService>["service"],
+	baseURL: string,
+	concurrencyLimit = connectionInput.concurrencyLimit,
+) {
+	const connection = await service.createConnection({ ...connectionInput, settings: { baseURL }, concurrencyLimit })
+	await service.saveConfiguration({ ...draft(connection.id), expectedRevision: 0 })
+	return service.prepareTextOperation({
+		messages: [{ role: "user", content: "Look up" }],
+		maxOutputTokens: 50,
+		timeoutMs: 2000,
+	})
+}
+
 describe("AI provider service", () => {
 	it("does not replay a provider stream after partial output fails", async () => {
 		const fail = Promise.withResolvers<void>()
@@ -193,43 +232,13 @@ describe("AI provider service", () => {
 	it("releases capacity before tools and retries only the later model call", async () => {
 		const { service } = memoryService()
 		let toolExecutions = 0
-		let generationCalls = 0
-		const provider = Bun.serve({
-			port: 0,
-			async fetch(request) {
-				const body = (await request.json()) as { stream?: boolean; messages?: Array<{ role: string }> }
-				if (request.url.endsWith("/embeddings")) return Response.json({ data: [{ embedding: [1, 2], index: 0 }] })
-				generationCalls++
-				if (generationCalls === 2)
-					return Response.json({ error: { message: "temporary" } }, { status: 429, headers: { "retry-after-ms": "1" } })
-				const afterTool = body.messages?.some(({ role }) => role === "tool")
-				const delta = afterTool
-					? { content: "Done" }
-					: {
-							tool_calls: [
-								{ index: 0, id: "call-one", type: "function", function: { name: "lookup", arguments: "{}" } },
-							],
-						}
-				return new Response(chunk(delta, null) + chunk({}, afterTool ? "stop" : "tool_calls") + "data: [DONE]\n\n", {
-					headers: { "content-type": "text/event-stream" },
-				})
-			},
-		})
+		const { generationCalls, provider } = toolServer({ embeddings: true, failSecond: true })
 		try {
-			const connection = await service.createConnection({
-				...connectionInput,
-				settings: { baseURL: `${provider.url.origin}/v1` },
-				concurrencyLimit: 1,
-			})
-			await service.saveConfiguration({ ...draft(connection.id), expectedRevision: 0 })
+			const operation = await toolOperation(service, `${provider.url.origin}/v1`, 1)
 			const embedding = await service.prepareEmbeddingOperation({ timeoutMs: 2000 })
-			const operation = await service.prepareTextOperation({
-				messages: [{ role: "user", content: "Look up" }],
-				maxOutputTokens: 50,
-				timeoutMs: 2000,
-			})
 			const events: Array<ToolEvent> = []
 			const output: Array<string> = []
+			const order: Array<string> = []
 			for await (const event of operation.invoke(
 				new AbortController().signal,
 				{
@@ -239,19 +248,87 @@ describe("AI provider service", () => {
 							inputSchema: z.object({}),
 							execute: async () => {
 								toolExecutions++
+								order.push("execute")
 								return embedding.embed("retrieval")
 							},
 						}),
 					},
 				},
-				(toolEvent) => events.push(toolEvent),
+				(toolEvent) => {
+					order.push(toolEvent.type)
+					events.push(toolEvent)
+				},
 			)) {
-				if (event.type === "text") output.push(event.text)
+				if (event.type === "text") {
+					output.push(event.text)
+					order.push("text")
+				} else if (event.type === "step-start") order.push("step-start")
 			}
 			expect(output.join("")).toBe("Done")
 			expect(toolExecutions).toBe(1)
-			expect(generationCalls).toBe(3)
-			expect(events.map(({ type }) => type)).toEqual(["tool-start", "tool-end"])
+			expect(generationCalls()).toBe(3)
+			expect(order).toEqual(["step-start", "tool-start", "execute", "tool-end", "step-start", "text"])
+			expect(events).toEqual([
+				{
+					type: "tool-start",
+					identity: { serverName: "Shop", toolName: "lookup" },
+					toolCallId: "call-one",
+					toolName: "lookup",
+					input: {},
+				},
+				{
+					type: "tool-end",
+					identity: { serverName: "Shop", toolName: "lookup" },
+					toolCallId: "call-one",
+					outcome: "completed",
+					output: [1, 2],
+				},
+			])
+		} finally {
+			await provider.stop(true)
+		}
+	})
+	it("reports one failed end when the tool execution throws", async () => {
+		const { service } = memoryService()
+		const { provider } = toolServer()
+		try {
+			const operation = await toolOperation(service, `${provider.url.origin}/v1`)
+			const events: Array<ToolEvent> = []
+			for await (const event of operation.invoke(
+				new AbortController().signal,
+				{
+					names: new Map([["lookup", { serverName: "Shop", toolName: "lookup" }]]),
+					tools: {
+						lookup: tool({
+							inputSchema: z.object({}),
+							execute: async (): Promise<unknown> => {
+								throw new Error("boom")
+							},
+						}),
+					},
+				},
+				(toolEvent) => {
+					events.push(toolEvent)
+				},
+			)) {
+				void event
+			}
+			expect(events).toEqual([
+				{
+					type: "tool-start",
+					identity: { serverName: "Shop", toolName: "lookup" },
+					toolCallId: "call-one",
+					toolName: "lookup",
+					input: {},
+				},
+				{
+					type: "tool-end",
+					identity: { serverName: "Shop", toolName: "lookup" },
+					toolCallId: "call-one",
+					outcome: "failed",
+					errorText: "Tool execution failed",
+				},
+			])
 		} finally {
 			await provider.stop(true)
 		}
