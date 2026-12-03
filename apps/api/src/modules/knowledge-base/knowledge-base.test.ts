@@ -1,7 +1,11 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it, spyOn } from "bun:test"
+
+import type * as repository from "./knowledge-base.repository.ts"
 
 import {
 	BYTES_PER_MB,
+	convertWebsite,
+	failSource,
 	InvalidFileError,
 	InvalidWebsiteError,
 	MAX_FILE_NAME_LENGTH,
@@ -100,6 +104,94 @@ describe("website sources", () => {
 			const mapped = websiteIngestionError(new WebsiteCrawlError(reason))
 			expect(mapped).toBeInstanceOf(IngestionError)
 			expect(mapped.reason).toBe(reason)
+		}
+	})
+})
+
+function ingestionJob(kind: repository.SourceKind): repository.Job {
+	return {
+		id: crypto.randomUUID(),
+		agentId: crypto.randomUUID(),
+		name: kind === "website" ? "https://example.test/docs/" : "guide.md",
+		kind,
+		generation: 2,
+	}
+}
+
+describe("website ingestion", () => {
+	it("converts crawled HTML in order through Docling", async () => {
+		const job = ingestionJob("website")
+		const converted: Array<string> = []
+		const texts = await convertWebsite(job, {
+			crawl: async (url) => {
+				expect(url).toBe(job.name)
+				return [
+					{ url: `${job.name}index.html`, html: new TextEncoder().encode("<h1>Guide</h1>") },
+					{ url: `${job.name}faq.html`, html: new TextEncoder().encode("<h1>Returns</h1>") },
+				]
+			},
+			chunk: async (name, bytes) => {
+				converted.push(new TextDecoder().decode(bytes))
+				return [name]
+			},
+		})
+
+		expect(texts).toEqual(["website-page-1.html", "website-page-2.html"])
+		expect(converted).toEqual(["<h1>Guide</h1>", "<h1>Returns</h1>"])
+	})
+
+	it("keeps safe failure reasons for crawler and conversion errors", async () => {
+		const job = ingestionJob("website")
+		await expect(
+			convertWebsite(job, {
+				crawl: async () => {
+					throw new WebsiteCrawlError("website-blocked")
+				},
+			}),
+		).rejects.toMatchObject({ reason: "website-blocked" })
+		await expect(
+			convertWebsite(job, {
+				crawl: async () => [{ url: job.name, html: new TextEncoder().encode("<h1>Guide</h1>") }],
+				chunk: async () => {
+					throw new Error("Docling unavailable")
+				},
+			}),
+		).rejects.toMatchObject({ reason: "conversion-failed" })
+	})
+
+	it("logs and persists only safe failure metadata", async () => {
+		const website = ingestionJob("website")
+		const file = ingestionJob("file")
+		const failures: Array<{ job: repository.Job; reason: repository.FailureReason }> = []
+		const log = spyOn(console, "error").mockImplementation(() => {})
+		const recordFailure = async (job: repository.Job, reason: repository.FailureReason) => {
+			failures.push({ job, reason })
+		}
+
+		try {
+			await failSource(website, new IngestionError("website-blocked"), recordFailure)
+			await failSource(file, new Error("Sensitive upstream response"), recordFailure)
+			await failSource(file, new IngestionError("provider-error"), recordFailure)
+
+			expect(failures.map(({ reason }) => reason)).toEqual(["website-blocked", "unknown", "provider-error"])
+			expect(log.mock.calls[0]).toEqual([
+				"agent-file.embedding.failed",
+				{ agentId: website.agentId, jobId: website.id, kind: "website", reason: "website-blocked" },
+			])
+			expect(JSON.stringify(log.mock.calls)).not.toContain(website.name)
+			expect(JSON.stringify(log.mock.calls)).not.toContain("Sensitive upstream response")
+			expect(log.mock.calls[1]?.[1]).toMatchObject({
+				file: "guide.md",
+				kind: "file",
+				reason: "unknown",
+			})
+			expect(log.mock.calls[2]?.[1]).toMatchObject({
+				file: "guide.md",
+				kind: "file",
+				reason: "provider-error",
+			})
+		} finally {
+			log.mockRestore()
 		}
 	})
 })

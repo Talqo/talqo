@@ -68,7 +68,10 @@ const filesRoutes = new OpenAPIHono()
 		if (!(file instanceof File)) {
 			return problemResponse(c, PROBLEM_CODES.AGENT_FILE_INVALID, HTTP_STATUS.BAD_REQUEST)
 		}
-		annotate(c, { "file.extension": knowledgeBase.uploadExtension(file.name), "file.size": file.size })
+		annotate(c, {
+			"file.extension": knowledgeBase.uploadExtension(file.name),
+			"file.size": file.size,
+		})
 		await requireAgent(agentId)
 		knowledgeBase.validateUpload(file)
 		const stored = await knowledgeBase.upload(agentId, file.name, await file.arrayBuffer())
@@ -114,7 +117,7 @@ const websiteRoutes = new OpenAPIHono()
 	.openapi(listAgentWebsitesRoute, async (c) => {
 		const agentId = c.req.valid("param").agentId
 		await requireAgent(agentId)
-		const websites = await knowledgeBase.listWebsites(agentId)
+		const websites = await knowledgeBase.listWebsites(c.get("user"), agentId)
 		return c.json(
 			agentWebsiteListResponseSchema.parse({
 				websites: websites.map(serializeWebsite),
@@ -126,20 +129,20 @@ const websiteRoutes = new OpenAPIHono()
 	.openapi(addAgentWebsiteRoute, async (c) => {
 		const agentId = c.req.valid("param").agentId
 		await requireAgent(agentId)
-		const website = await knowledgeBase.addWebsite(agentId, c.req.valid("json").url)
+		const website = await knowledgeBase.addWebsite(c.get("user"), agentId, c.req.valid("json").url)
 		annotate(c, { "website.id": website.id })
 		return c.json(agentWebsiteDetailResponseSchema.parse({ website: serializeWebsite(website) }), HTTP_STATUS.CREATED)
 	})
 	.openapi(refreshAgentWebsiteRoute, async (c) => {
 		const { agentId, websiteId } = c.req.valid("param")
 		await requireAgent(agentId)
-		await knowledgeBase.refreshWebsite(agentId, websiteId)
+		await knowledgeBase.refreshWebsite(c.get("user"), agentId, websiteId)
 		return c.body(null, HTTP_STATUS.NO_CONTENT)
 	})
 	.openapi(deleteAgentWebsiteRoute, async (c) => {
 		const { agentId, websiteId } = c.req.valid("param")
 		await requireAgent(agentId)
-		await knowledgeBase.deleteWebsite(agentId, websiteId)
+		await knowledgeBase.deleteWebsite(c.get("user"), agentId, websiteId)
 		return c.body(null, HTTP_STATUS.NO_CONTENT)
 	})
 

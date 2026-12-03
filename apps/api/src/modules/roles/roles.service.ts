@@ -25,6 +25,7 @@ export type AgentPermission = (typeof AGENT_PERMISSIONS)[number]
 export const PERMISSIONS = ["admin", ...GRANTABLE_PERMISSIONS] as const
 export type Permission = (typeof PERMISSIONS)[number]
 export type GrantablePermission = (typeof GRANTABLE_PERMISSIONS)[number]
+export type Actor = Pick<PublicUser, "id">
 
 // Named constants for call sites, so authorization checks never depend on hand-typed strings.
 export const Permission = {
@@ -158,10 +159,15 @@ export async function redeemInvitation(input: {
 				await validateInvitationRoles(claimed.invitedBy, roleIds)
 			} catch (error) {
 				if (error instanceof ApiError)
-					throw new InvalidInvitationError("Invitation access is no longer available", { cause: error })
+					throw new InvalidInvitationError("Invitation access is no longer available", {
+						cause: error,
+					})
 				throw error
 			}
-			const user = await identity.createUser({ username: input.username, password: input.password })
+			const user = await identity.createUser({
+				username: input.username,
+				password: input.password,
+			})
 			try {
 				if (!(await repo.assignInvitationRoles(claimed.id, user.id))) {
 					throw new InvalidInvitationError("Invitation was deleted during acceptance")
@@ -361,7 +367,12 @@ function requireHeld(held: ReadonlyArray<Permission>, targeted: ReadonlyArray<Pe
 	}
 }
 
-export type Role = { id: string; memberCount: number; name: string; permissions: Array<GrantablePermission> }
+export type Role = {
+	id: string
+	memberCount: number
+	name: string
+	permissions: Array<GrantablePermission>
+}
 export type RoleInput = { name: string; permissions: Array<Permission> }
 export type RoleSummary = { id: string; name: string }
 
@@ -379,7 +390,10 @@ function assertUnique(values: Array<string>, label: string): void {
 	if (new Set(values).size !== values.length) throw new InvalidRoleInputError(`${label} must not repeat`)
 }
 
-function normalizeRoleInput(input: RoleInput): { name: string; permissions: Array<GrantablePermission> } {
+function normalizeRoleInput(input: RoleInput): {
+	name: string
+	permissions: Array<GrantablePermission>
+} {
 	const name = input.name.trim()
 	if (name.length === 0) throw new InvalidRoleInputError("Role name is required")
 	if (name.length > ROLE_NAME_MAX_LENGTH) {
