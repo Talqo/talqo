@@ -106,7 +106,9 @@ function RoleContent({
 				onDirtyChange={callbacks.onRoleDirtyChange}
 				onSavingChange={callbacks.onRoleSavingChange}
 			/>
-			<RoleAccessCard roleId={role.id} onDirtyChange={callbacks.onAccessDirtyChange} />
+			{role.permissions.includes("agents:create") ? null : (
+				<RoleAccessCard roleId={role.id} onDirtyChange={callbacks.onAccessDirtyChange} />
+			)}
 			{changeable ? <RoleDangerZone role={role} heldPermissions={held} ownRoles={ownRoles} disabled={saving} /> : null}
 		</>
 	)

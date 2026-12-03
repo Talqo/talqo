@@ -17,6 +17,7 @@ const GRANTABLE = [
 	{ permission: "users:manage", implies: ["users:read"] },
 	{ permission: "roles:manage", implies: ["users:read"] },
 	{ permission: "ai_provider:manage", implies: [] },
+	{ permission: "agents:create", implies: [] },
 ]
 const EVERYTHING = ["admin", ...GRANTABLE.map(({ permission }) => permission)]
 const ME = { id: "me", username: "operator", mustChangePassword: false }
@@ -208,6 +209,24 @@ describe("role management", () => {
 		expect(requests.find(({ method, url }) => method === "PUT" && url === "/api/roles/default")?.body).toEqual({
 			name: "new starters",
 			permissions: ["ai_provider:manage"],
+		})
+	})
+
+	test("keeps Agent Manager editable but disables deletion and hides per-agent grants", async () => {
+		roles = [{ id: "agent-manager", name: "Agent Manager", permissions: ["agents:create"], memberCount: 0 }]
+		await renderPage("agent-manager")
+
+		expect(button(t("roles.delete"), host).disabled).toBe(true)
+		expect(host.textContent).toContain(t("problems.agent-manager-role-delete-not-allowed"))
+		expect(host.textContent).not.toContain(t("agentAccess.title"))
+		expect(requests).not.toContainEqual({ method: "GET", url: "/api/roles/agent-manager/agents", body: undefined })
+		expect(nameInput().disabled).toBe(false)
+		await type(nameInput(), "Agent operations")
+		await click(permissionSwitch(t("roles.permissionLabels.aiProviderManage")))
+		await save()
+		expect(requests.find(({ method, url }) => method === "PUT" && url === "/api/roles/agent-manager")?.body).toEqual({
+			name: "Agent operations",
+			permissions: ["agents:create", "ai_provider:manage"],
 		})
 	})
 

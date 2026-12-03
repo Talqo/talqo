@@ -134,6 +134,28 @@ test("keeps global navigation and the current page when agent discovery fails", 
 	expect(rendered.host.querySelector("[role=alert]")).not.toBeNull()
 })
 
+test("lets agent creators open agent pages before any agents exist", async () => {
+	mockAdminSession(["agents:create"])
+	const rendered = await renderPage(<h1>{t("agents.heading")}</h1>, "agents:read")
+
+	expect(navItems(rendered.host)).toEqual([
+		t("nav.dashboard"),
+		t("nav.agents"),
+		t("nav.conversations"),
+		t("nav.account"),
+	])
+	expect(rendered.host.querySelector("h1")?.textContent).toBe(t("agents.heading"))
+})
+
+test("hides agent navigation and redirects an operator without agent access", async () => {
+	mockAdminSession(["users:read"])
+	const rendered = await renderPage(<h1>{t("agents.heading")}</h1>, "agents:read")
+
+	expect(rendered.router.state.location.pathname).toBe("/dashboard/team")
+	expect(rendered.host.querySelector("h1")?.textContent).toBe(t("nav.team"))
+	expect(navItems(rendered.host)).toEqual([t("nav.team"), t("nav.account")])
+})
+
 test("keeps the account name and log out in the sidebar footer", async () => {
 	mockAdminSession()
 	const rendered = await renderPage(<h1>{t("account.heading")}</h1>)

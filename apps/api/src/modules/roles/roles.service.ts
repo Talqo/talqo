@@ -5,7 +5,7 @@ import { HTTP_STATUS } from "@/http/status.ts"
 import { generateOpaqueToken, hashOpaqueToken } from "@/lib/opaque-token.ts"
 import { isForeignKeyViolation, isUniqueViolation } from "@/lib/pg-error.ts"
 import * as identity from "@/modules/identity/identity.service.ts"
-import { DEFAULT_ROLE_ID } from "@talqo/shared"
+import { AGENT_MANAGER_ROLE_ID, DEFAULT_ROLE_ID } from "@talqo/shared"
 
 import * as repo from "./roles.repository.ts"
 
@@ -13,7 +13,13 @@ import * as repo from "./roles.repository.ts"
 const INVITATION_DURATION_MS = 1000 * 60 * 60 * 24 * 7
 
 // Global role permissions; `admin` is held only through the admin grant.
-export const GRANTABLE_PERMISSIONS = ["users:read", "users:manage", "roles:manage", "ai_provider:manage"] as const
+export const GRANTABLE_PERMISSIONS = [
+	"users:read",
+	"users:manage",
+	"roles:manage",
+	"ai_provider:manage",
+	"agents:create",
+] as const
 export const AGENT_PERMISSIONS = [
 	"stats:read",
 	"conversations:read",
@@ -33,6 +39,7 @@ export const Permission = {
 	UsersManage: "users:manage",
 	RolesManage: "roles:manage",
 	AiProviderManage: "ai_provider:manage",
+	AgentsCreate: "agents:create",
 } as const satisfies Record<string, Permission>
 
 export const AgentPermission = {
@@ -202,7 +209,8 @@ export async function listAgentPermissions(userId: string, agentId: string): Pro
 }
 
 export async function agentPermissionsById(userId: string): Promise<Map<string, Array<AgentPermission>> | "all"> {
-	if ((await listEffectivePermissions(userId)).includes(Permission.Admin)) return "all"
+	const held = await listEffectivePermissions(userId)
+	if (held.includes(Permission.Admin) || held.includes(Permission.AgentsCreate)) return "all"
 	const rows = await repo.findAgentPermissionsForUsers([userId])
 	return new Map(
 		[...Map.groupBy(rows, (row) => row.agentId)].map(([agentId, grants]) => [
@@ -276,6 +284,8 @@ export async function setRoleAgentAccess(
 		await managementPermissions(actorId, Permission.RolesManage)
 		await requireAgentPermission(actorId, agentId, AgentPermission.AgentRead)
 		await requireRole(roleId)
+		if ((await permissionsOfRoles([roleId])).includes(Permission.AgentsCreate))
+			throw new InvalidRoleInputError("Roles with agents:create already have access to every agent")
 		const before = effectiveAgentPermissions(
 			(await repo.findRoleAgentPermissions(roleId, agentId)).map(({ permission }) => permission),
 		)
@@ -327,6 +337,15 @@ class DefaultRoleDeleteNotAllowedError extends ApiError {
 			PROBLEM_CODES.DEFAULT_ROLE_DELETE_NOT_ALLOWED,
 			HTTP_STATUS.CONFLICT,
 			"The preselected invitation role cannot be deleted",
+		)
+	}
+}
+class AgentManagerRoleDeleteNotAllowedError extends ApiError {
+	constructor() {
+		super(
+			PROBLEM_CODES.AGENT_MANAGER_ROLE_DELETE_NOT_ALLOWED,
+			HTTP_STATUS.CONFLICT,
+			"The built-in Agent Manager role cannot be deleted",
 		)
 	}
 }
@@ -482,6 +501,7 @@ export async function deleteRole(id: string, actorId: string): Promise<void> {
 		const current = await getRole(id)
 		requireHeld(held, current.permissions)
 		if (id === DEFAULT_ROLE_ID) throw new DefaultRoleDeleteNotAllowedError()
+		if (id === AGENT_MANAGER_ROLE_ID) throw new AgentManagerRoleDeleteNotAllowedError()
 		await requireScopedAuthority(actorId, await repo.findAgentPermissionsOfRoles([id]))
 		await repo.deleteRoleById(id)
 	})
@@ -533,16 +553,17 @@ export async function listUsersWithAccess(actorId: string): Promise<Array<UserWi
 	const sourcesByUser = Map.groupBy(sources, ({ userId }) => userId)
 	const held = effectivePermissions(sourcesByUser.get(actorId) ?? [])
 	const scoped = await repo.findAgentPermissionsForUsers([...new Set([...userIds, actorId])])
-	const ownScoped = held.includes(Permission.Admin)
-		? "all"
-		: new Map(
-				[
-					...Map.groupBy(
-						scoped.filter((grant) => grant.userId === actorId),
-						(grant) => grant.agentId,
-					),
-				].map(([agentId, grants]) => [agentId, effectiveAgentPermissions(grants.map((grant) => grant.permission))]),
-			)
+	const ownScoped =
+		held.includes(Permission.Admin) || held.includes(Permission.AgentsCreate)
+			? "all"
+			: new Map(
+					[
+						...Map.groupBy(
+							scoped.filter((grant) => grant.userId === actorId),
+							(grant) => grant.agentId,
+						),
+					].map(([agentId, grants]) => [agentId, effectiveAgentPermissions(grants.map((grant) => grant.permission))]),
+				)
 	const managesUsers = held.includes(Permission.UsersManage)
 	return users.map((user) => {
 		const permissions = effectivePermissions(sourcesByUser.get(user.id) ?? [])

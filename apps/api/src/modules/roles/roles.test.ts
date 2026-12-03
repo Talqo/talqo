@@ -27,6 +27,7 @@ describe("effectivePermissions", () => {
 			"users:manage",
 			"roles:manage",
 			"ai_provider:manage",
+			"agents:create",
 		])
 	})
 

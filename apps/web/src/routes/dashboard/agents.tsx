@@ -8,7 +8,7 @@ import { ProblemAlert } from "@/components/problem-alert"
 import { AgentCardSummary } from "@/features/agents/agent-card-summary"
 import { useCreateAgentFlow } from "@/features/agents/use-create-agent-flow"
 import { ProviderNoticeBanner } from "@/features/ai-configuration/provider-notice-banner"
-import { requirePermission } from "@/features/permissions/require-permission"
+import { hasFullAgentAccess, requirePermission } from "@/features/permissions/require-permission"
 import { useLanguage } from "@/lib/use-language"
 import { Card, CardContent, CardDescription, CardHeader } from "@talqo/ui/components/card"
 import { CardLink } from "@talqo/ui/components/card-link"
@@ -128,7 +128,7 @@ function AgentsPage() {
 	const navigate = useNavigate()
 	const agentsQuery = useListAgents()
 	const agents = agentsQuery.data?.data.agents.filter((agent) => agent.permissions.includes("agents:read")) ?? []
-	const canManage = useGetMyPermissions().data?.data.permissions.includes("admin") ?? false
+	const canManage = hasFullAgentAccess(useGetMyPermissions().data?.data.permissions ?? [])
 	const { create, pending, failure } = useCreateAgentFlow({
 		names: agents.map((agent) => agent.name),
 		refreshNames: agentsQuery.refetch,

@@ -202,6 +202,28 @@
               "code": {
                 "type": "string",
                 "enum": [
+                  "agent-manager-role-delete-not-allowed"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "https://docs.talqo.chat/problems#agent-manager-role-delete-not-allowed"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
                   "agent-name-taken"
                 ]
               },
@@ -1319,7 +1341,8 @@
                 "users:read",
                 "users:manage",
                 "roles:manage",
-                "ai_provider:manage"
+                "ai_provider:manage",
+                "agents:create"
               ]
             }
           },
@@ -4918,7 +4941,8 @@
                           "users:read",
                           "users:manage",
                           "roles:manage",
-                          "ai_provider:manage"
+                          "ai_provider:manage",
+                          "agents:create"
                         ]
                       }
                     }
@@ -5074,7 +5098,8 @@
                                 "users:read",
                                 "users:manage",
                                 "roles:manage",
-                                "ai_provider:manage"
+                                "ai_provider:manage",
+                                "agents:create"
                               ]
                             }
                           },
@@ -5355,7 +5380,8 @@
                               "users:read",
                               "users:manage",
                               "roles:manage",
-                              "ai_provider:manage"
+                              "ai_provider:manage",
+                              "agents:create"
                             ]
                           },
                           "implies": {
@@ -5366,7 +5392,8 @@
                                 "users:read",
                                 "users:manage",
                                 "roles:manage",
-                                "ai_provider:manage"
+                                "ai_provider:manage",
+                                "agents:create"
                               ]
                             }
                           }
@@ -5520,10 +5547,11 @@
                         "users:read",
                         "users:manage",
                         "roles:manage",
-                        "ai_provider:manage"
+                        "ai_provider:manage",
+                        "agents:create"
                       ]
                     },
-                    "maxItems": 4
+                    "maxItems": 5
                   }
                 },
                 "required": [
@@ -5891,6 +5919,16 @@
           "204": {
             "description": "No content"
           },
+          "400": {
+            "description": "Problem response. Codes: invalid-request, malformed-json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Problem response. Codes: authentication-required.",
             "content": {
@@ -5975,10 +6013,11 @@
                         "users:read",
                         "users:manage",
                         "roles:manage",
-                        "ai_provider:manage"
+                        "ai_provider:manage",
+                        "agents:create"
                       ]
                     },
-                    "maxItems": 4
+                    "maxItems": 5
                   }
                 },
                 "required": [
@@ -6136,7 +6175,7 @@
             }
           },
           "409": {
-            "description": "Problem response. Codes: default-role-delete-not-allowed.",
+            "description": "Problem response. Codes: agent-manager-role-delete-not-allowed, default-role-delete-not-allowed.",
             "content": {
               "application/problem+json": {
                 "schema": {

@@ -1,12 +1,21 @@
-import { expect } from "@playwright/test"
+import { expect, type Page } from "@playwright/test"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 
 import { test } from "./application"
 import { web } from "./i18n"
-import { createInvitedMember } from "./invited-member"
+import { createInvitedMember, findInvitedUser } from "./invited-member"
 import { ADMIN, logIn, logOut, MEMBER, openDashboard } from "./log-in"
 import { WIDGET_APPEARANCE } from "./widget-appearance"
+
+async function createAgent(page: Page): Promise<string> {
+	await page.getByRole("button", { name: web("agents.create") }).click()
+	await expect(page).toHaveURL(/\/dashboard\/agent\//)
+	const id = new URL(page.url()).pathname.split("/").pop()
+	assert(id, "Created agent ID is missing")
+	await expect(page.getByLabel(web("agentFields.name"))).toBeEnabled()
+	return id
+}
 
 test("manager creates, configures, and deletes an agent through the real API", async ({ page }) => {
 	const agentName = `Docs ${crypto.randomUUID()}`
@@ -16,9 +25,7 @@ test("manager creates, configures, and deletes an agent through the real API", a
 
 		await expect(page.getByRole("heading", { name: web("agents.heading") })).toBeVisible()
 
-		await page.getByRole("button", { name: web("agents.create") }).click()
-		await expect(page).toHaveURL(/\/dashboard\/agent\//)
-		createdAgentId = new URL(page.url()).pathname.split("/").pop()
+		createdAgentId = await createAgent(page)
 		await expect(page.getByRole("heading", { name: web("agents.defaultName"), exact: true })).toBeVisible()
 		await expect(page.getByLabel(web("agentFields.name"))).toHaveValue(web("agents.defaultName"))
 
@@ -82,14 +89,37 @@ test("manager creates, configures, and deletes an agent through the real API", a
 	}
 })
 
+test("an Agent Manager creates and configures a new agent", async ({ page }) => {
+	const manager = { username: crypto.randomUUID().replaceAll("-", ""), password: "agent-manager-password" }
+	await createInvitedMember(page.request, manager)
+	const user = await findInvitedUser(page.request, manager.username)
+	assert(user, "Invited Agent Manager is missing")
+	const rolesResponse = await page.request.get("/api/roles")
+	await expect(rolesResponse).toBeOK()
+	const { roles } = (await rolesResponse.json()) as { roles: Array<{ id: string; name: string }> }
+	const agentManager = roles.find(({ name }) => name === "Agent Manager")
+	assert(agentManager, "Agent Manager role is missing")
+	await expect(await page.request.put(`/api/users/${user.id}/roles`, { data: { roleIds: [agentManager.id] } })).toBeOK()
+
+	await logIn(page, manager)
+	await expect(page).toHaveURL("/dashboard")
+	await page.getByRole("link", { name: web("nav.agents"), exact: true }).click()
+	await expect(page).toHaveURL("/dashboard/agents")
+	await expect(page.getByRole("link", { name: /Product Advisor/ })).toBeVisible()
+	const createdAgentId = await createAgent(page)
+	await page.getByLabel(web("agentFields.name")).fill(`Created by Agent Manager ${crypto.randomUUID()}`)
+	await page.getByRole("button", { name: web("agentConfig.save") }).click()
+	await expect(page.getByText(web("agentConfig.saved"))).toBeVisible()
+
+	await expect(await page.request.post("/api/auth/login", { data: ADMIN })).toBeOK()
+	await expect(await page.request.delete(`/api/agents/${createdAgentId}`)).toBeOK()
+	await expect(await page.request.delete(`/api/users/${user.id}`)).toBeOK()
+})
+
 test("a read-only operator can inspect agents but finds no management controls", async ({ page, agent }) => {
 	const viewer = { username: crypto.randomUUID().replaceAll("-", ""), password: "viewer-test-password" }
 	await createInvitedMember(page.request, viewer)
-	await expect(await page.request.post("/api/auth/login", { data: ADMIN })).toBeOK()
-	const usersResponse = await page.request.get("/api/users")
-	await expect(usersResponse).toBeOK()
-	const { users } = (await usersResponse.json()) as { users: Array<{ id: string; username: string }> }
-	const user = users.find(({ username }) => username === viewer.username)
+	const user = await findInvitedUser(page.request, viewer.username)
 	assert(user, "Invited viewer is missing")
 	const roleResponse = await page.request.post("/api/roles", {
 		data: { name: `Agent viewers ${Date.now()}`, permissions: [] },

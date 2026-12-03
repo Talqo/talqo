@@ -22,8 +22,8 @@ export function requirePermission(permission: Permission) {
 }
 
 // Matches arrive root-first, so the last requirement found is the deepest.
-export function useRequiredPermission(): Permission | undefined {
-	let required: Permission | undefined
+export function useRequiredPermission(): Requirement["requires"] {
+	let required: Requirement["requires"]
 	for (const match of useMatches()) {
 		required = (match.context as Requirement).requires ?? required
 	}
@@ -50,6 +50,10 @@ function permissionState(query: PermissionQuery): "pending" | "error" | undefine
 	return undefined
 }
 
+export function hasFullAgentAccess(permissions: ReadonlyArray<string>): boolean {
+	return permissions.includes("admin") || permissions.includes("agents:create")
+}
+
 function hasPermission(query: PermissionQuery, required: Permission): boolean {
 	const permissions: ReadonlyArray<string> = query.data?.data.permissions ?? []
 	return permissions.includes("admin") || permissions.includes(required)
@@ -61,5 +65,7 @@ export function accessGate(required: Permission | undefined, query: PermissionQu
 	const state = permissionState(query)
 	if (state) return state
 	if (hasPermission(query, required)) return "open"
-	return isAgentScoped(required) ? agentAccessGate(required, agents) : "denied"
+	if (!isAgentScoped(required)) return "denied"
+	if (hasFullAgentAccess(query.data?.data.permissions ?? [])) return "open"
+	return agentAccessGate(required, agents)
 }

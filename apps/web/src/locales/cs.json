@@ -600,6 +600,7 @@
 		"agent-file-not-retryable": "Znovu lze zpracovat jen soubory, jejichž zpracování selhalo.",
 		"agent-in-use": "Agenta nelze odstranit, protože ho používá jedna nebo více integrací. Nejprve tyto integrace odstraňte.",
 		"agent-invalid": "Konfigurace agenta je neplatná.",
+		"agent-manager-role-delete-not-allowed": "Vestavěnou roli Správce agentů nelze smazat. Můžete změnit její název a oprávnění.",
 		"agent-name-taken": "Agent s tímto názvem již existuje.",
 		"agent-not-found": "Agent nebyl nalezen.",
 		"auth-rate-limited": "Přihlášení nebo vytvoření účtu je dočasně omezeno. Chvíli počkejte a zkuste to znovu.",
@@ -667,12 +668,14 @@
 		"nameError": "Zadejte název o délce nejvýše {{max}} znaků.",
 		"notYours": "Můžete dát jen přístup, který sami máte.",
 		"permissionDescriptions": {
+			"agentsCreate": "Vytvářet, upravovat a mazat všechny agenty, číst jejich konverzace a zobrazovat jejich statistiky.",
 			"aiProviderManage": "Vybrat poskytovatele AI a modely, které agenti používají.",
 			"rolesManage": "Vytvářet role a určovat, kdo je má.",
 			"usersManage": "Zvát členy, resetovat jejich hesla a mazat je.",
 			"usersRead": "Vidět všechny, kdo se mohou přihlásit do aplikace."
 		},
 		"permissionLabels": {
+			"agentsCreate": "Spravovat agenty",
 			"aiProviderManage": "Nastavit AI",
 			"rolesManage": "Spravovat role",
 			"usersManage": "Spravovat tým",

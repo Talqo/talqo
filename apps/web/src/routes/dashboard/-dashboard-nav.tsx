@@ -2,6 +2,7 @@ import { useListAgents } from "@/api/generated/agent/agent.ts"
 import { useGetSession, useLogout } from "@/api/generated/identity/identity.ts"
 import { useGetMyPermissions } from "@/api/generated/roles/roles.ts"
 import { ProblemAlert } from "@/components/problem-alert"
+import { hasFullAgentAccess } from "@/features/permissions/require-permission"
 import { Avatar, AvatarFallback } from "@talqo/ui/components/avatar"
 import { Button } from "@talqo/ui/components/button"
 import { Skeleton } from "@talqo/ui/components/skeleton"
@@ -46,10 +47,11 @@ export function allowedNavItems(
 	permissions: Array<string>,
 	agents: Array<{ permissions: Array<string> }>,
 ): ReadonlyArray<NavItem> {
-	const admin = permissions.includes("admin")
-	const canReadAgents = admin || agents.some((agent) => agent.permissions.includes("agents:read"))
-	const canReadConversations = admin || agents.some((agent) => agent.permissions.includes("conversations:read"))
-	const canReadStats = admin || agents.some((agent) => agent.permissions.includes("stats:read"))
+	const canManageAgents = hasFullAgentAccess(permissions)
+	const canReadAgents = canManageAgents || agents.some((agent) => agent.permissions.includes("agents:read"))
+	const canReadConversations =
+		canManageAgents || agents.some((agent) => agent.permissions.includes("conversations:read"))
+	const canReadStats = canManageAgents || agents.some((agent) => agent.permissions.includes("stats:read"))
 	const canManageProvider = permissions.includes("ai_provider:manage")
 	const canReadUsers = permissions.includes("users:read")
 	return navItems.filter((item) => {
