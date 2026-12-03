@@ -8,6 +8,7 @@ import { ProblemAlert } from "@/components/problem-alert"
 import { useCreateAgentFlow } from "@/features/agents/use-create-agent-flow"
 import { ProviderNoticeBanner } from "@/features/ai-configuration/provider-notice-banner"
 import { AccessDenied } from "@/features/permissions/components/access-denied"
+import { hasFullAgentAccess } from "@/features/permissions/require-permission"
 import { AgentFilter } from "@/features/statistics/components/agent-filter"
 import { RangeFilter } from "@/features/statistics/components/range-filter"
 import {
@@ -421,8 +422,7 @@ export function DashboardIndexPage({
 		{ query: { refetchInterval: STATS_REFRESH_MS, retry: retryUnlessClientError } },
 	)
 	const agentsQuery = useListAgents({ query: { retry: retryUnlessClientError } })
-	const currentPermissions = useGetMyPermissions().data?.data.permissions ?? []
-	const canCreateAgent = currentPermissions.includes("admin") || currentPermissions.includes("agents:create")
+	const canCreateAgent = hasFullAgentAccess(useGetMyPermissions().data?.data.permissions ?? [])
 
 	const { isLoading } = statsQuery
 	const overview = statsQuery.data?.data.overview

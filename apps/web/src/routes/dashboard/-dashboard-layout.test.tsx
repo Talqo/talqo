@@ -55,7 +55,7 @@ function navItems(host: HTMLElement): Array<string | null> {
 	return [...host.querySelectorAll("aside nav a")].map((link) => link.textContent)
 }
 
-async function renderPage(content: ReactNode, permission?: Permission, alternatives: Array<Permission> = []) {
+async function renderPage(content: ReactNode, permission?: Permission) {
 	harness = createTestHarness()
 	const { host, root, queryClient } = harness
 	const route = createRootRoute({
@@ -72,7 +72,7 @@ async function renderPage(content: ReactNode, permission?: Permission, alternati
 	const page = createRoute({
 		getParentRoute: () => route,
 		path: "/",
-		beforeLoad: permission ? requirePermission(permission, ...alternatives) : undefined,
+		beforeLoad: permission ? requirePermission(permission) : undefined,
 		component: () => content,
 	})
 	const account = createRoute({
@@ -134,12 +134,26 @@ test("keeps global navigation and the current page when agent discovery fails", 
 	expect(rendered.host.querySelector("[role=alert]")).not.toBeNull()
 })
 
-test("lets agent creators open Agents before any agents exist", async () => {
+test("lets agent creators open agent pages before any agents exist", async () => {
 	mockAdminSession(["agents:create"])
-	const rendered = await renderPage(<h1>{t("agents.heading")}</h1>, "agents:read", ["agents:create"])
-	const links = [...rendered.host.querySelectorAll("nav a")].map((link) => link.textContent)
-	expect(links).toContain(t("nav.agents"))
+	const rendered = await renderPage(<h1>{t("agents.heading")}</h1>, "agents:read")
+
+	expect(navItems(rendered.host)).toEqual([
+		t("nav.dashboard"),
+		t("nav.agents"),
+		t("nav.conversations"),
+		t("nav.account"),
+	])
 	expect(rendered.host.querySelector("h1")?.textContent).toBe(t("agents.heading"))
+})
+
+test("hides agent navigation and redirects an operator without agent access", async () => {
+	mockAdminSession(["users:read"])
+	const rendered = await renderPage(<h1>{t("agents.heading")}</h1>, "agents:read")
+
+	expect(rendered.router.state.location.pathname).toBe("/dashboard/team")
+	expect(rendered.host.querySelector("h1")?.textContent).toBe(t("nav.team"))
+	expect(navItems(rendered.host)).toEqual([t("nav.team"), t("nav.account")])
 })
 
 test("keeps the account name and log out in the sidebar footer", async () => {

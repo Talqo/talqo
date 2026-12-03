@@ -8,7 +8,7 @@ import { ProblemAlert } from "@/components/problem-alert"
 import { AgentCardSummary } from "@/features/agents/agent-card-summary"
 import { useCreateAgentFlow } from "@/features/agents/use-create-agent-flow"
 import { ProviderNoticeBanner } from "@/features/ai-configuration/provider-notice-banner"
-import { requirePermission } from "@/features/permissions/require-permission"
+import { hasFullAgentAccess, requirePermission } from "@/features/permissions/require-permission"
 import { useLanguage } from "@/lib/use-language"
 import { Card, CardContent, CardDescription, CardHeader } from "@talqo/ui/components/card"
 import { CardLink } from "@talqo/ui/components/card-link"
@@ -20,7 +20,7 @@ import { Bot, Plus } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 export const Route = createFileRoute("/dashboard/agents")({
-	beforeLoad: requirePermission("agents:read", "agents:create"),
+	beforeLoad: requirePermission("agents:read"),
 	component: AgentsPage,
 })
 
@@ -128,8 +128,7 @@ function AgentsPage() {
 	const navigate = useNavigate()
 	const agentsQuery = useListAgents()
 	const agents = agentsQuery.data?.data.agents.filter((agent) => agent.permissions.includes("agents:read")) ?? []
-	const currentPermissions = useGetMyPermissions().data?.data.permissions ?? []
-	const canManage = currentPermissions.includes("admin") || currentPermissions.includes("agents:create")
+	const canManage = hasFullAgentAccess(useGetMyPermissions().data?.data.permissions ?? [])
 	const { create, pending, failure } = useCreateAgentFlow({
 		names: agents.map((agent) => agent.name),
 		refreshNames: agentsQuery.refetch,
