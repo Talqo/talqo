@@ -8,7 +8,7 @@ export type Permission =
 
 export type AccessGate = "open" | "pending" | "error" | "denied"
 
-type Requirement = { requires?: Permission | readonly Permission[] }
+type Requirement = { requires?: Permission }
 
 type PermissionQuery = {
 	data?: { data: GetMyPermissions200 }
@@ -17,8 +17,8 @@ type PermissionQuery = {
 }
 
 // Carries the requirement into route context, for the layout to enforce.
-export function requirePermission(permission: Permission, ...alternatives: Permission[]) {
-	return () => ({ requires: alternatives.length > 0 ? [permission, ...alternatives] : permission }) as const
+export function requirePermission(permission: Permission) {
+	return () => ({ requires: permission }) as const
 }
 
 // Matches arrive root-first, so the last requirement found is the deepest.
@@ -30,32 +30,38 @@ export function useRequiredPermission(): Requirement["requires"] {
 	return required
 }
 
-// An unresolved request is never a denial.
-export function accessGate(
-	required: Permission | readonly Permission[] | undefined,
-	query: PermissionQuery,
-	agents?: { isPending: boolean; isError: boolean; data?: { data: ListAgents200 } },
-): AccessGate {
-	if (!required) return "open"
+type AgentsQuery = { isPending: boolean; isError: boolean; data?: { data: ListAgents200 } }
+
+function isAgentScoped(required: Permission): boolean {
+	return required.startsWith("agents:") || required === "stats:read" || required === "conversations:read"
+}
+
+function agentAccessGate(required: Permission, agents: AgentsQuery | undefined): AccessGate {
+	if (!agents || agents.isPending) return "pending"
+	if (agents.isError) return "error"
+	return agents.data?.data.agents.some((agent) => (agent.permissions as ReadonlyArray<string>).includes(required))
+		? "open"
+		: "denied"
+}
+
+function permissionState(query: PermissionQuery): "pending" | "error" | undefined {
 	if (query.isPending) return "pending"
 	if (query.isError) return "error"
-	const permissions: readonly string[] = query.data?.data.permissions ?? []
-	const requirements: readonly Permission[] = typeof required === "string" ? [required] : required
-	if (permissions.includes("admin") || requirements.some((permission) => permissions.includes(permission)))
-		return "open"
-	if (
-		requirements.some(
-			(permission) =>
-				permission.startsWith("agents:") || permission === "stats:read" || permission === "conversations:read",
-		)
-	) {
-		if (!agents || agents.isPending) return "pending"
-		if (agents.isError) return "error"
-		return agents.data?.data.agents.some((agent) =>
-			requirements.some((permission) => (agent.permissions as readonly string[]).includes(permission)),
-		)
-			? "open"
-			: "denied"
-	}
-	return "denied"
+	return undefined
+}
+
+function hasPermission(query: PermissionQuery, required: Permission): boolean {
+	const permissions: ReadonlyArray<string> = query.data?.data.permissions ?? []
+	return permissions.includes("admin") || permissions.includes(required)
+}
+
+// An unresolved request is never a denial.
+export function accessGate(required: Permission | undefined, query: PermissionQuery, agents?: AgentsQuery): AccessGate {
+	if (!required) return "open"
+	const state = permissionState(query)
+	if (state) return state
+	if (hasPermission(query, required)) return "open"
+	if (!isAgentScoped(required)) return "denied"
+	if (query.data?.data.permissions.includes("agents:create")) return "open"
+	return agentAccessGate(required, agents)
 }

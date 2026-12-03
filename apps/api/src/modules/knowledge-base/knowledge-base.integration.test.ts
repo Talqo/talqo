@@ -1,17 +1,19 @@
 import { app } from "@/app.ts"
+import { env } from "@/config/env.ts"
 import { sql } from "@/db/client.ts"
 import * as agent from "@/modules/agent/agent.service.ts"
 import * as aiProvider from "@/modules/ai-provider/ai-provider.service.ts"
 import * as identity from "@/modules/identity/identity.service.ts"
 import { createAdminSession, DEFAULT_PASSWORD, giveRole, login, uniqueUsername } from "@/test-helpers.ts"
 import { afterAll, beforeEach, describe, expect, it, spyOn } from "bun:test"
-import { mkdir, readdir, readFile, rm, stat } from "node:fs/promises"
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import * as repository from "./knowledge-base.repository.ts"
 import {
 	MAX_FILE_SIZE_BYTES,
 	reconcileDanglingRows,
+	runIngestion,
 	searchKnowledge,
 	upload as uploadFile,
 } from "./knowledge-base.service.ts"
@@ -95,7 +97,7 @@ describe("knowledge embeddings", () => {
 			const retried = await repository.claim(claimKey)
 			if (!retried) throw new Error("Expected a retried job")
 			await repository.complete(retried, claimKey, [{ text: "First section", embedding: [0.1, 0.2, 0.3] }])
-			const chunks = await sql<{ text: string; embedding: string }[]>`
+			const chunks = await sql<Array<{ text: string; embedding: string }>>`
 				SELECT c.text, c.embedding::text AS embedding FROM agent_file_chunk c
 				JOIN agent_file f ON f.id = c.file_id WHERE f.agent_id = ${owner.id}`
 			expect(chunks.map(({ text, embedding }) => ({ text, embedding }))).toEqual([
@@ -227,6 +229,169 @@ describe("knowledge embeddings", () => {
 	})
 })
 
+function redirectDoclingFetch(doclingUrl: URL, stubUrl: URL) {
+	const originalFetch = globalThis.fetch
+	return spyOn(globalThis, "fetch").mockImplementation(
+		Object.assign(
+			(input: string | URL | Request, init?: RequestInit) => {
+				const url = input instanceof Request ? new URL(input.url) : new URL(input)
+				// Only the configured Docling origin moves to the stub; embedding calls keep their real provider.
+				return originalFetch(
+					url.origin === doclingUrl.origin ? new URL(`${url.pathname}${url.search}`, stubUrl) : input,
+					init,
+				)
+			},
+			{ preconnect: originalFetch.preconnect },
+		),
+	)
+}
+
+type SaveConfigurationInput = Parameters<typeof aiProvider.saveConfiguration>[0]
+function providerConfiguration(
+	textConnectionId: string,
+	embeddingConnectionId: string,
+	modelId: string,
+): Omit<SaveConfigurationInput, "expectedRevision"> {
+	return {
+		text: { connectionId: textConnectionId, modelId: "gpt-5-mini", reasoningEffort: null },
+		embedding: { connectionId: embeddingConnectionId, modelId, reasoningEffort: null },
+		smallText: null,
+	}
+}
+
+async function runOneIngestionBatch(): Promise<void> {
+	const stop = new Error("stop the worker after the first batch")
+	const sleep = spyOn(Bun, "sleep").mockRejectedValue(stop)
+	try {
+		await expect(runIngestion()).rejects.toBe(stop)
+	} finally {
+		sleep.mockRestore()
+	}
+}
+
+describe("ingestion worker", () => {
+	it("recovers uploads and embeds a pending file before the next poll", async () => {
+		const doclingUrl = new URL(env.TALQO_DOCLING_URL)
+		const stub = Bun.serve({
+			hostname: "127.0.0.1",
+			port: 0,
+			fetch(request) {
+				const { pathname } = new URL(request.url)
+				if (pathname === "/v1/chunk/hybrid/file/async") return Response.json({ task_id: "task-1" })
+				if (pathname === "/v1/status/poll/task-1") return Response.json({ task_status: "success" })
+				if (pathname === "/v1/result/task-1") return Response.json({ chunks: [{ text: "Worker ingested content" }] })
+				if (pathname === "/v1/embeddings") {
+					return Response.json({ data: [{ embedding: [1, 0, 0] }] })
+				}
+				return new Response("not found", { status: 404 })
+			},
+		})
+		const fetchSpy = redirectDoclingFetch(doclingUrl, stub.url)
+		const owner = await createOwner("Worker")
+		const orphanAgentId = crypto.randomUUID()
+		await mkdir(join(UPLOAD_ROOT, orphanAgentId), { recursive: true })
+		await writeFile(join(UPLOAD_ROOT, orphanAgentId, "orphan.md"), "orphan")
+		const textConnection = await aiProvider.createConnection({
+			name: "Text",
+			providerId: "openai",
+			authMode: "static",
+			settings: {},
+			credentials: { apiKey: "sk-text" },
+			concurrencyLimit: 10,
+		})
+		const embeddingConnection = await aiProvider.createConnection({
+			name: "Embedding",
+			providerId: "openai-compatible",
+			authMode: "static",
+			settings: { baseURL: `${stub.url.origin}/v1` },
+			credentials: { apiKey: "sk-embedding" },
+			concurrencyLimit: 10,
+		})
+		await aiProvider.saveConfiguration({
+			expectedRevision: 0,
+			...providerConfiguration(textConnection.id, embeddingConnection.id, "test-embedding"),
+		})
+		await uploadFile(owner.id, "guide.md", new TextEncoder().encode("content").buffer)
+
+		try {
+			await runOneIngestionBatch()
+			expect((await repository.statuses(owner.id)).get("guide.md")?.status).toBe("ready")
+			expect(await searchKnowledge(owner.id, "content")).toEqual(["Worker ingested content"])
+		} finally {
+			fetchSpy.mockRestore()
+			await stub.stop(true)
+			await sql`TRUNCATE ai_provider_selections, ai_provider_settings, ai_provider_connections`
+			await agent.deleteAgent(owner.id)
+			await rm(join(UPLOAD_ROOT, orphanAgentId), { recursive: true, force: true })
+		}
+	})
+	it("stops the batch when the embedding model changes before completion", async () => {
+		const doclingUrl = new URL(env.TALQO_DOCLING_URL)
+		let chunkRequests = 0
+		let embeddingRequests = 0
+		const stub = Bun.serve({
+			hostname: "127.0.0.1",
+			port: 0,
+			async fetch(request) {
+				const { pathname } = new URL(request.url)
+				if (pathname === "/v1/chunk/hybrid/file/async") {
+					chunkRequests += 1
+					return chunkRequests === 1
+						? Response.json({ task_id: "task-1" })
+						: new Response("unexpected second conversion", { status: 500 })
+				}
+				if (pathname === "/v1/status/poll/task-1") return Response.json({ task_status: "success" })
+				if (pathname === "/v1/result/task-1") return Response.json({ chunks: [{ text: "Changed model content" }] })
+				if (pathname === "/v1/embeddings") {
+					embeddingRequests += 1
+					if (embeddingRequests === 1) {
+						await aiProvider.saveConfiguration({
+							expectedRevision: 1,
+							...providerConfiguration(textConnection.id, embeddingConnection.id, "model-b"),
+						})
+					}
+					return Response.json({ data: [{ embedding: [1, 0, 0] }] })
+				}
+				return new Response("not found", { status: 404 })
+			},
+		})
+		const fetchSpy = redirectDoclingFetch(doclingUrl, stub.url)
+		const owner = await createOwner("Worker")
+		const textConnection = await aiProvider.createConnection({
+			name: "Text",
+			providerId: "openai",
+			authMode: "static",
+			settings: {},
+			credentials: { apiKey: "sk-text" },
+			concurrencyLimit: 10,
+		})
+		const embeddingConnection = await aiProvider.createConnection({
+			name: "Embedding",
+			providerId: "openai-compatible",
+			authMode: "static",
+			settings: { baseURL: `${stub.url.origin}/v1` },
+			credentials: { apiKey: "sk-embedding" },
+			concurrencyLimit: 10,
+		})
+		try {
+			await aiProvider.saveConfiguration({
+				expectedRevision: 0,
+				...providerConfiguration(textConnection.id, embeddingConnection.id, "model-a"),
+			})
+			await uploadFile(owner.id, "guide.md", new TextEncoder().encode("content").buffer)
+
+			await runOneIngestionBatch()
+			expect(chunkRequests).toBe(1)
+			expect((await repository.statuses(owner.id)).get("guide.md")?.status).toBe("pending")
+		} finally {
+			fetchSpy.mockRestore()
+			await stub.stop(true)
+			await sql`TRUNCATE ai_provider_selections, ai_provider_settings, ai_provider_connections`
+			await agent.deleteAgent(owner.id)
+		}
+	})
+})
+
 describe("agent knowledge files", () => {
 	it("exposes pending ingestion and lets an operator retry only failed files", async () => {
 		const { cookie } = await createAdminSession()
@@ -243,14 +408,14 @@ describe("agent knowledge files", () => {
 		await sql`UPDATE agent_file SET status = 'failed', error = 'provider-error' WHERE agent_id = ${agentId}`
 		const listed = await app.request(`/api/agents/${agentId}/files`, { headers: { Cookie: cookie } })
 		expect(
-			((await listed.json()) as { files: { embeddingStatus: string; embeddingError: string | null }[] }).files[0],
+			((await listed.json()) as { files: Array<{ embeddingStatus: string; embeddingError: string | null }> }).files[0],
 		).toMatchObject({
 			embeddingStatus: "failed",
 			embeddingError: "provider-error",
 		})
 		expect((await app.request(retryUrl, { method: "POST", headers: { Cookie: cookie } })).status).toBe(204)
 		const queued = await app.request(`/api/agents/${agentId}/files`, { headers: { Cookie: cookie } })
-		expect(((await queued.json()) as { files: { embeddingStatus: string }[] }).files[0]?.embeddingStatus).toBe(
+		expect(((await queued.json()) as { files: Array<{ embeddingStatus: string }> }).files[0]?.embeddingStatus).toBe(
 			"pending",
 		)
 	})
@@ -269,7 +434,7 @@ describe("agent knowledge files", () => {
 		const listed = await app.request(`/api/agents/${agentId}/files`, { headers: { Cookie: cookie } })
 		expect(listed.status).toBe(200)
 		const listBody = (await listed.json()) as {
-			files: { name: string; sizeBytes: number; createdAt: string }[]
+			files: Array<{ name: string; sizeBytes: number; createdAt: string }>
 			maxSizeBytes: number
 			maxNameLength: number
 		}
@@ -284,7 +449,7 @@ describe("agent knowledge files", () => {
 		expect(renamed.status).toBe(200)
 		expect(((await renamed.json()) as { file: { name: string } }).file.name).toBe("renamed.md")
 		expect(
-			((await sql`SELECT name FROM agent_file WHERE agent_id = ${agentId}`) as { name: string }[]).map(
+			((await sql`SELECT name FROM agent_file WHERE agent_id = ${agentId}`) as Array<{ name: string }>).map(
 				({ name }) => name,
 			),
 		).toEqual(["renamed.md"])
@@ -295,7 +460,7 @@ describe("agent knowledge files", () => {
 		})
 		expect(removed.status).toBe(204)
 		const after = await app.request(`/api/agents/${agentId}/files`, { headers: { Cookie: cookie } })
-		expect(((await after.json()) as { files: unknown[] }).files).toEqual([])
+		expect(((await after.json()) as { files: Array<unknown> }).files).toEqual([])
 		expect((await sql`SELECT id FROM agent_file WHERE agent_id = ${agentId}`).length).toBe(0)
 	})
 
@@ -380,6 +545,73 @@ describe("agent knowledge files", () => {
 		const agentId = await createAgent(cookie, "Dupes")
 		expect((await upload(cookie, agentId)).status).toBe(201)
 		await expectProblem(await upload(cookie, agentId), 409, "agent-file-name-taken")
+	})
+
+	it("removes the stored file when its ingestion row cannot be queued", async () => {
+		const missingAgentId = crypto.randomUUID()
+
+		await expect(
+			uploadFile(missingAgentId, "guide.md", new TextEncoder().encode("content").buffer),
+		).rejects.toMatchObject({ code: "23503" })
+		await expect(stat(join(UPLOAD_ROOT, missingAgentId, "guide.md"))).rejects.toMatchObject({ code: "ENOENT" })
+	})
+
+	it("renames a file to its current name without touching its contents", async () => {
+		const { cookie } = await createAdminSession()
+		const agentId = await createAgent(cookie, "Same rename")
+		expect((await upload(cookie, agentId)).status).toBe(201)
+
+		const response = await app.request(`/api/agents/${agentId}/files/a.md`, {
+			method: "PATCH",
+			headers: { Cookie: cookie, "Content-Type": "application/json" },
+			body: JSON.stringify({ name: "a" }),
+		})
+
+		expect(response.status).toBe(200)
+		expect(((await response.json()) as { file: { name: string } }).file.name).toBe("a.md")
+		expect(await readFile(join(UPLOAD_ROOT, agentId, "a.md"), "utf8")).toBe("hello")
+		expect((await sql`SELECT name FROM agent_file WHERE agent_id = ${agentId}`) as Array<{ name: string }>).toEqual([
+			{ name: "a.md" },
+		])
+	})
+
+	it("rejects a rename onto an existing file and keeps both files", async () => {
+		const { cookie } = await createAdminSession()
+		const agentId = await createAgent(cookie, "Rename collision")
+		expect((await upload(cookie, agentId)).status).toBe(201)
+		expect((await upload(cookie, agentId, "b.md", "second")).status).toBe(201)
+
+		const response = await app.request(`/api/agents/${agentId}/files/a.md`, {
+			method: "PATCH",
+			headers: { Cookie: cookie, "Content-Type": "application/json" },
+			body: JSON.stringify({ name: "b" }),
+		})
+
+		await expectProblem(response, 409, "agent-file-name-taken")
+		expect(await readFile(join(UPLOAD_ROOT, agentId, "a.md"), "utf8")).toBe("hello")
+		expect(await readFile(join(UPLOAD_ROOT, agentId, "b.md"), "utf8")).toBe("second")
+		expect(
+			(
+				(await sql`SELECT name FROM agent_file WHERE agent_id = ${agentId} ORDER BY name`) as Array<{ name: string }>
+			).map(({ name }) => name),
+		).toEqual(["a.md", "b.md"])
+	})
+
+	it("returns 404 when renaming a missing file, including a no-op rename", async () => {
+		const { cookie } = await createAdminSession()
+		const agentId = await createAgent(cookie, "Rename missing")
+		expect((await upload(cookie, agentId)).status).toBe(201)
+
+		const rename = (name: string, target: string) =>
+			app.request(`/api/agents/${agentId}/files/${name}`, {
+				method: "PATCH",
+				headers: { Cookie: cookie, "Content-Type": "application/json" },
+				body: JSON.stringify({ name: target }),
+			})
+
+		await expectProblem(await rename("missing.md", "missing"), 404, "agent-file-not-found")
+		await expectProblem(await rename("missing.md", "renamed"), 404, "agent-file-not-found")
+		expect((await readdir(join(UPLOAD_ROOT, agentId))).includes("renamed.md")).toBe(false)
 	})
 
 	it("rejects an oversized file with 413 over HTTP", async () => {

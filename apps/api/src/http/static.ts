@@ -1,8 +1,8 @@
 import { API_PREFIX } from "@/http/route-match.ts"
 
 const IMMUTABLE_CACHE = "public, max-age=31536000, immutable"
-const DOCUMENT_CACHE = "no-cache"
-const WIDGET_PATHS = new Set(["/widget.js", "/preview.html"])
+const REVALIDATE_CACHE = "no-cache"
+const WIDGET_PATHS = new Set(["/widget.js", "/widget-chat.js", "/preview.html"])
 
 export type StaticDirs = {
 	webDist?: string
@@ -25,11 +25,29 @@ export function resolveStaticDirs(source: Record<string, string | undefined> = p
 function fileResponse(file: string, cache: string | undefined, url: URL): Response {
 	const headers: Record<string, string> = {}
 	if (cache === "versioned") {
-		if (url.search) headers["Cache-Control"] = IMMUTABLE_CACHE
+		headers["Cache-Control"] = url.search ? IMMUTABLE_CACHE : REVALIDATE_CACHE
 	} else if (cache) {
 		headers["Cache-Control"] = cache
 	}
 	return new Response(Bun.file(file), { headers })
+}
+
+async function assetResponse(webDist: string | undefined, url: URL): Promise<Response | null> {
+	const parts = url.pathname.slice("/assets/".length).split("/")
+	if (!webDist || !parts.every((part) => part && part !== "." && part !== ".." && !part.includes("\0"))) {
+		return null
+	}
+	const file = `${webDist}/assets/${parts.join("/")}`
+	return (await Bun.file(file).exists()) ? fileResponse(file, IMMUTABLE_CACHE, url) : null
+}
+
+async function documentResponse(webIndex: string | undefined, url: URL): Promise<Response | null> {
+	if (webIndex && (await Bun.file(webIndex).exists())) {
+		if (url.pathname !== "/health" && !url.pathname.startsWith(`${API_PREFIX}/`)) {
+			return fileResponse(webIndex, REVALIDATE_CACHE, url)
+		}
+	}
+	return null
 }
 
 // Lives in the process entry, not the Hono app, so API routes never mix with UI
@@ -41,7 +59,8 @@ export function createStaticResponder({
 	const exact: Record<string, { file: string; cache: string }> = widgetDist
 		? {
 				"/widget.js": { file: `${widgetDist}/widget.js`, cache: "versioned" },
-				"/preview.html": { file: `${widgetDist}/preview.html`, cache: DOCUMENT_CACHE },
+				"/widget-chat.js": { file: `${widgetDist}/widget-chat.js`, cache: "versioned" },
+				"/preview.html": { file: `${widgetDist}/preview.html`, cache: REVALIDATE_CACHE },
 			}
 		: {}
 	const webIndex = webDist ? `${webDist}/index.html` : undefined
@@ -56,20 +75,8 @@ export function createStaticResponder({
 			return hit && (await Bun.file(hit.file).exists()) ? fileResponse(hit.file, hit.cache, url) : null
 		}
 		if (url.pathname.startsWith("/assets/")) {
-			const parts = url.pathname.slice("/assets/".length).split("/")
-			if (webDist && parts.every((part) => part && part !== "." && part !== ".." && !part.includes("\0"))) {
-				const file = `${webDist}/assets/${parts.join("/")}`
-				if (await Bun.file(file).exists()) {
-					return fileResponse(file, IMMUTABLE_CACHE, url)
-				}
-			}
-			return null
+			return assetResponse(webDist, url)
 		}
-		if (webIndex && (await Bun.file(webIndex).exists())) {
-			if (url.pathname !== "/health" && !url.pathname.startsWith(`${API_PREFIX}/`)) {
-				return fileResponse(webIndex, DOCUMENT_CACHE, url)
-			}
-		}
-		return null
+		return documentResponse(webIndex, url)
 	}
 }

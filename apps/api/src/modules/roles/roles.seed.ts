@@ -1,3 +1,5 @@
+import { AGENT_MANAGER_ROLE_ID } from "@talqo/shared"
+
 import type { AgentPermission, GrantablePermission } from "./roles.service.ts"
 
 import * as repo from "./roles.repository.ts"
@@ -22,12 +24,17 @@ const SEED_ROLES = [
 		agentPermissions: [],
 	},
 	{
-		id: "agent-manager",
+		id: AGENT_MANAGER_ROLE_ID,
 		name: "Agent Manager",
 		permissions: ["agents:create"],
 		agentPermissions: [],
 	},
-] satisfies { id: string; name: string; permissions: GrantablePermission[]; agentPermissions: AgentPermission[] }[]
+] satisfies Array<{
+	id: string
+	name: string
+	permissions: Array<GrantablePermission>
+	agentPermissions: Array<AgentPermission>
+}>
 
 export async function seed(): Promise<void> {
 	await repo.withAccessLock(async () => {
@@ -42,7 +49,7 @@ export async function seed(): Promise<void> {
 
 export const hasAdmin = repo.adminGrantExists
 
-export async function seedAgentAccess(agentIds: readonly string[]): Promise<void> {
+export async function seedAgentAccess(agentIds: ReadonlyArray<string>): Promise<void> {
 	await repo.withAccessLock(async () => {
 		const roles = await repo.findRoles()
 		const desired = SEED_ROLES.filter(({ agentPermissions }) => agentPermissions.length > 0).map(

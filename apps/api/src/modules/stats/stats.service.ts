@@ -33,12 +33,18 @@ type StatsAgentDailyPoint = StatsDailyPoint & {
 	agentId: string
 }
 
+type StatsDailySeries = {
+	daily: Array<StatsDailyPoint>
+	dayCount: number
+	totals: StatsOverview["totals"]
+}
+
 export type StatsOverview = {
-	active: StatsActiveConversations[]
+	active: Array<StatsActiveConversations>
 	activeWindowMinutes: number
-	agentDaily: StatsAgentDailyPoint[]
-	agents: StatsAgentTotals[]
-	daily: StatsDailyPoint[]
+	agentDaily: Array<StatsAgentDailyPoint>
+	agents: Array<StatsAgentTotals>
+	daily: Array<StatsDailyPoint>
 	days: number
 	totals: {
 		conversations: number
@@ -72,7 +78,7 @@ export async function getStatsOverview(query: StatsOverviewQuery, actorId: strin
 		conversationService.getActiveConversationCountsByAgent(activeCutoff, scope),
 		agentService.listAgents(actorId),
 	])
-	const active: StatsActiveConversations[] = activeCounts.map((row) => ({
+	const active: Array<StatsActiveConversations> = activeCounts.map((row) => ({
 		agentId: row.agentId,
 		conversations: row.count,
 	}))
@@ -97,14 +103,32 @@ export async function getStatsOverview(query: StatsOverviewQuery, actorId: strin
 		point.inputTokens += row.inputTokens
 		point.outputTokens += row.outputTokens
 	}
-	const agentDaily: StatsAgentDailyPoint[] = []
+	const agentDaily: Array<StatsAgentDailyPoint> = []
 	for (const byDay of byAgentDay.values()) {
 		agentDaily.push(...byDay.values())
 	}
 	agentDaily.sort((left, right) => left.agentId.localeCompare(right.agentId) || left.date.localeCompare(right.date))
 
+	const agentTotals = summarizeAgents(byAgentDay, agents)
+	const axisSince = query.days === "all" ? firstActivityDate(agentDaily) : since
+	const { daily, dayCount, totals } = dailySeries(agentDaily, axisSince)
+	return {
+		active,
+		activeWindowMinutes: ACTIVE_CONVERSATION_WINDOW_MINUTES,
+		agentDaily,
+		agents: agentTotals,
+		daily,
+		days: dayCount,
+		totals,
+	}
+}
+
+function summarizeAgents(
+	byAgentDay: Map<string, Map<string, StatsAgentDailyPoint>>,
+	agents: Array<{ id: string; name: string }>,
+): Array<StatsAgentTotals> {
 	const agentNames = new Map(agents.map((agent) => [agent.id, agent.name]))
-	const agentTotals: StatsAgentTotals[] = []
+	const agentTotals: Array<StatsAgentTotals> = []
 	for (const [agentId, byDay] of byAgentDay) {
 		const totalsRow: StatsAgentTotals = {
 			agentId,
@@ -123,7 +147,19 @@ export async function getStatsOverview(query: StatsOverviewQuery, actorId: strin
 		agentTotals.push(totalsRow)
 	}
 	agentTotals.sort((left, right) => left.agentName.localeCompare(right.agentName))
+	return agentTotals
+}
 
+// "all" spans recorded history, or today when no activity exists.
+function firstActivityDate(agentDaily: Array<StatsAgentDailyPoint>): Date {
+	let earliest = utcDateKey(new Date())
+	for (const point of agentDaily) {
+		if (point.date < earliest) earliest = point.date
+	}
+	return new Date(`${earliest}T00:00:00Z`)
+}
+
+function dailySeries(agentDaily: Array<StatsAgentDailyPoint>, axisSince: Date): StatsDailySeries {
 	const axisTotals = new Map<string, StatsDailyPoint>()
 	for (const point of agentDaily) {
 		const day = axisTotals.get(point.date) ?? {
@@ -139,21 +175,11 @@ export async function getStatsOverview(query: StatsOverviewQuery, actorId: strin
 		day.outputTokens += point.outputTokens
 		axisTotals.set(point.date, day)
 	}
-	// "all" anchors the dense axis at the first day with recorded activity (today when there is
-	// none), so the axis spans exactly the recorded history instead of open-ended zeros.
-	let axisSince = since
-	if (query.days === "all") {
-		let earliest = utcDateKey(new Date())
-		for (const point of agentDaily) {
-			if (point.date < earliest) earliest = point.date
-		}
-		axisSince = new Date(`${earliest}T00:00:00Z`)
-	}
 	const today = new Date()
 	today.setUTCHours(0, 0, 0, 0)
 	const dayCount = Math.round((today.getTime() - axisSince.getTime()) / MILLISECONDS_PER_DAY) + 1
 
-	const daily: StatsDailyPoint[] = []
+	const daily: Array<StatsDailyPoint> = []
 	const totals = {
 		conversations: 0,
 		messages: 0,
@@ -170,13 +196,5 @@ export async function getStatsOverview(query: StatsOverviewQuery, actorId: strin
 		totals.inputTokens += day.inputTokens
 		totals.outputTokens += day.outputTokens
 	}
-	return {
-		active,
-		activeWindowMinutes: ACTIVE_CONVERSATION_WINDOW_MINUTES,
-		agentDaily,
-		agents: agentTotals,
-		daily,
-		days: dayCount,
-		totals,
-	}
+	return { daily, dayCount, totals }
 }

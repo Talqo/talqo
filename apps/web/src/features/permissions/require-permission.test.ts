@@ -31,6 +31,12 @@ describe("accessGate", () => {
 		expect(accessGate("stats:read", permissions, agents)).toBe("open")
 		expect(accessGate("conversations:read", permissions, agents)).toBe("denied")
 		expect(accessGate("agents:read", permissions, agents)).toBe("denied")
+		const agentData = agents.data
+		if (!agentData) throw new Error("Agent fixture has no response data")
+		for (const agent of agentData.data.agents) agent.permissions = ["agents:read"]
+		expect(accessGate("agents:read", permissions, agents)).toBe("open")
+		for (const agent of agentData.data.agents) agent.permissions = ["conversations:read"]
+		expect(accessGate("conversations:read", permissions, agents)).toBe("open")
 	})
 
 	test("distinguishes empty agent scopes, loading and failures", () => {
@@ -52,15 +58,21 @@ describe("accessGate", () => {
 		expect(accessGate("agents:read", granted)).toBe("open")
 	})
 
-	test("opens only the agents collection for a creator before any agents exist", () => {
+	test("opens every agent-scoped route for a creator before any agents exist", () => {
 		const permissions = query({ data: { data: { permissions: ["agents:create"] } } })
 		const agents = { isPending: false, isError: false, data: { data: { agents: [] } } }
-		expect(accessGate(["agents:read", "agents:create"], permissions, agents)).toBe("open")
-		expect(accessGate("agents:read", permissions, agents)).toBe("denied")
+		for (const required of ["agents:read", "conversations:read", "stats:read"] as const) {
+			expect(accessGate(required, permissions, agents)).toBe("open")
+		}
+		expect(accessGate("users:read", permissions, agents)).toBe("denied")
 	})
 
 	test("denies a route whose requirement is absent", () => {
 		expect(accessGate("ai_provider:manage", query({ data: { data: { permissions: [] } } }))).toBe("denied")
+	})
+
+	test("treats missing permission data as no access", () => {
+		expect(accessGate("admin", query())).toBe("denied")
 	})
 
 	// A failed request is not an authorization decision.

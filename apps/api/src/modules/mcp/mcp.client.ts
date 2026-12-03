@@ -25,7 +25,7 @@ const HASH_HEX_LENGTH = 6
 
 /** Provider tool-name grammars reject `shopify.get_product`, so names are sanitized and namespaced. */
 export function namespaceToolName(serverName: string, toolName: string): string {
-	const joined = `${serverName.replace(/[^a-zA-Z0-9_-]/g, "_")}__${toolName.replace(/[^a-zA-Z0-9_-]/g, "_")}`
+	const joined = `${serverName.replaceAll(/[^a-zA-Z0-9_-]/g, "_")}__${toolName.replaceAll(/[^a-zA-Z0-9_-]/g, "_")}`
 	if (joined.length <= TOOL_NAME_MAX_LENGTH) return joined
 	const hash = createHash("sha256").update(joined).digest("hex").slice(0, HASH_HEX_LENGTH)
 	return `${joined.slice(0, TOOL_NAME_MAX_LENGTH - hash.length - 1)}_${hash}`
@@ -33,7 +33,10 @@ export function namespaceToolName(serverName: string, toolName: string): string 
 
 function inheritedEnv(): Record<string, string> {
 	return Object.fromEntries(
-		STDIO_INHERITED_ENV.filter((name) => process.env[name]).map((name) => [name, process.env[name]!]),
+		STDIO_INHERITED_ENV.flatMap((name) => {
+			const value = process.env[name]
+			return value === undefined ? [] : [[name, value]]
+		}),
 	)
 }
 
@@ -60,17 +63,19 @@ function buildTransport(row: McpServerRow, options: McpConnectOptions): MCPClien
 	if (row.transport === "stdio") {
 		// Write-time validation blocks new rows; this stops servers configured before the flag flipped.
 		if (!env.TALQO_MCP_ALLOW_STDIO) throw new Error("Stdio MCP servers are disabled on this deployment")
+		if (row.command === null) throw new Error(`MCP server ${row.name} has no command`)
 		return new Experimental_StdioMCPTransport({
-			command: row.command!,
+			command: row.command,
 			args: row.args,
 			// Only Talqo's harmless variables plus the operator's own; no APP_SECRET, no DATABASE_URL.
 			env: { ...inheritedEnv(), ...secretsOf(row.env, vault, row, "env") },
 		})
 	}
+	if (row.url === null) throw new Error(`MCP server ${row.name} has no URL`)
 	const headers = secretsOf(row.headers, vault, row, "header")
 	return {
 		type: "http",
-		url: row.url!,
+		url: row.url,
 		...(Object.keys(headers).length > 0 ? { headers } : {}),
 		redirect: "error",
 	}
@@ -89,7 +94,6 @@ async function listAllTools(client: MCPClient, signal?: AbortSignal): Promise<Li
 	let cursor: string | undefined
 	do {
 		// Each cursor is only known once the previous page arrives, so these cannot be parallel.
-		// oxlint-disable-next-line no-await-in-loop -- sequential pagination.
 		const listed: ListToolsResult = await withListTimeout(
 			client.listTools(cursor ? { params: { cursor } } : undefined),
 			signal,
@@ -131,7 +135,7 @@ export async function withListTimeout<T>(listing: Promise<T>, signal?: AbortSign
 /**
  * Connects, lists tools, closes. Returns an empty list when unreachable. No tools counts as not working.
  */
-export async function discoverTools(row: McpServerRow, options: McpConnectOptions): Promise<McpToolSnapshot[]> {
+export async function discoverTools(row: McpServerRow, options: McpConnectOptions): Promise<Array<McpToolSnapshot>> {
 	let client: MCPClient | undefined
 	try {
 		client = await connect(row, options)
@@ -159,12 +163,12 @@ export type OpenToolsResult = {
  * broken integration cannot cost the agent every tool it has.
  */
 export async function openTools(
-	rows: McpServerRow[],
+	rows: Array<McpServerRow>,
 	options: McpConnectOptions & { onDegraded: (row: McpServerRow, error: unknown) => void },
 ): Promise<OpenToolsResult> {
 	const tools: ToolSet = {}
 	const names = new Map<string, { serverName: string; toolName: string }>()
-	const clients: MCPClient[] = []
+	const clients: Array<MCPClient> = []
 	await Promise.all(
 		rows.map(async (row) => {
 			const enabled = new Set(row.tools.filter((tool) => tool.enabled).map((tool) => tool.name))
@@ -208,50 +212,68 @@ function truncateDescription(tool: ToolSet[string]): ToolSet[string] {
 	return { ...tool, description: description.slice(0, MAX_TOOL_DESCRIPTION_CHARACTERS) }
 }
 
-/**
- * A hostile server could burn model context, so every part shares one budget. Over-budget
- * non-text parts are dropped, and the marker is appended at most once.
- */
+const TRUNCATED_RESULT_MARKER = "…[truncated, the server returned more]"
+
+function isTextPart(part: unknown): part is { type: "text"; text: string } {
+	return (
+		part !== null &&
+		typeof part === "object" &&
+		"type" in part &&
+		part.type === "text" &&
+		"text" in part &&
+		typeof part.text === "string"
+	)
+}
+
+// A hostile server could burn model context. All parts share one budget and at most one marker.
+class ToolResultBudget {
+	remaining = MAX_TOOL_RESULT_CHARACTERS
+	marked = false
+	content: Array<unknown> = []
+
+	appendText(part: { type: "text"; text: string }): void {
+		const { text } = part
+		if (text.length <= this.remaining) {
+			this.remaining -= text.length
+			this.content.push(part)
+			return
+		}
+		const marker = this.marked ? "" : TRUNCATED_RESULT_MARKER
+		this.marked = true
+		this.content.push(Object.assign({}, part, { text: `${text.slice(0, this.remaining)}${marker}` }))
+		this.remaining = 0
+	}
+
+	appendStructured(part: unknown): void {
+		const size = JSON.stringify(part)?.length ?? 0
+		if (size > this.remaining) {
+			if (!this.marked) {
+				this.marked = true
+				this.content.push({ type: "text", text: TRUNCATED_RESULT_MARKER })
+			}
+			return
+		}
+		this.remaining -= size
+		this.content.push(part)
+	}
+}
+
+function hasResultContent(result: unknown): result is { content: Array<unknown> } {
+	return result !== null && typeof result === "object" && "content" in result && Array.isArray(result.content)
+}
+
 export function truncateResult(result: unknown): unknown {
 	if (typeof result === "string")
 		return result.length <= MAX_TOOL_RESULT_CHARACTERS
 			? result
-			: `${result.slice(0, MAX_TOOL_RESULT_CHARACTERS)}…[truncated, the server returned more]`
-	if (!result || typeof result !== "object" || !Array.isArray((result as { content?: unknown }).content)) return result
-	let remaining = MAX_TOOL_RESULT_CHARACTERS
-	let marked = false
-	const content: unknown[] = []
-	for (const part of (result as { content: unknown[] }).content) {
-		if (
-			!part ||
-			typeof part !== "object" ||
-			(part as { type?: unknown }).type !== "text" ||
-			typeof (part as { text?: unknown }).text !== "string"
-		) {
-			const size = JSON.stringify(part)?.length ?? 0
-			if (size > remaining) {
-				if (!marked) {
-					marked = true
-					content.push({ type: "text", text: "…[truncated, the server returned more]" })
-				}
-				continue
-			}
-			remaining -= size
-			content.push(part)
-			continue
-		}
-		const text = (part as { text: string }).text
-		if (text.length <= remaining) {
-			remaining -= text.length
-			content.push(part)
-			continue
-		}
-		const marker = marked ? "" : "…[truncated, the server returned more]"
-		marked = true
-		content.push(Object.assign({}, part, { text: `${text.slice(0, remaining)}${marker}` }))
-		remaining = 0
+			: `${result.slice(0, MAX_TOOL_RESULT_CHARACTERS)}${TRUNCATED_RESULT_MARKER}`
+	if (!hasResultContent(result)) return result
+	const budget = new ToolResultBudget()
+	for (const part of result.content) {
+		if (isTextPart(part)) budget.appendText(part)
+		else budget.appendStructured(part)
 	}
-	return Object.assign({}, result, { content })
+	return Object.assign({}, result, { content: budget.content })
 }
 
 function boundTool(tool: ToolSet[string]): ToolSet[string] {

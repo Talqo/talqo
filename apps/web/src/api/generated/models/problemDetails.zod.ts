@@ -31,6 +31,9 @@ export const ProblemDetails = zod.union([zod.object({
   "code": zod.enum(['agent-in-use']),
   "type": zod.enum(['https://docs.talqo.chat/problems#agent-in-use'])
 }),zod.object({
+  "code": zod.enum(['agent-manager-role-delete-not-allowed']),
+  "type": zod.enum(['https://docs.talqo.chat/problems#agent-manager-role-delete-not-allowed'])
+}),zod.object({
   "code": zod.enum(['agent-name-taken']),
   "type": zod.enum(['https://docs.talqo.chat/problems#agent-name-taken'])
 }),zod.object({

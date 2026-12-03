@@ -14,7 +14,7 @@ import * as knowledgeRepository from "@/modules/knowledge-base/knowledge-base.re
 import * as knowledge from "@/modules/knowledge-base/knowledge-base.service.ts"
 import * as roles from "@/modules/roles/roles.service.ts"
 import * as usage from "@/modules/usage/usage.service.ts"
-import { DEFAULT_PASSWORD, giveRole, testAdminId, uniqueUsername } from "@/test-helpers.ts"
+import { DEFAULT_PASSWORD, expectConcealedResource, giveRole, testAdminId, uniqueUsername } from "@/test-helpers.ts"
 import { DEFAULT_WIDGET_APPEARANCE } from "@talqo/shared/widget-appearance"
 import { afterEach, beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test"
 
@@ -31,6 +31,7 @@ import {
 } from "./conversation.errors.ts"
 import * as repository from "./conversation.repository.ts"
 import {
+	type ChatEvent,
 	CONVERSATION_PAGE_SIZE,
 	createConversationService,
 	getConversationService,
@@ -44,11 +45,11 @@ const REQUEST_3 = "33333333-3333-4333-8333-333333333333"
 const CREDENTIAL_1 = "44444444-4444-4444-8444-444444444444"
 const CREDENTIAL_2 = "55555555-5555-4555-8555-555555555555"
 
-async function fixture() {
+async function fixture(wordBlacklist: Array<string> = []) {
 	const createdAgent = await agent.createAgent({
 		name: `Agent ${crypto.randomUUID()}`,
 		systemPrompt: "System",
-		wordBlacklist: [],
+		wordBlacklist,
 	})
 	const createdEmbed = await embed.createEmbed(
 		{
@@ -61,9 +62,29 @@ async function fixture() {
 	return { createdAgent, createdEmbed }
 }
 
-function service(outputs: string[] = ["answer"], policy: { dailyLimit?: number; concurrencyLimit?: number } = {}) {
+async function sendAndCollectEvents(
+	instance: ReturnType<typeof customService>,
+	embedToken: string,
+): Promise<Array<ChatEvent>> {
+	const events: Array<ChatEvent> = []
+	const sent = await instance.send(
+		{ embedToken, credential: CREDENTIAL_1, requestId: REQUEST_1, text: "hello", networkHash: "network-a" },
+		(event) => events.push(event),
+	)
+	await sent.done
+	return events
+}
+
+async function expectSafeTail(instance: ReturnType<typeof customService>, assistantId: string): Promise<void> {
+	expect((await instance.getSession(CREDENTIAL_1)).messages.find((message) => message.id === assistantId)?.text).toBe(
+		"tiny",
+	)
+	expect((await sql`SELECT output_tokens FROM usage_record`)[0]?.output_tokens).toBe(1)
+}
+
+function service(outputs: Array<string> = ["answer"], policy: { dailyLimit?: number; concurrencyLimit?: number } = {}) {
 	let call = 0
-	const prompts: TextMessage[][] = []
+	const prompts: Array<Array<TextMessage>> = []
 	return {
 		prompts,
 		service: createConversationService({
@@ -75,7 +96,7 @@ function service(outputs: string[] = ["answer"], policy: { dailyLimit?: number; 
 			prepare: async (input) => ({
 				provider: "openai-compatible",
 				model: "fake-model",
-				invoke: async function* () {
+				async *invoke() {
 					prompts.push(input.messages)
 					yield { type: "text", text: outputs[call] ?? "answer" } as const
 					call += 1
@@ -95,7 +116,7 @@ function service(outputs: string[] = ["answer"], policy: { dailyLimit?: number; 
 function customService(
 	generate: (input: {
 		maxOutputTokens: number
-		messages: TextMessage[]
+		messages: Array<TextMessage>
 		signal: AbortSignal
 		timeoutMs: number
 	}) => AsyncIterable<
@@ -136,7 +157,9 @@ function deferred() {
 }
 
 async function* cancellationGeneration(input: { signal: AbortSignal }) {
-	await new Promise<void>((resolve) => input.signal.addEventListener("abort", () => resolve(), { once: true }))
+	await new Promise<void>((resolve) => {
+		input.signal.addEventListener("abort", () => resolve(), { once: true })
+	})
 	yield {
 		type: "finish",
 		outcome: "cancelled",
@@ -174,6 +197,89 @@ afterEach(() => {
 })
 
 describe("conversation lifecycle", () => {
+	it("retains partial output and provider attribution when a stream fails", async () => {
+		const { createdEmbed } = await fixture()
+		const instance = customService(async function* () {
+			yield { type: "start", provider: "anthropic", model: "actual-model" } as const
+			yield { type: "text", text: "partial text" } as const
+			throw new Error("provider disconnected")
+		})
+		const sent = await instance.send({
+			embedToken: createdEmbed.embedToken,
+			credential: CREDENTIAL_1,
+			requestId: REQUEST_1,
+			text: "hello",
+			networkHash: "network-a",
+		})
+		await sent.done
+		const session = await instance.getSession(CREDENTIAL_1)
+		expect(session.messages.find((message) => message.role === "assistant")?.text).toBe("partial text")
+		expect((await sql`SELECT provider, model, outcome, output_tokens FROM usage_record`)[0]).toMatchObject({
+			provider: "anthropic",
+			model: "actual-model",
+			outcome: "failed",
+			output_tokens: 3,
+		})
+	})
+
+	it("blocks a generation on a blacklisted word and withholds the tail", async () => {
+		const { createdEmbed } = await fixture(["secret"])
+		const instance = customService(async function* () {
+			yield { type: "start", provider: "openai-compatible", model: "fake-model" } as const
+			yield { type: "text", text: "safe text " } as const
+			yield { type: "text", text: "secret tail" } as const
+			yield {
+				type: "finish",
+				outcome: "completed",
+				provider: "openai-compatible",
+				model: "fake-model",
+				usage: {},
+			} as const
+		})
+		const events = await sendAndCollectEvents(instance, createdEmbed.embedToken)
+
+		expect(events.at(-1)).toEqual({ version: 1, type: "terminal", outcome: "blocked" })
+		expect(JSON.stringify(events)).not.toContain("secret")
+		const assistant = (await instance.getSession(CREDENTIAL_1)).messages.find((message) => message.role === "assistant")
+		expect(assistant).toMatchObject({ outcome: "blocked", text: "safe" })
+		expect((await sql`SELECT outcome FROM usage_record`)[0]).toMatchObject({ outcome: "blocked" })
+	})
+
+	it("fails the generation when a streamed output write is rejected", async () => {
+		const { createdEmbed } = await fixture()
+		const append = spyOn(repository, "appendOutput").mockImplementation(async () => false)
+		try {
+			const instance = customService(async function* () {
+				yield { type: "start", provider: "openai-compatible", model: "fake-model" } as const
+				yield { type: "text", text: "unsaved" } as const
+				yield {
+					type: "finish",
+					outcome: "completed",
+					provider: "openai-compatible",
+					model: "fake-model",
+					usage: {},
+				} as const
+			})
+			const events = await sendAndCollectEvents(instance, createdEmbed.embedToken)
+
+			expect(append).toHaveBeenCalled()
+			expect(events.some((event) => event.type === "delta")).toBe(false)
+			expect(events.at(-1)).toEqual({
+				version: 1,
+				type: "error",
+				outcome: "failed",
+				error: { code: "provider-error", retriable: true, newChatAvailable: false },
+			})
+			const assistant = (await instance.getSession(CREDENTIAL_1)).messages.find(
+				(message) => message.role === "assistant",
+			)
+			expect(assistant).toMatchObject({ outcome: "failed", text: "" })
+			expect((await sql`SELECT outcome FROM usage_record`)[0]).toMatchObject({ outcome: "failed" })
+		} finally {
+			append.mockRestore()
+		}
+	})
+
 	it("prunes expired allowance rows in bounded batches without deleting today's counters", async () => {
 		const { createdAgent, createdEmbed } = await fixture()
 		await sql`INSERT INTO conversation_daily_counter (agent_id, network_hash, day, count)
@@ -238,7 +344,7 @@ describe("conversation lifecycle", () => {
 			networkHash: "network-a",
 		})
 		await first.done
-		const duplicateEvents: { type: string }[] = []
+		const duplicateEvents: Array<{ type: string }> = []
 		const duplicate = await instance.service.send(
 			{
 				embedToken: createdEmbed.embedToken,
@@ -623,7 +729,7 @@ describe("conversation lifecycle", () => {
 	it("emits a typed error after acceptance when provider generation fails", async () => {
 		const { createdEmbed } = await fixture()
 		const instance = customService(failingGeneration)
-		const events: { type: string }[] = []
+		const events: Array<{ type: string }> = []
 		const sent = await instance.send(
 			{
 				embedToken: createdEmbed.embedToken,
@@ -645,7 +751,9 @@ describe("conversation lifecycle", () => {
 		const started = deferred()
 		const generate = async function* (input: { signal: AbortSignal }) {
 			started.resolve()
-			await new Promise<void>((resolve) => input.signal.addEventListener("abort", () => resolve(), { once: true }))
+			await new Promise<void>((resolve) => {
+				input.signal.addEventListener("abort", () => resolve(), { once: true })
+			})
 			yield {
 				type: "finish",
 				outcome: "cancelled",
@@ -880,7 +988,7 @@ describe("conversation lifecycle", () => {
 				await release.promise
 			}
 		})
-		const events: { outcome?: string; type: string }[] = []
+		const events: Array<{ outcome?: string; type: string }> = []
 		const sent = await instance.send(
 			{
 				embedToken: createdEmbed.embedToken,
@@ -934,7 +1042,7 @@ describe("conversation lifecycle", () => {
 
 	it("rejects a fresh conversation over the provider context without offering a new chat", async () => {
 		const { createdEmbed } = await fixture()
-		const errors: { error?: { code: string; newChatAvailable: boolean }; type: string }[] = []
+		const errors: Array<{ error?: { code: string; newChatAvailable: boolean }; type: string }> = []
 		const fresh = customService(contextLimitGeneration)
 		const first = await fresh.send(
 			{
@@ -966,7 +1074,7 @@ describe("conversation lifecycle", () => {
 			networkHash: "network-a",
 		})
 		await first.done
-		const events: { error?: { code: string; newChatAvailable: boolean }; type: string }[] = []
+		const events: Array<{ error?: { code: string; newChatAvailable: boolean }; type: string }> = []
 		const second = await instance.send(
 			{
 				embedToken: createdEmbed.embedToken,
@@ -1082,11 +1190,7 @@ describe("conversation lifecycle", () => {
 		})
 		await sent.done
 
-		expect(
-			(await instance.getSession(CREDENTIAL_1)).messages.find((message) => message.id === sent.assistantMessage.id)
-				?.text,
-		).toBe("tiny")
-		expect((await sql`SELECT output_tokens FROM usage_record`)[0]?.output_tokens).toBe(1)
+		await expectSafeTail(instance, sent.assistantMessage.id)
 	})
 
 	it("persists many small safe deltas in fewer writes before emitting them", async () => {
@@ -1095,7 +1199,7 @@ describe("conversation lifecycle", () => {
 		try {
 			const instance = customService(async function* () {
 				for (let index = 0; index < 40; index += 1) yield { type: "text", text: "x" } as const
-				yield { type: "text", text: "y".repeat(2_048) } as const
+				yield { type: "text", text: "y".repeat(2048) } as const
 				yield {
 					type: "finish",
 					outcome: "completed",
@@ -1104,7 +1208,7 @@ describe("conversation lifecycle", () => {
 					usage: {},
 				} as const
 			})
-			const events: { type: string; text?: string }[] = []
+			const events: Array<{ type: string; text?: string }> = []
 			const sent = await instance.send(
 				{
 					embedToken: createdEmbed.embedToken,
@@ -1118,15 +1222,15 @@ describe("conversation lifecycle", () => {
 			await sent.done
 			// Intentional: fewer writes than deltas plus the chunk cap is the batching contract under test.
 			expect(append.mock.calls.length).toBeLessThan(40)
-			expect(append.mock.calls.every(([, , text]) => text.length <= 1_024)).toBe(true)
+			expect(append.mock.calls.every(([, , text]) => text.length <= 1024)).toBe(true)
 			expect(
 				events
 					.filter((event) => event.type === "delta")
 					.map((event) => event.text)
 					.join(""),
-			).toBe("x".repeat(40) + "y".repeat(2_048))
+			).toBe("x".repeat(40) + "y".repeat(2048))
 			expect(events.at(-1)?.type).toBe("terminal")
-			expect((await instance.getSession(CREDENTIAL_1)).messages.at(-1)?.text).toBe("x".repeat(40) + "y".repeat(2_048))
+			expect((await instance.getSession(CREDENTIAL_1)).messages.at(-1)?.text).toBe("x".repeat(40) + "y".repeat(2048))
 		} finally {
 			append.mockRestore()
 		}
@@ -1177,29 +1281,14 @@ describe("conversation lifecycle", () => {
 		await instance.cancel(CREDENTIAL_1, sent.generationId)
 		await sent.done
 
-		expect(
-			(await instance.getSession(CREDENTIAL_1)).messages.find((message) => message.id === sent.assistantMessage.id)
-				?.text,
-		).toBe("tiny")
-		expect((await sql`SELECT output_tokens FROM usage_record`)[0]?.output_tokens).toBe(1)
+		await expectSafeTail(instance, sent.assistantMessage.id)
 	})
 
 	it("rejects unusable provider configuration before acceptance without charging or creating data", async () => {
 		const { createdEmbed } = await fixture()
-		const [savedConfig] = (await sql`
-			SELECT id, revision, text_config, embedding_config, created_at, updated_at FROM ai_provider_config
-		`) as [
-			{
-				id: string
-				revision: number
-				text_config: unknown
-				embedding_config: unknown
-				created_at: Date
-				updated_at: Date
-			}?,
-		]
+		const selections = await sql`SELECT * FROM ai_provider_selections`
 		try {
-			await sql`DELETE FROM ai_provider_config`
+			await sql`DELETE FROM ai_provider_selections`
 
 			await expect(
 				getConversationService().send({
@@ -1219,11 +1308,7 @@ describe("conversation lifecycle", () => {
 		`
 			expect(counts).toMatchObject({ conversations: 0, generation_attempts: 0, allowance: 0, usage_records: 0 })
 		} finally {
-			if (savedConfig) {
-				await sql`INSERT INTO ai_provider_config (id, revision, text_config, embedding_config, created_at, updated_at)
-					VALUES (${savedConfig.id}, ${savedConfig.revision}, ${JSON.stringify(savedConfig.text_config)}::jsonb, ${JSON.stringify(savedConfig.embedding_config)}::jsonb, ${savedConfig.created_at}, ${savedConfig.updated_at})
-					ON CONFLICT (id) DO NOTHING`
-			}
+			if (selections.length) await sql`INSERT INTO ai_provider_selections ${sql(selections)}`
 		}
 	})
 
@@ -1259,6 +1344,75 @@ describe("conversation lifecycle", () => {
 		)
 	})
 
+	it("tolerates agent deletion while recording finalized usage without recreating deleted data", async () => {
+		const { createdAgent, createdEmbed } = await fixture()
+		const instance = service()
+		const writeUsage = usage.recordUsage
+		const recordUsage = spyOn(usage, "recordUsage").mockImplementation(async (input) => {
+			await embed.deleteEmbed(createdEmbed.id, await testAdminId())
+			await agent.deleteAgent(createdAgent.id)
+			await writeUsage(input)
+		})
+		const events: Array<{ outcome?: string; type: string }> = []
+		try {
+			const sent = await instance.service.send(
+				{
+					embedToken: createdEmbed.embedToken,
+					credential: CREDENTIAL_1,
+					requestId: REQUEST_1,
+					text: "vanishing agent",
+					networkHash: "network-a",
+				},
+				(event) => events.push(event),
+			)
+			await sent.done
+
+			expect(events.at(-1)).toMatchObject({ type: "terminal", outcome: "completed" })
+			expect((await sql`SELECT count(*)::int AS count FROM usage_record`)[0]?.count).toBe(0)
+			expect((await sql`SELECT count(*)::int AS count FROM generation_attempt`)[0]?.count).toBe(0)
+			expect((await sql`SELECT count(*)::int AS count FROM conversation`)[0]?.count).toBe(0)
+		} finally {
+			recordUsage.mockRestore()
+		}
+	})
+
+	it("emits a stream error while keeping usage pending when recording fails for another reason", async () => {
+		const { createdEmbed } = await fixture()
+		const instance = service()
+		const recordUsage = spyOn(usage, "recordUsage").mockRejectedValue(new Error("usage database down"))
+		const logged = spyOn(console, "error").mockImplementation(() => undefined)
+		const events: Array<{ error?: { code: string }; outcome?: string; type: string }> = []
+		try {
+			const sent = await instance.service.send(
+				{
+					embedToken: createdEmbed.embedToken,
+					credential: CREDENTIAL_1,
+					requestId: REQUEST_1,
+					text: "usage failure",
+					networkHash: "network-a",
+				},
+				(event) => events.push(event),
+			)
+			await sent.done
+
+			expect(events.at(-1)).toMatchObject({
+				type: "error",
+				outcome: "failed",
+				error: { code: "provider-error" },
+			})
+			expect((await sql`SELECT usage_recorded_at IS NULL AS pending FROM generation_attempt`)[0]?.pending).toBe(true)
+			expect(logged).toHaveBeenCalledWith("conversation.finalization.failed", expect.anything())
+		} finally {
+			recordUsage.mockRestore()
+			logged.mockRestore()
+		}
+		await service().service.getSession(CREDENTIAL_1)
+		expect((await sql`SELECT count(*)::int AS count FROM usage_record`)[0]?.count).toBe(1)
+		expect((await sql`SELECT usage_recorded_at IS NOT NULL AS recorded FROM generation_attempt`)[0]?.recorded).toBe(
+			true,
+		)
+	})
+
 	it("reloads full completed history when a turn completes after the optimistic snapshot", async () => {
 		const { createdEmbed } = await fixture()
 		const initialService = service(["initial"]).service
@@ -1271,7 +1425,7 @@ describe("conversation lifecycle", () => {
 		})
 		await initial.done
 		const rival = service(["raced"]).service
-		const prompts: TextMessage[][] = []
+		const prompts: Array<Array<TextMessage>> = []
 		const main = customService(
 			async function* (input) {
 				prompts.push(input.messages)
@@ -1361,7 +1515,7 @@ describe("conversation lifecycle", () => {
 			await testAdminId(),
 		)
 		const outputs = ["fine", "lost", "poison", "afterwards", "again"]
-		const calls: TextMessage[][] = []
+		const calls: Array<Array<TextMessage>> = []
 		let call = 0
 		const svc = customService(async function* (input) {
 			calls.push(input.messages)
@@ -1379,9 +1533,7 @@ describe("conversation lifecycle", () => {
 		})
 		const input = { embedToken: createdEmbed.embedToken, credential: CREDENTIAL_1, networkHash: "network-a" }
 		for (const text of ["first", "repeat me", "trigger", "follow up", "repeat me"]) {
-			// oxlint-disable-next-line no-await-in-loop -- turns must complete in order.
 			const sent = await svc.send({ ...input, requestId: crypto.randomUUID(), text })
-			// oxlint-disable-next-line no-await-in-loop
 			await sent.done
 		}
 
@@ -1406,7 +1558,7 @@ describe("chat retrieval", () => {
 		const { createdEmbed } = await fixture()
 		const instance = service(["answer"], { concurrencyLimit: 1 })
 		const started = Promise.withResolvers<void>()
-		const release = Promise.withResolvers<string[]>()
+		const release = Promise.withResolvers<Array<string>>()
 		const search = spyOn(knowledge, "searchKnowledge").mockImplementation(async () => {
 			started.resolve()
 			return release.promise
@@ -1447,9 +1599,9 @@ describe("chat retrieval", () => {
 		const search = spyOn(knowledge, "searchKnowledge").mockImplementation(async (_agentId, _text, signal) => {
 			if (!signal) throw new Error("Expected retrieval cancellation signal")
 			started.resolve()
-			return new Promise<string[]>((_resolve, reject) =>
-				signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
-			)
+			return new Promise<Array<string>>((_resolve, reject) => {
+				signal.addEventListener("abort", () => reject(signal.reason), { once: true })
+			})
 		})
 		try {
 			const sent = await instance.service.send({
@@ -1612,7 +1764,7 @@ describe("chat retrieval", () => {
 		const { createdEmbed } = await fixture()
 		const instance = service()
 		using _ = spyOn(repository, "stageFinalization").mockRejectedValue(new Error("database down"))
-		const events: { type: string }[] = []
+		const events: Array<{ type: string }> = []
 		const sent = await instance.service.send(
 			{
 				embedToken: createdEmbed.embedToken,
@@ -1701,12 +1853,11 @@ describe("operator conversation reads", () => {
 			status: 404,
 			problemCode: "conversation-not-found",
 		})
-		const { token } = await identity.createSession(operator.id)
-		const headers = { Cookie: `${identity.SESSION_COOKIE}=${token}` }
-		const hiddenResponse = await app.request(`/api/conversations/${hidden.id}`, { headers })
-		const missingResponse = await app.request(`/api/conversations/${crypto.randomUUID()}`, { headers })
-		expect(hiddenResponse.status).toBe(404)
-		expect(await hiddenResponse.json()).toEqual(await missingResponse.json())
+		await expectConcealedResource(
+			operator.id,
+			`/api/conversations/${hidden.id}`,
+			`/api/conversations/${crypto.randomUUID()}`,
+		)
 		await giveRole(operator.id, ["stats:read"], [first.createdAgent.id])
 		await expect(listConversations({ page: 1 }, operator.id)).rejects.toMatchObject({ status: 403 })
 	})
@@ -1714,7 +1865,6 @@ describe("operator conversation reads", () => {
 	it("pages by offset without skipping or repeating conversations", async () => {
 		const { createdEmbed } = await fixture()
 		for (const text of ["one", "two", "three"]) {
-			// oxlint-disable-next-line no-await-in-loop -- start order defines the expected page order.
 			await chat(createdEmbed.embedToken, crypto.randomUUID(), text)
 		}
 
@@ -1766,7 +1916,7 @@ describe("operator conversation reads", () => {
 
 		const list = await get(`?agentId=${createdAgent.id}`)
 		const listBody = await list.text()
-		const id = (JSON.parse(listBody) as { conversations: { id: string }[] }).conversations[0]?.id
+		const id = (JSON.parse(listBody) as { conversations: Array<{ id: string }> }).conversations[0]?.id
 		const transcript = await get(`/${id}`)
 		const missing = await get(`/${crypto.randomUUID()}`)
 		const otherAgents = await get(`?agentId=${crypto.randomUUID()}&agentId=${crypto.randomUUID()}`)

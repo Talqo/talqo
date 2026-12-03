@@ -1,14 +1,19 @@
-import { beforeEach, describe, expect, spyOn, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test"
 import { readFileSync } from "node:fs"
 
 await import("./test-setup")
 
+// The bundle mounts a React root with document-level listeners; leave the next
+// test file a clean document.
+function detach(): void {
+	;(window as { TalqoWidget?: { unmount: () => void } }).TalqoWidget?.unmount()
+	document.querySelector("#talqo-widget")?.remove()
+	document.querySelectorAll("style").forEach((style) => style.remove())
+}
+
 describe("built embed bundle", () => {
-	beforeEach(() => {
-		;(window as { TalqoWidget?: { unmount: () => void } }).TalqoWidget?.unmount()
-		document.querySelector("#talqo-widget")?.remove()
-		document.querySelectorAll("style").forEach((style) => style.remove())
-	})
+	beforeEach(detach)
+	afterEach(detach)
 	test("boots and auto-mounts", () => {
 		const code = readFileSync(new URL("../dist/widget.js", import.meta.url), "utf8")
 
@@ -20,6 +25,19 @@ describe("built embed bundle", () => {
 		const globalScope = window as { TalqoWidget?: { mount: unknown; unmount: unknown } }
 		expect(typeof globalScope.TalqoWidget).toBe("object")
 		expect(document.querySelector("#talqo-widget")).not.toBeNull()
+	})
+
+	test("ships the deferred chat bundle", () => {
+		const code = readFileSync(new URL("../dist/widget-chat.js", import.meta.url), "utf8")
+
+		const run = new Function(code) as unknown as () => unknown
+		expect(() => {
+			run()
+		}).not.toThrow()
+
+		const chat = window as { TalqoWidgetChat?: { mount?: unknown; unmount?: unknown } }
+		expect(typeof chat.TalqoWidgetChat?.mount).toBe("function")
+		expect(typeof chat.TalqoWidgetChat?.unmount).toBe("function")
 	})
 
 	test("makes no network request when the page carries no embed snippet", () => {

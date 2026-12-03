@@ -117,8 +117,15 @@
 		{
 			"idx": 16,
 			"version": "7",
-			"when": 1794774344053,
-			"tag": "0016_lame_firebrand",
+			"when": 1795951988684,
+			"tag": "0016_ai-provider-connections",
+			"breakpoints": true
+		},
+		{
+			"idx": 17,
+			"version": "7",
+			"when": 1796307948234,
+			"tag": "0017_agent-manager-role",
 			"breakpoints": true
 		}
 	]

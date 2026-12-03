@@ -7,6 +7,7 @@ export const PROBLEM_CODES = {
 	AGENT_FILE_NOT_RETRYABLE: "agent-file-not-retryable",
 	AGENT_INVALID: "agent-invalid",
 	AGENT_IN_USE: "agent-in-use",
+	AGENT_MANAGER_ROLE_DELETE_NOT_ALLOWED: "agent-manager-role-delete-not-allowed",
 	AGENT_NAME_TAKEN: "agent-name-taken",
 	AGENT_NOT_FOUND: "agent-not-found",
 	AUTHENTICATION_REQUIRED: "authentication-required",

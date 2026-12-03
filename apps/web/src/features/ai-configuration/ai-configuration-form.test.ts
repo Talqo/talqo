@@ -1,67 +1,55 @@
 import { describe, expect, it } from "bun:test"
 
-import { buildSaveInput, configurationToFormValues } from "./ai-configuration-form.ts"
+import type { ProviderConnection } from "./types.ts"
 
-describe("AI configuration form mapping", () => {
-	it("maps an unconfigured deployment to empty roles that share text credentials", () => {
-		const values = configurationToFormValues({
+import { configurationToDraft, embeddingContextChanged, testSignature } from "./ai-configuration-form"
+
+const connection: ProviderConnection = {
+	id: "one",
+	name: "Provider",
+	providerId: "openai",
+	authMode: "static",
+	settings: {},
+	concurrencyLimit: 10,
+	revision: 1,
+	hasCredentials: true,
+}
+
+describe("AI model drafts", () => {
+	it("stores inheritance as absence rather than copying the text model", () => {
+		const draft = configurationToDraft({
 			revision: 0,
 			health: "unconfigured",
 			text: null,
 			embedding: null,
+			smallText: null,
 		})
-
-		expect(values.text.modelId).toBe("")
-		expect(values.embedding.modelId).toBe("")
-		expect(values.embedding.credentialSource).toBe("text")
+		expect(draft.smallText).toBeNull()
+		expect(draft.text.connectionId).toBe("")
 	})
-
-	it("omits empty credential fields when preserving stored credentials", () => {
-		const input = buildSaveInput({
-			revision: 2,
-			text: {
-				providerId: "openai",
-				modelId: "gpt-5-mini",
-				authMode: "static",
-				settings: {},
-				credentials: { apiKey: "" },
-			},
-			embedding: {
-				providerId: "openai",
-				modelId: "text-embedding-3-small",
-				authMode: "static",
-				settings: {},
-				credentials: {},
-				credentialSource: "text",
-			},
-		})
-
-		expect(input.text).not.toHaveProperty("credentials")
-		expect(input.embedding).not.toHaveProperty("credentials")
+	it("warns for a changed effective embedding context but not a renamed or equivalent connection", () => {
+		const first = { connectionId: "one", modelId: "embed" }
+		const second = { ...connection, id: "two", name: "Renamed" }
+		expect(embeddingContextChanged(first, { ...first, connectionId: "two" }, [connection, second])).toBe(false)
+		expect(embeddingContextChanged(first, { ...first, modelId: "other" }, [connection])).toBe(true)
+		expect(
+			embeddingContextChanged(first, { ...first, connectionId: "two" }, [
+				connection,
+				{ ...second, settings: { project: "other" } },
+			]),
+		).toBe(true)
 	})
-
-	it("drops credentials for deployment-identity roles", () => {
-		const input = buildSaveInput({
-			revision: 0,
-			text: {
-				providerId: "azure",
-				modelId: "gpt-5",
-				authMode: "deployment-identity",
-				settings: { baseURL: "https://example.openai.azure.com" },
-				credentials: { apiKey: "sk-form" },
-			},
-			embedding: {
-				providerId: "openai",
-				modelId: "text-embedding-3-small",
-				authMode: "static",
-				settings: {},
-				credentials: { apiKey: "sk-embedding" },
-				credentialSource: "separate",
-			},
-		})
-
-		expect(input.text).not.toHaveProperty("credentials")
-		expect(input.text.authMode).toBe("deployment-identity")
-		expect(input.embedding).toMatchObject({ credentials: { apiKey: "sk-embedding" } })
+	it("invalidates test results for relevant provider revisions and model changes only", () => {
+		const draft = {
+			text: { connectionId: "one", modelId: "text" },
+			embedding: { connectionId: "one", modelId: "embed", reasoningEffort: null },
+			smallText: null,
+		}
+		const signature = testSignature(draft, [connection])
+		expect(testSignature(draft, [connection, { ...connection, id: "unused", revision: 5 }])).toBe(signature)
+		expect(testSignature(draft, [{ ...connection, revision: 2 }])).not.toBe(signature)
+		expect(testSignature({ ...draft, text: { ...draft.text, reasoningEffort: "high" } }, [connection])).not.toBe(
+			signature,
+		)
 	})
 })

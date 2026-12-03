@@ -23,6 +23,6 @@ export async function findInvitedUser(
 	await expect(await request.post("/api/auth/login", { data: ADMIN })).toBeOK()
 	const response = await request.get("/api/users")
 	await expect(response).toBeOK()
-	const { users } = (await response.json()) as { users: { id: string; username: string }[] }
+	const { users } = (await response.json()) as { users: Array<{ id: string; username: string }> }
 	return users.find((user) => user.username === username)
 }

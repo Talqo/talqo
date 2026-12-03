@@ -49,7 +49,7 @@ function nextId(kind: string): string {
 	return `${MARKER_PREFIX}${sequence}-${kind}`
 }
 
-function line(bank: readonly string[], index: number): string {
+function line(bank: ReadonlyArray<string>, index: number): string {
 	return bank[index % bank.length] ?? "…"
 }
 
@@ -62,11 +62,11 @@ export type SeededAttempt = {
 	createdAt: Date
 }
 
-type PlannedRows = {
-	conversations: (typeof conversation.$inferInsert)[]
-	attempts: (typeof generationAttempt.$inferInsert)[]
-	messages: (typeof message.$inferInsert)[]
-	usages: SeededAttempt[]
+export type PlannedRows = {
+	conversations: Array<typeof conversation.$inferInsert & { createdAt: Date }>
+	attempts: Array<typeof generationAttempt.$inferInsert & { usageRecordedAt: Date }>
+	messages: Array<typeof message.$inferInsert & { createdAt: Date }>
+	usages: Array<SeededAttempt>
 }
 
 function planConversation(agentId: string, startedAt: Date): PlannedRows {
@@ -93,7 +93,7 @@ function planConversation(agentId: string, startedAt: Date): PlannedRows {
 			updatedAt: createdAt,
 		})
 	}
-	const lastMessageAt = messages[messages.length - 1]?.createdAt ?? startedAt
+	const lastMessageAt = messages.at(-1)?.createdAt ?? startedAt
 	return {
 		conversations: [{ id: conversationId, agentId, embedAccessVersion: 1, createdAt: startedAt }],
 		attempts: [
@@ -131,14 +131,14 @@ function planConversation(agentId: string, startedAt: Date): PlannedRows {
 	}
 }
 
-function dayStartUtc(daysAgo: number): Date {
-	const day = new Date()
+function dayStartUtc(daysAgo: number, now: Date): Date {
+	const day = new Date(now)
 	day.setUTCHours(0, 0, 0, 0)
 	day.setUTCDate(day.getUTCDate() - daysAgo)
 	return day
 }
 
-function planRows(now: Date): PlannedRows {
+export function planRows(now: Date): PlannedRows {
 	const rows: PlannedRows = { attempts: [], conversations: [], messages: [], usages: [] }
 	const merge = (planned: PlannedRows) => {
 		rows.conversations.push(...planned.conversations)
@@ -149,7 +149,7 @@ function planRows(now: Date): PlannedRows {
 	const conversationSpanMs = TURNS_PER_CONVERSATION * MESSAGES_PER_TURN * MESSAGE_GAP_MS
 	for (const { agentId, conversationsPerDay } of SEED_AGENTS) {
 		for (let daysAgo = DAYS - 1; daysAgo >= 0; daysAgo -= 1) {
-			const dayStart = dayStartUtc(daysAgo)
+			const dayStart = dayStartUtc(daysAgo, now)
 			// Today's traffic only fills the elapsed part of the day.
 			const daySpanMs = daysAgo === 0 ? Math.max(now.getTime() - dayStart.getTime(), 1) : MILLISECONDS_PER_DAY
 			for (let index = 0; index < conversationsPerDay; index += 1) {
@@ -167,7 +167,7 @@ function planRows(now: Date): PlannedRows {
 	return rows
 }
 
-async function seedTraffic(): Promise<SeededAttempt[]> {
+async function seedTraffic(): Promise<Array<SeededAttempt>> {
 	const [marker] = await postgres`SELECT 1 FROM conversation WHERE id LIKE ${`${MARKER_PREFIX}%`} LIMIT 1`
 	if (marker) return []
 	const rows = planRows(new Date())
@@ -186,9 +186,9 @@ const UUID_NODE_DIGITS = 12
 const MILLISECONDS_PER_HOUR = 3_600_000
 
 type TranscriptTurn = { answer: string; outcome: GenerationAttemptOutcome; question: string }
-type TranscriptConversation = { startedHoursAgo: number; turns: TranscriptTurn[] }
+type TranscriptConversation = { startedHoursAgo: number; turns: Array<TranscriptTurn> }
 
-const TRANSCRIPTS: TranscriptConversation[] = [
+const TRANSCRIPTS: Array<TranscriptConversation> = [
 	{
 		startedHoursAgo: 72,
 		turns: [
@@ -264,12 +264,12 @@ function seedId(kind: string, index: number): string {
 	return `${kind}-0000-4000-8000-${String(index).padStart(UUID_NODE_DIGITS, "0")}`
 }
 
-function transcriptRows(now: number) {
+export function transcriptRows(now: number) {
 	let attemptCount = 0
 	let messageCount = 0
-	const conversations: (typeof conversation.$inferInsert)[] = []
-	const attempts: (typeof generationAttempt.$inferInsert)[] = []
-	const messages: (typeof message.$inferInsert)[] = []
+	const conversations: Array<typeof conversation.$inferInsert> = []
+	const attempts: Array<typeof generationAttempt.$inferInsert> = []
+	const messages: Array<typeof message.$inferInsert> = []
 	for (const [index, seeded] of TRANSCRIPTS.entries()) {
 		const conversationId = seedId("66666666", index)
 		const startedAt = now - seeded.startedHoursAgo * MILLISECONDS_PER_HOUR
@@ -380,7 +380,7 @@ async function seedTranscripts(): Promise<void> {
 	})
 }
 
-export async function seed(): Promise<SeededAttempt[]> {
+export async function seed(): Promise<Array<SeededAttempt>> {
 	await seedTranscripts()
 	return seedTraffic()
 }

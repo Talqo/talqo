@@ -3,7 +3,8 @@ import { sql } from "@/db/client.ts"
 import { hashOpaqueToken } from "@/lib/opaque-token.ts"
 import * as agents from "@/modules/agent/agent.service.ts"
 import * as identity from "@/modules/identity/identity.service.ts"
-import { DEFAULT_PASSWORD, giveRole, testAdminId, uniqueUsername } from "@/test-helpers.ts"
+import { DEFAULT_PASSWORD, giveRole, sessionCookieFrom, testAdminId, uniqueUsername } from "@/test-helpers.ts"
+import { AGENT_MANAGER_ROLE_ID } from "@talqo/shared"
 import { beforeEach, describe, expect, it, spyOn } from "bun:test"
 
 import { myPermissionsResponseSchema } from "./roles.contract.ts"
@@ -20,14 +21,6 @@ async function loginResponse(username: string, password: string): Promise<Respon
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ username, password }),
 	})
-}
-
-function sessionCookieFrom(response: Response): string {
-	const setCookie = response.headers.get("set-cookie")
-	if (!setCookie) throw new Error("Expected a Set-Cookie header")
-	const [cookiePair] = setCookie.split(";")
-	if (!cookiePair) throw new Error("Malformed Set-Cookie header")
-	return cookiePair
 }
 
 async function login(username: string, password: string): Promise<string> {
@@ -61,11 +54,11 @@ async function resetMemberPassword(password: string) {
 	return { memberUsername, memberCookie: await login(memberUsername, password) }
 }
 
-async function createRole(permissions: service.Permission[], name = `Role ${crypto.randomUUID()}`) {
+async function createRole(permissions: Array<service.Permission>, name = `Role ${crypto.randomUUID()}`) {
 	return service.createRole({ name, permissions }, await testAdminId())
 }
 
-async function assignRoles(userId: string, roleIds: string[]): Promise<service.RoleSummary[]> {
+async function assignRoles(userId: string, roleIds: Array<string>): Promise<Array<service.RoleSummary>> {
 	return service.assignRoles(userId, roleIds, await testAdminId())
 }
 
@@ -81,7 +74,16 @@ async function createMember(): Promise<identity.PublicUser> {
 	return identity.createUser({ username: uniqueUsername(), password: DEFAULT_PASSWORD })
 }
 
-async function memberWith(permissions: service.GrantablePermission[]): Promise<{ cookie: string; userId: string }> {
+async function expectInvalidInvitation(token: string, username: string): Promise<void> {
+	await expect(service.redeemInvitation({ token, username, password: DEFAULT_PASSWORD })).rejects.toMatchObject({
+		problemCode: "invalid-invitation",
+	})
+	expect((await identity.listUsers()).some((user) => user.username === username)).toBe(false)
+}
+
+async function memberWith(
+	permissions: Array<service.GrantablePermission>,
+): Promise<{ cookie: string; userId: string }> {
 	const member = await createMember()
 	await giveRole(member.id, permissions)
 	const { token } = await identity.createSession(member.id)
@@ -193,6 +195,18 @@ describe("agent-scoped access", () => {
 		expect(await service.agentScope(operator.id)).toEqual([])
 	})
 
+	it("rejects per-agent configuration for roles with full agent access", async () => {
+		const { admin, a, role } = await agentAccessFixture()
+		await service.updateRole(role.id, { name: role.name, permissions: ["agents:create"] }, admin)
+		const { token } = await identity.createSession(admin)
+		const cookie = `${identity.SESSION_COOKIE}=${token}`
+		const path = `/roles/${role.id}/agents/${a.id}`
+
+		await expectCode(await call(cookie, "PUT", path, { permissions: ["agents:read"] }), 400, "invalid-request")
+		await expectCode(await call(cookie, "DELETE", path), 400, "invalid-request")
+		expect(await repo.findAgentPermissionsOfRoles([role.id])).toEqual([])
+	})
+
 	it("discovers names without exposing configuration and denies nested resources on another agent", async () => {
 		const { admin, a, b, role, cookie, operator } = await agentAccessFixture()
 		await service.setRoleAgentAccess(admin, role.id, a.id, ["stats:read"])
@@ -250,7 +264,7 @@ describe("agent-scoped access", () => {
 
 		const response = await call(cookie, "GET", `/roles/${role.id}/agents`)
 		expect(response.status).toBe(200)
-		const body = (await response.json()) as { agents: unknown[] }
+		const body = (await response.json()) as { agents: Array<unknown> }
 		expect(body.agents).toEqual([
 			{
 				id: a.id,
@@ -265,7 +279,7 @@ describe("agent-scoped access", () => {
 		const privateAgent = await agents.createAgent({ name: "Private", systemPrompt: "Private", wordBlacklist: [] })
 		await service.setRoleAgentAccess(admin, hidden.id, privateAgent.id, ["agents:read"])
 		const hiddenBody = (await (await call(cookie, "GET", `/roles/${hidden.id}/agents`)).json()) as {
-			agents: { id: string }[]
+			agents: Array<{ id: string }>
 		}
 		expect(hiddenBody.agents.map(({ id }) => id)).toEqual([a.id, b.id])
 
@@ -279,7 +293,6 @@ describe("agent-scoped access", () => {
 		const path = `/roles/${role.id}/agents/${a.id}`
 		expect((await call(cookie, "PUT", path, { permissions: ["agents:read"] })).status).toBe(204)
 		for (const permissions of [[], ["agents:read", "agents:read"], ["unknown"]]) {
-			// oxlint-disable-next-line no-await-in-loop -- each invalid replacement must preserve the saved grant.
 			await expectCode(await call(cookie, "PUT", path, { permissions }), 400, "invalid-request")
 		}
 		expect(await repo.findRoleAgentPermissions(role.id, a.id)).toEqual([{ permission: "agents:read" }])
@@ -481,10 +494,7 @@ describe("invitations", () => {
 		const { token } = (await response.json()) as { token: string }
 		await service.setRoleAgentAccess(admin, role.id, a.id, [])
 		const username = uniqueUsername()
-		await expect(service.redeemInvitation({ token, username, password: DEFAULT_PASSWORD })).rejects.toMatchObject({
-			problemCode: "invalid-invitation",
-		})
-		expect((await identity.listUsers()).some((user) => user.username === username)).toBe(false)
+		await expectInvalidInvitation(token, username)
 		await service.setRoleAgentAccess(admin, role.id, a.id, ["agents:read"])
 		const joined = await service.redeemInvitation({ token, username, password: DEFAULT_PASSWORD })
 		expect(await service.listAgentPermissions(joined.id, a.id)).toEqual(["agents:read"])
@@ -586,10 +596,7 @@ describe("invitations", () => {
 		const { token } = (await response.json()) as { token: string }
 		await assignRoles(userId, [])
 		const username = uniqueUsername()
-		await expect(service.redeemInvitation({ token, username, password: DEFAULT_PASSWORD })).rejects.toMatchObject({
-			problemCode: "invalid-invitation",
-		})
-		expect((await identity.listUsers()).some((user) => user.username === username)).toBe(false)
+		await expectInvalidInvitation(token, username)
 	})
 	it("lets an admin create an invitation", async () => {
 		const { cookie } = await createAdminSession()
@@ -864,6 +871,35 @@ describe("role management", () => {
 		expect((await call(cookie, "DELETE", `/roles/${sameName.id}`)).status).toBe(204)
 	})
 
+	it("keeps Agent Manager editable but refuses deletion by identity, including after renaming", async () => {
+		const { cookie } = await createAdminSession()
+		await repo.insertRoleWithPermissions({ id: AGENT_MANAGER_ROLE_ID, name: "Agent Manager" }, ["agents:create"])
+		await expectCode(
+			await call(cookie, "DELETE", `/roles/${AGENT_MANAGER_ROLE_ID}`),
+			409,
+			"agent-manager-role-delete-not-allowed",
+		)
+		expect(
+			(
+				await call(cookie, "PUT", `/roles/${AGENT_MANAGER_ROLE_ID}`, {
+					name: "Agent operations",
+					permissions: [],
+				})
+			).status,
+		).toBe(200)
+		await expectCode(
+			await call(cookie, "DELETE", `/roles/${AGENT_MANAGER_ROLE_ID}`),
+			409,
+			"agent-manager-role-delete-not-allowed",
+		)
+		expect((await service.listRoles()).find(({ id }) => id === AGENT_MANAGER_ROLE_ID)).toMatchObject({
+			name: "Agent operations",
+			permissions: [],
+		})
+		const sameName = await createRole([], "Agent Manager")
+		expect((await call(cookie, "DELETE", `/roles/${sameName.id}`)).status).toBe(204)
+	})
+
 	it("seeds reusable roles without granting access or overwriting edits on rerun", async () => {
 		await seed.seed()
 		const roles = await service.listRoles()
@@ -1032,7 +1068,7 @@ describe("role assignment", () => {
 	})
 })
 
-function roleBody(permissions: service.Permission[], name = `Role ${crypto.randomUUID()}`) {
+function roleBody(permissions: Array<service.Permission>, name = `Role ${crypto.randomUUID()}`) {
 	return { name, permissions }
 }
 
@@ -1056,7 +1092,7 @@ describe("role routes", () => {
 		const { role } = (await created.json()) as { role: service.Role }
 		expect(role).toEqual({ id: role.id, name: "Readers", permissions: ["users:read"], memberCount: 0 })
 
-		const listed = (await (await call(manager.cookie, "GET", "/roles")).json()) as { roles: service.Role[] }
+		const listed = (await (await call(manager.cookie, "GET", "/roles")).json()) as { roles: Array<service.Role> }
 		expect(listed.roles).toContainEqual(role)
 
 		const updated = await call(manager.cookie, "PUT", `/roles/${role.id}`, roleBody(["users:manage"], "Editors"))
@@ -1084,7 +1120,6 @@ describe("role routes", () => {
 		const { cookie } = await createAdminSession()
 
 		for (const permissions of [["admin"], ["agents:fly"], ["users:read", "users:read"]]) {
-			// oxlint-disable-next-line no-await-in-loop -- asserts each body in order.
 			await expectCode(await call(cookie, "POST", "/roles", { name: "Bad", permissions }), 400, "invalid-request")
 		}
 	})
@@ -1174,7 +1209,7 @@ describe("role routes", () => {
 		const manager = await memberWith(["roles:manage", "users:read"])
 		const member = await createMember()
 		const [powerful, reader] = await Promise.all([createRole(["ai_provider:manage"]), createRole(["users:read"])])
-		const assign = (roleIds: string[]) => call(manager.cookie, "PUT", `/users/${member.id}/roles`, { roleIds })
+		const assign = (roleIds: Array<string>) => call(manager.cookie, "PUT", `/users/${member.id}/roles`, { roleIds })
 
 		await expectCode(await assign([powerful.id]), 403, "permission-exceeds-own")
 
@@ -1194,7 +1229,7 @@ describe("user management routes", () => {
 		const response = await call(reader.cookie, "GET", "/users")
 
 		expect(response.status).toBe(200)
-		const { users } = (await response.json()) as { users: service.UserWithAccess[] }
+		const { users } = (await response.json()) as { users: Array<service.UserWithAccess> }
 		expect(users.find(({ id }) => id === member.id)).toEqual({
 			id: member.id,
 			username: member.username,
@@ -1233,7 +1268,7 @@ describe("user management routes", () => {
 
 		const response = await call(manager.cookie, "GET", "/users")
 		expect(response.status).toBe(200)
-		const { users } = (await response.json()) as { users: service.UserWithAccess[] }
+		const { users } = (await response.json()) as { users: Array<service.UserWithAccess> }
 		expect(users.find(({ id }) => id === target.id)?.canManage).toBe(true)
 		expect(
 			(
@@ -1390,7 +1425,7 @@ describe("admin user deletion", () => {
 		expect(await replayedSession.json()).toEqual({ user: null })
 		expect((await loginResponse(memberUsername, DEFAULT_PASSWORD)).status).toBe(401)
 		const listed = await app.request("/api/users", { headers: { Cookie: adminCookie } })
-		const { users } = (await listed.json()) as { users: { id: string }[] }
+		const { users } = (await listed.json()) as { users: Array<{ id: string }> }
 		expect(users.map((user) => user.id)).not.toContain(member.id)
 	})
 
@@ -1469,7 +1504,7 @@ describe("list users", () => {
 		const response = await app.request("/api/users", { headers: { Cookie: adminCookie } })
 
 		expect(response.status).toBe(200)
-		const { users } = (await response.json()) as { users: service.UserWithAccess[] }
+		const { users } = (await response.json()) as { users: Array<service.UserWithAccess> }
 		const ids = users.map((user) => user.id)
 		expect(ids).toContain(adminId)
 		expect(ids).toContain(member.id)

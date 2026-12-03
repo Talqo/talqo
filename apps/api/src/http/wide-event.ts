@@ -45,6 +45,7 @@ export type WideEvent = {
 	"gen_ai.usage.input_tokens"?: number
 	"gen_ai.usage.output_tokens"?: number
 	"ai.text.provider"?: AiProviderId
+	"ai.connection.id"?: string
 	"ai.text.model"?: string
 	"ai.embedding.provider"?: AiProviderId
 	"ai.embedding.model"?: string
@@ -75,6 +76,7 @@ const INBOUND_REQUEST_ID = /^[A-Za-z0-9._:-]{1,128}$/
 
 // Every ID-bearing route param must be listed here, or its requests log no ID.
 const ROUTE_ID_FIELDS = {
+	connectionId: "ai.connection.id",
 	agentId: "agent.id",
 	embedId: "embed.id",
 	roleId: "role.id",

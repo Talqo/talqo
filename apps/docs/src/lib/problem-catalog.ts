@@ -73,6 +73,13 @@ export const PROBLEMS = [
 		guidance: "Delete those embeds before deleting the agent.",
 	},
 	{
+		code: "agent-manager-role-delete-not-allowed",
+		title: "Built-in Agent Manager role cannot be deleted",
+		status: "409",
+		meaning: "The built-in Agent Manager role cannot be deleted, even after renaming.",
+		guidance: "Edit its name or permissions instead of deleting it.",
+	},
+	{
 		code: "agent-name-taken",
 		title: "Agent name already in use",
 		status: "409",
@@ -402,7 +409,7 @@ export const PROBLEMS = [
 		meaning: "Another account uses the submitted username.",
 		guidance: "Choose a unique username.",
 	},
-] satisfies readonly ProblemDefinition[]
+] satisfies ReadonlyArray<ProblemDefinition>
 
 export function renderProblemsMarkdown(): string {
 	const sections = PROBLEMS.map(

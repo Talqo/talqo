@@ -7,7 +7,7 @@ import { createStaticResponder, resolveStaticDirs } from "./static.ts"
 
 const ORIGIN = "http://app.example.com"
 
-const tempRoots: string[] = []
+const tempRoots: Array<string> = []
 
 function fixtureDirs() {
 	const root = mkdtempSync(join(tmpdir(), "talqo-static-"))
@@ -20,6 +20,7 @@ function fixtureDirs() {
 	writeFileSync(join(webDist, "index.html"), "<html>app</html>")
 	writeFileSync(join(webDist, "assets", "app-abc123.js"), "console.log(1)")
 	writeFileSync(join(widgetDist, "widget.js"), "console.log(2)")
+	writeFileSync(join(widgetDist, "widget-chat.js"), "console.log(3)")
 	writeFileSync(join(widgetDist, "preview.html"), "<html>preview</html>")
 	return { webDist, widgetDist }
 }
@@ -41,6 +42,10 @@ describe("resolveStaticDirs", () => {
 		})
 		expect(resolveStaticDirs({ TALQO_SERVE_STATIC: "true" })).toEqual({})
 	})
+
+	it("ignores configured dirs while serving is off", () => {
+		expect(resolveStaticDirs({ TALQO_WEB_DIST: "/a", TALQO_WIDGET_DIST: "/b" })).toEqual({})
+	})
 })
 
 describe("createStaticResponder", () => {
@@ -54,11 +59,20 @@ describe("createStaticResponder", () => {
 		const unversioned = await serve(request("/widget.js"))
 		expect(unversioned?.status).toBe(200)
 		expect(unversioned?.headers.get("Content-Type")).toContain("javascript")
-		expect(unversioned?.headers.get("Cache-Control")).toBeNull()
+		expect(unversioned?.headers.get("Cache-Control")).toBe("no-cache")
 		expect(await unversioned?.text()).toContain("console.log(2)")
+
+		const unversionedChat = await serve(request("/widget-chat.js"))
+		expect(unversionedChat?.headers.get("Cache-Control")).toBe("no-cache")
 
 		const versioned = await serve(request("/widget.js?v=42"))
 		expect(versioned?.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable")
+
+		const chat = await serve(request("/widget-chat.js?v=42"))
+		expect(chat?.status).toBe(200)
+		expect(chat?.headers.get("Content-Type")).toContain("javascript")
+		expect(chat?.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable")
+		expect(await chat?.text()).toContain("console.log(3)")
 
 		const preview = await serve(request("/preview.html"))
 		expect(preview?.status).toBe(200)
@@ -108,5 +122,27 @@ describe("createStaticResponder", () => {
 
 		expect(await serve(request("/widget.js"))).toBeNull()
 		expect(await serve(request("/dashboard"))).toBeNull()
+	})
+
+	it("serves HEAD requests but refuses other methods", async () => {
+		const serve = createStaticResponder(fixtureDirs())
+
+		const head = await serve(request("/assets/app-abc123.js", "HEAD"))
+		expect(head?.status).toBe(200)
+		expect(await serve(request("/assets/app-abc123.js", "PUT"))).toBeNull()
+	})
+
+	it("rejects asset paths with an empty segment", async () => {
+		const serve = createStaticResponder(fixtureDirs())
+
+		expect(await serve(request("/assets//app-abc123.js"))).toBeNull()
+	})
+
+	it("answers nothing for assets when no web dist is configured", async () => {
+		const { widgetDist } = fixtureDirs()
+		const serve = createStaticResponder({ widgetDist })
+
+		expect(await serve(request("/assets/app-abc123.js"))).toBeNull()
+		expect((await serve(request("/widget.js")))?.status).toBe(200)
 	})
 })

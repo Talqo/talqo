@@ -50,17 +50,38 @@ export type Agent = {
 	name: string
 	systemPrompt: string
 	updatedAt: Date
-	wordBlacklist: string[]
+	wordBlacklist: Array<string>
 }
 
 export type AgentInput = {
 	name: string
 	systemPrompt: string
-	wordBlacklist: string[]
+	wordBlacklist: Array<string>
 }
 
 export function composeSystemPrompt(systemPrompt: string): string {
 	return `${PLATFORM_SYSTEM_PROMPT}\n${systemPrompt}`
+}
+
+function normalizeWordBlacklist(words: Array<string>): Array<string> {
+	const wordBlacklist: Array<string> = []
+	const seen = new Set<string>()
+	for (const raw of words) {
+		const word = raw.trim()
+		if (!word) continue
+		if (word.length > BLACKLIST_WORD_MAX_LENGTH) {
+			throw new InvalidAgentInputError(`Blacklist words must be at most ${BLACKLIST_WORD_MAX_LENGTH} characters`)
+		}
+		const key = word.toLowerCase()
+		if (seen.has(key)) continue
+		seen.add(key)
+		wordBlacklist.push(word)
+	}
+	if (wordBlacklist.length > BLACKLIST_MAX_WORDS) {
+		throw new InvalidAgentInputError(`An agent may define at most ${BLACKLIST_MAX_WORDS} blacklist words`)
+	}
+
+	return wordBlacklist
 }
 
 export function normalizeAgentInput(input: AgentInput): AgentInput {
@@ -76,29 +97,14 @@ export function normalizeAgentInput(input: AgentInput): AgentInput {
 		throw new InvalidAgentInputError(`System prompt must be at most ${SYSTEM_PROMPT_MAX_LENGTH} characters`)
 	}
 
-	const wordBlacklist: string[] = []
-	const seen = new Set<string>()
-	for (const raw of input.wordBlacklist) {
-		const word = raw.trim()
-		if (!word) continue
-		if (word.length > BLACKLIST_WORD_MAX_LENGTH) {
-			throw new InvalidAgentInputError(`Blacklist words must be at most ${BLACKLIST_WORD_MAX_LENGTH} characters`)
-		}
-		const key = word.toLowerCase()
-		if (seen.has(key)) continue
-		seen.add(key)
-		wordBlacklist.push(word)
-	}
-	if (wordBlacklist.length > BLACKLIST_MAX_WORDS) {
-		throw new InvalidAgentInputError(`An agent may define at most ${BLACKLIST_MAX_WORDS} blacklist words`)
-	}
-
-	return { name, systemPrompt, wordBlacklist }
+	return { name, systemPrompt, wordBlacklist: normalizeWordBlacklist(input.wordBlacklist) }
 }
 
 export async function listAgents(
 	actorId: string,
-): Promise<(Pick<Agent, "id" | "name" | "createdAt" | "updatedAt"> & { permissions: roles.AgentPermission[] })[]> {
+): Promise<
+	Array<Pick<Agent, "id" | "name" | "createdAt" | "updatedAt"> & { permissions: Array<roles.AgentPermission> }>
+> {
 	const access = await roles.agentPermissionsById(actorId)
 	const agents = await repo.findAll(access === "all" ? "all" : [...access.keys()])
 	return agents.map(({ id, name, createdAt, updatedAt }) => ({
@@ -114,12 +120,12 @@ export async function listAgentsForRole(
 	actorId: string,
 	roleId: string,
 ): Promise<
-	{
+	Array<{
 		id: string
 		name: string
-		permissions: roles.AgentPermission[]
-		rolePermissions: roles.AgentPermission[]
-	}[]
+		permissions: Array<roles.AgentPermission>
+		rolePermissions: Array<roles.AgentPermission>
+	}>
 > {
 	const [agents, roleGrants] = await Promise.all([listAgents(actorId), roles.listAgentGrantsOfRole(roleId)])
 	const grants = Map.groupBy(roleGrants, ({ agentId }) => agentId)

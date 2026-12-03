@@ -14,13 +14,13 @@ type AgentPayload = {
 		name: string
 		systemPrompt: string
 		updatedAt: string
-		wordBlacklist: string[]
+		wordBlacklist: Array<string>
 	}
 }
 
 async function createMemberSession(
 	grantedBy: string,
-	permissions: (roles.GrantablePermission | roles.AgentPermission)[] = [],
+	permissions: Array<roles.GrantablePermission | roles.AgentPermission> = [],
 ): Promise<string> {
 	const username = uniqueUsername()
 	const member = await identity.createUser({ username, password: DEFAULT_PASSWORD })
@@ -71,7 +71,7 @@ describe("agent CRUD", () => {
 		expect(((await updated.json()) as AgentPayload).agent.systemPrompt).toBe("Help more.")
 
 		const listed = await app.request("/api/agents", { headers: { Cookie: cookie } })
-		const { agents } = (await listed.json()) as { agents: { name: string }[] }
+		const { agents } = (await listed.json()) as { agents: Array<{ name: string }> }
 		expect(agents.map((row) => row.name)).toEqual(["Support 2"])
 
 		const deleted = await app.request(`/api/agents/${agent.id}`, {
@@ -116,7 +116,7 @@ describe("agent CRUD", () => {
 		})
 
 		const response = await app.request("/api/agents", { headers: { Cookie: cookie } })
-		const { agents } = (await response.json()) as { agents: { name: string }[] }
+		const { agents } = (await response.json()) as { agents: Array<{ name: string }> }
 		expect(agents.map((row) => row.name)).toEqual(["Apple", "zebra"])
 	})
 
@@ -141,7 +141,7 @@ describe("agent CRUD", () => {
 		expect(wordCount[0]?.count).toBe(1)
 
 		const listed = await app.request("/api/agents", { headers: { Cookie: cookie } })
-		const { agents: listedAgents } = (await listed.json()) as { agents: { name: string }[] }
+		const { agents: listedAgents } = (await listed.json()) as { agents: Array<{ name: string }> }
 		expect(listedAgents.map((row) => row.name)).toEqual(["Support"])
 	})
 
@@ -306,7 +306,7 @@ describe("agent authorization", () => {
 		const fullAccess = [...roles.AGENT_PERMISSIONS]
 
 		const before = await app.request("/api/agents", { headers: { Cookie: managerCookie } })
-		const beforeBody = (await before.json()) as { agents: { name: string; permissions: string[] }[] }
+		const beforeBody = (await before.json()) as { agents: Array<{ name: string; permissions: Array<string> }> }
 		expect(beforeBody.agents.map(({ name, permissions }) => ({ name, permissions }))).toEqual([
 			{ name: "Existing private agent", permissions: fullAccess },
 		])
@@ -347,7 +347,7 @@ describe("agent authorization", () => {
 		})
 
 		const listed = await app.request("/api/agents", { headers: { Cookie: managerCookie } })
-		const body = (await listed.json()) as { agents: { name: string; permissions: string[] }[] }
+		const body = (await listed.json()) as { agents: Array<{ name: string; permissions: Array<string> }> }
 		expect(body.agents.map(({ name, permissions }) => ({ name, permissions }))).toEqual([
 			{ name: "Admin created after grant", permissions: fullAccess },
 			{ name: "Existing managed", permissions: fullAccess },

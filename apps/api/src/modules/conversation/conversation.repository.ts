@@ -20,7 +20,7 @@ import {
 } from "./conversation.schema.ts"
 
 const LEASE_MS = 15_000
-const DAILY_COUNTER_PRUNE_BATCH_SIZE = 1_000
+const DAILY_COUNTER_PRUNE_BATCH_SIZE = 1000
 const DATABASE_NOW = sql`now()`
 const DATABASE_DAY = sql<string>`to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD')`
 const DATABASE_LEASE_EXPIRY = sql`now() + ${LEASE_MS} * interval '1 millisecond'`
@@ -59,7 +59,7 @@ export class StaleHistoryRepositoryError extends Error {}
 
 export type HistorySnapshot = {
 	latestCompletedMessageId: string | null
-	messages: (typeof message.$inferSelect)[]
+	messages: Array<typeof message.$inferSelect>
 	revision: number
 }
 
@@ -76,13 +76,26 @@ export type PendingUsageFinalization = {
 	provider: string
 }
 
-async function acquireAcceptanceLocks(
-	tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
-	identityKey: string,
-	networkKey: string,
-): Promise<void> {
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+type AcceptanceInput = {
+	agentId: string
+	dailyLimit: number
+	conversationId: string
+	embedAccessVersion: number
+	embedId: string
+	estimatedInputTokens: number
+	messageText: string
+	networkHash: string
+	requestId: string
+	historyRevision: number
+	historyTailId: string | null
+	concurrencyLimit: number
+}
+
+async function acquireAcceptanceLocks(tx: Transaction, identityKey: string, networkKey: string): Promise<void> {
+	// The numeric prefixes lock identity before network so concurrent requests share one order.
 	for (const key of [`1:${identityKey}`, `2:${networkKey}`]) {
-		// oxlint-disable-next-line no-await-in-loop -- fixed identity-before-network order prevents deadlocks.
 		await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`)
 	}
 }
@@ -103,7 +116,7 @@ export async function findConversationById(conversationId: string): Promise<Conv
 	return { ...row, embedId: row.embedId }
 }
 
-export async function listMessages(conversationId: string): Promise<(typeof message.$inferSelect)[]> {
+export async function listMessages(conversationId: string): Promise<Array<typeof message.$inferSelect>> {
 	return db
 		.select()
 		.from(message)
@@ -162,63 +175,185 @@ async function interruptExpiredGenerationAttempts(
 		)
 }
 
-export async function acceptGenerationAttempt(input: {
-	agentId: string
-	dailyLimit: number
-	conversationId: string
-	embedAccessVersion: number
-	embedId: string
-	estimatedInputTokens: number
-	messageText: string
-	networkHash: string
-	requestId: string
-	historyRevision: number
-	historyTailId: string | null
-	concurrencyLimit: number
-}): Promise<AcceptedGenerationAttempt> {
+async function lockValidEmbed(tx: Transaction, input: AcceptanceInput): Promise<void> {
+	const [validEmbed] = await tx
+		.select({ id: embed.id, isDisabled: embed.isDisabled })
+		.from(embed)
+		.where(
+			and(
+				eq(embed.id, input.embedId),
+				eq(embed.accessVersion, input.embedAccessVersion),
+				eq(embed.agentId, input.agentId),
+			),
+		)
+		.for("update")
+		.limit(1)
+	if (!validEmbed) throw new SessionUnauthorizedError()
+	// Row-locked check: a disable racing acceptance either lands first here or after it.
+	if (validEmbed.isDisabled) throw new EmbedDisabledError()
+}
+
+async function ensureConversation(tx: Transaction, input: AcceptanceInput): Promise<void> {
+	const [existingConversation] = await tx
+		.select()
+		.from(conversation)
+		.where(eq(conversation.id, input.conversationId))
+		.limit(1)
+	if (existingConversation) {
+		if (
+			existingConversation.embedId !== input.embedId ||
+			existingConversation.embedAccessVersion !== input.embedAccessVersion
+		) {
+			throw new SessionUnauthorizedError()
+		}
+		return
+	}
+	await tx.insert(conversation).values({
+		id: input.conversationId,
+		agentId: input.agentId,
+		embedId: input.embedId,
+		embedAccessVersion: input.embedAccessVersion,
+	})
+}
+
+function findMessagePair(messages: Array<typeof message.$inferSelect>): {
+	assistantMessage: typeof message.$inferSelect
+	userMessage: typeof message.$inferSelect
+} {
+	const userMessage = messages.find((storedMessage) => storedMessage.role === "user")
+	const assistantMessage = messages.find((storedMessage) => storedMessage.role === "assistant")
+	if (!userMessage || !assistantMessage) throw new Error("acceptGenerationAttempt: accepted pair incomplete")
+	return { userMessage, assistantMessage }
+}
+
+async function findAcceptedDuplicate(
+	tx: Transaction,
+	input: AcceptanceInput,
+): Promise<AcceptedGenerationAttempt | undefined> {
+	const [duplicate] = await tx
+		.select()
+		.from(generationAttempt)
+		.where(
+			and(eq(generationAttempt.conversationId, input.conversationId), eq(generationAttempt.requestId, input.requestId)),
+		)
+		.limit(1)
+	if (!duplicate) return undefined
+	const { userMessage, assistantMessage } = findMessagePair(
+		await tx.select().from(message).where(eq(message.generationAttemptId, duplicate.id)),
+	)
+	if (userMessage.text !== input.messageText) throw new RequestConflictError()
+	return { generationAttempt: duplicate, userMessage, assistantMessage, duplicate: true }
+}
+
+async function assertHistoryCurrent(tx: Transaction, input: AcceptanceInput): Promise<void> {
+	const [historyState] = await tx
+		.select({ revision: conversation.revision, latestCompletedMessageId: conversation.latestCompletedMessageId })
+		.from(conversation)
+		.where(eq(conversation.id, input.conversationId))
+		.limit(1)
+	if (
+		!historyState ||
+		historyState.revision !== input.historyRevision ||
+		historyState.latestCompletedMessageId !== input.historyTailId
+	) {
+		throw new StaleHistoryRepositoryError()
+	}
+}
+
+async function conversationActiveCount(tx: Transaction, conversationId: string): Promise<number> {
+	const [row] = await tx
+		.select({ value: count() })
+		.from(generationAttempt)
+		.where(and(eq(generationAttempt.conversationId, conversationId), activeUnexpired()))
+	return row?.value ?? 0
+}
+
+async function networkActiveCount(tx: Transaction, input: AcceptanceInput): Promise<number> {
+	const [row] = await tx
+		.select({ value: count() })
+		.from(generationAttempt)
+		.innerJoin(conversation, eq(conversation.id, generationAttempt.conversationId))
+		.where(
+			and(
+				eq(conversation.agentId, input.agentId),
+				eq(generationAttempt.networkHash, input.networkHash),
+				activeUnexpired(),
+			),
+		)
+	return row?.value ?? 0
+}
+
+async function reserveDailyAllowance(tx: Transaction, input: AcceptanceInput): Promise<void> {
+	const [counter] = await tx
+		.insert(conversationDailyCounter)
+		.values({ agentId: input.agentId, networkHash: input.networkHash, day: DATABASE_DAY, count: 1 })
+		.onConflictDoUpdate({
+			target: [conversationDailyCounter.agentId, conversationDailyCounter.networkHash, conversationDailyCounter.day],
+			set: { count: sql`${conversationDailyCounter.count} + 1`, updatedAt: DATABASE_NOW },
+			setWhere: lt(conversationDailyCounter.count, input.dailyLimit),
+		})
+		.returning()
+	if (!counter) throw new DailyAllowanceExceededError()
+}
+
+async function insertAcceptedGeneration(tx: Transaction, input: AcceptanceInput): Promise<AcceptedGenerationAttempt> {
+	const generationAttemptId = crypto.randomUUID()
+	const leaseToken = crypto.randomUUID()
+	const [generationAttemptRow] = await tx
+		.insert(generationAttempt)
+		.values({
+			id: generationAttemptId,
+			conversationId: input.conversationId,
+			requestId: input.requestId,
+			estimatedInputTokens: input.estimatedInputTokens,
+			networkHash: input.networkHash,
+			leaseToken,
+			leaseExpiresAt: DATABASE_LEASE_EXPIRY,
+		})
+		.returning()
+	if (!generationAttemptRow) throw new Error("acceptGenerationAttempt: insert returned no row")
+	const [userMessage, assistantMessage] = await tx
+		.insert(message)
+		.values([
+			{
+				id: crypto.randomUUID(),
+				conversationId: input.conversationId,
+				generationAttemptId,
+				role: "user",
+				text: input.messageText,
+				outcome: "completed",
+				createdAt: DATABASE_NOW,
+			},
+			{
+				id: crypto.randomUUID(),
+				conversationId: input.conversationId,
+				generationAttemptId,
+				role: "assistant",
+				text: "",
+				outcome: "streaming",
+				createdAt: sql`now() + interval '1 millisecond'`,
+			},
+		])
+		.returning()
+	if (!userMessage || !assistantMessage) throw new Error("acceptGenerationAttempt: insert returned no row")
+	return { generationAttempt: generationAttemptRow, userMessage, assistantMessage, duplicate: false }
+}
+
+async function assertAdmission(tx: Transaction, input: AcceptanceInput): Promise<void> {
+	if ((await conversationActiveCount(tx, input.conversationId)) > 0) throw new SessionBusyError()
+	if ((await networkActiveCount(tx, input)) >= input.concurrencyLimit) throw new ConcurrentGenerationLimitError()
+	await reserveDailyAllowance(tx, input)
+}
+
+export async function acceptGenerationAttempt(input: AcceptanceInput): Promise<AcceptedGenerationAttempt> {
 	return db.transaction(async (tx) => {
 		await acquireAcceptanceLocks(
 			tx,
 			`conversation:${input.conversationId}`,
 			`network:${input.agentId}:${input.networkHash}`,
 		)
-
-		const [validEmbed] = await tx
-			.select({ id: embed.id, isDisabled: embed.isDisabled })
-			.from(embed)
-			.where(
-				and(
-					eq(embed.id, input.embedId),
-					eq(embed.accessVersion, input.embedAccessVersion),
-					eq(embed.agentId, input.agentId),
-				),
-			)
-			.for("update")
-			.limit(1)
-		if (!validEmbed) throw new SessionUnauthorizedError()
-		// Row-locked check: a disable racing acceptance either lands first here or after it.
-		if (validEmbed.isDisabled) throw new EmbedDisabledError()
-
-		const [existingConversation] = await tx
-			.select()
-			.from(conversation)
-			.where(eq(conversation.id, input.conversationId))
-			.limit(1)
-		if (existingConversation) {
-			if (
-				existingConversation.embedId !== input.embedId ||
-				existingConversation.embedAccessVersion !== input.embedAccessVersion
-			) {
-				throw new SessionUnauthorizedError()
-			}
-		} else {
-			await tx.insert(conversation).values({
-				id: input.conversationId,
-				agentId: input.agentId,
-				embedId: input.embedId,
-				embedAccessVersion: input.embedAccessVersion,
-			})
-		}
+		await lockValidEmbed(tx, input)
+		await ensureConversation(tx, input)
 		await interruptExpiredGenerationAttempts(
 			tx,
 			or(
@@ -229,107 +364,11 @@ export async function acceptGenerationAttempt(input: {
 				),
 			),
 		)
-
-		const [duplicate] = await tx
-			.select()
-			.from(generationAttempt)
-			.where(
-				and(
-					eq(generationAttempt.conversationId, input.conversationId),
-					eq(generationAttempt.requestId, input.requestId),
-				),
-			)
-			.limit(1)
-		if (duplicate) {
-			const messages = await tx.select().from(message).where(eq(message.generationAttemptId, duplicate.id))
-			const userMessage = messages.find((storedMessage) => storedMessage.role === "user")
-			const assistantMessage = messages.find((storedMessage) => storedMessage.role === "assistant")
-			if (!userMessage || !assistantMessage) throw new Error("acceptGenerationAttempt: accepted pair incomplete")
-			if (userMessage.text !== input.messageText) throw new RequestConflictError()
-			return { generationAttempt: duplicate, userMessage, assistantMessage, duplicate: true }
-		}
-		const [historyState] = await tx
-			.select({ revision: conversation.revision, latestCompletedMessageId: conversation.latestCompletedMessageId })
-			.from(conversation)
-			.where(eq(conversation.id, input.conversationId))
-			.limit(1)
-		if (
-			!historyState ||
-			historyState.revision !== input.historyRevision ||
-			historyState.latestCompletedMessageId !== input.historyTailId
-		) {
-			throw new StaleHistoryRepositoryError()
-		}
-
-		const [conversationActive] = await tx
-			.select({ value: count() })
-			.from(generationAttempt)
-			.where(and(eq(generationAttempt.conversationId, input.conversationId), activeUnexpired()))
-		if ((conversationActive?.value ?? 0) > 0) throw new SessionBusyError()
-		const [networkActive] = await tx
-			.select({ value: count() })
-			.from(generationAttempt)
-			.innerJoin(conversation, eq(conversation.id, generationAttempt.conversationId))
-			.where(
-				and(
-					eq(conversation.agentId, input.agentId),
-					eq(generationAttempt.networkHash, input.networkHash),
-					activeUnexpired(),
-				),
-			)
-		if ((networkActive?.value ?? 0) >= input.concurrencyLimit) throw new ConcurrentGenerationLimitError()
-
-		const [counter] = await tx
-			.insert(conversationDailyCounter)
-			.values({ agentId: input.agentId, networkHash: input.networkHash, day: DATABASE_DAY, count: 1 })
-			.onConflictDoUpdate({
-				target: [conversationDailyCounter.agentId, conversationDailyCounter.networkHash, conversationDailyCounter.day],
-				set: { count: sql`${conversationDailyCounter.count} + 1`, updatedAt: DATABASE_NOW },
-				setWhere: lt(conversationDailyCounter.count, input.dailyLimit),
-			})
-			.returning()
-		if (!counter) throw new DailyAllowanceExceededError()
-
-		const generationAttemptId = crypto.randomUUID()
-		const leaseToken = crypto.randomUUID()
-		const [generationAttemptRow] = await tx
-			.insert(generationAttempt)
-			.values({
-				id: generationAttemptId,
-				conversationId: input.conversationId,
-				requestId: input.requestId,
-				estimatedInputTokens: input.estimatedInputTokens,
-				networkHash: input.networkHash,
-				leaseToken,
-				leaseExpiresAt: DATABASE_LEASE_EXPIRY,
-			})
-			.returning()
-		if (!generationAttemptRow) throw new Error("acceptGenerationAttempt: insert returned no row")
-		const [userMessage, assistantMessage] = await tx
-			.insert(message)
-			.values([
-				{
-					id: crypto.randomUUID(),
-					conversationId: input.conversationId,
-					generationAttemptId,
-					role: "user",
-					text: input.messageText,
-					outcome: "completed",
-					createdAt: DATABASE_NOW,
-				},
-				{
-					id: crypto.randomUUID(),
-					conversationId: input.conversationId,
-					generationAttemptId,
-					role: "assistant",
-					text: "",
-					outcome: "streaming",
-					createdAt: sql`now() + interval '1 millisecond'`,
-				},
-			])
-			.returning()
-		if (!userMessage || !assistantMessage) throw new Error("acceptGenerationAttempt: insert returned no row")
-		return { generationAttempt: generationAttemptRow, userMessage, assistantMessage, duplicate: false }
+		const duplicate = await findAcceptedDuplicate(tx, input)
+		if (duplicate) return duplicate
+		await assertHistoryCurrent(tx, input)
+		await assertAdmission(tx, input)
+		return insertAcceptedGeneration(tx, input)
 	})
 }
 
@@ -380,9 +419,9 @@ export async function setAttribution(
 }
 
 export async function pollRunningAttempts(
-	owned: { id: string; leaseToken: string }[],
+	owned: Array<{ id: string; leaseToken: string }>,
 	renewLease: boolean,
-): Promise<{ id: string; cancelled: boolean }[]> {
+): Promise<Array<{ id: string; cancelled: boolean }>> {
 	if (owned.length === 0) return []
 	const matches = sql`(${generationAttempt.id}, ${generationAttempt.leaseToken}) IN (${sql.join(
 		owned.map(({ id, leaseToken }) => sql`(${id}, ${leaseToken})`),
@@ -457,8 +496,11 @@ export async function stageFinalization(input: {
 	})
 }
 
-export async function listPendingUsageFinalizations(limit: number, id?: string): Promise<PendingUsageFinalization[]> {
-	return db
+export async function listPendingUsageFinalizations(
+	limit: number,
+	id?: string,
+): Promise<Array<PendingUsageFinalization>> {
+	const rows = await db
 		.select({
 			generationAttemptId: generationAttempt.id,
 			conversationId: generationAttempt.conversationId,
@@ -483,7 +525,23 @@ export async function listPendingUsageFinalizations(limit: number, id?: string):
 			),
 		)
 		.orderBy(asc(generationAttempt.id))
-		.limit(limit) as Promise<PendingUsageFinalization[]>
+		.limit(limit)
+	return rows.map((row): PendingUsageFinalization => {
+		// The query filters null outcomes; this keeps the row type honest if that filter changes.
+		if (row.outcome === null) throw new Error(`Generation attempt ${row.generationAttemptId} has no outcome`)
+		return {
+			agentId: row.agentId,
+			assistantText: row.assistantText,
+			conversationId: row.conversationId,
+			estimatedInputTokens: row.estimatedInputTokens,
+			generationAttemptId: row.generationAttemptId,
+			inputTokens: row.inputTokens,
+			model: row.model,
+			outcome: row.outcome,
+			outputTokens: row.outputTokens,
+			provider: row.provider,
+		}
+	})
 }
 
 export async function stageRecoveredUsageCandidate(
@@ -527,7 +585,10 @@ export async function markUsageRecorded(input: {
 		)
 }
 
-export async function requestCancellation(conversationId: string, generationAttemptId?: string): Promise<string[]> {
+export async function requestCancellation(
+	conversationId: string,
+	generationAttemptId?: string,
+): Promise<Array<string>> {
 	const conditions = [eq(generationAttempt.conversationId, conversationId), activeUnexpired()]
 	if (generationAttemptId) conditions.push(eq(generationAttempt.id, generationAttemptId))
 	const rows = await db
@@ -582,8 +643,8 @@ const messageDay = sql<string>`to_char(${message.createdAt} AT TIME ZONE 'UTC', 
 // Sparse per-agent daily series: days without activity have no row, the consumer zero-fills.
 export async function getDailyConversationCountsByAgent(
 	since: Date,
-	scope: readonly string[] | "all",
-): Promise<AgentDailyCount[]> {
+	scope: ReadonlyArray<string> | "all",
+): Promise<Array<AgentDailyCount>> {
 	return db
 		.select({ agentId: conversation.agentId, date: conversationDay, count: count() })
 		.from(conversation)
@@ -596,8 +657,8 @@ export async function getDailyConversationCountsByAgent(
 
 export async function getDailyMessageCountsByAgent(
 	since: Date,
-	scope: readonly string[] | "all",
-): Promise<AgentDailyCount[]> {
+	scope: ReadonlyArray<string> | "all",
+): Promise<Array<AgentDailyCount>> {
 	return db
 		.select({ agentId: conversation.agentId, date: messageDay, count: count() })
 		.from(message)
@@ -615,8 +676,8 @@ export type AgentConversationCount = {
 // Conversations touched by any message since the cutoff, counted per owning agent.
 export async function getActiveConversationCountsByAgent(
 	cutoff: Date,
-	scope: readonly string[] | "all",
-): Promise<AgentConversationCount[]> {
+	scope: ReadonlyArray<string> | "all",
+): Promise<Array<AgentConversationCount>> {
 	return db
 		.select({ agentId: conversation.agentId, count: countDistinct(message.conversationId) })
 		.from(message)
@@ -635,11 +696,11 @@ export type ConversationSummaryRow = {
 }
 
 export async function listConversations(input: {
-	agentIds: string[] | undefined
+	agentIds: Array<string> | undefined
 	limit: number
 	offset: number
 	previewLength: number
-}): Promise<{ rows: ConversationSummaryRow[]; total: number }> {
+}): Promise<{ rows: Array<ConversationSummaryRow>; total: number }> {
 	const where = input.agentIds ? inArray(conversation.agentId, input.agentIds) : undefined
 	const [rows, [counted]] = await Promise.all([
 		db

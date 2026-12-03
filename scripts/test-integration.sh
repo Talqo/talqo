@@ -57,5 +57,15 @@ cd "$root/apps/api"
 run bun --env-file .env.example src/db/migrate.ts
 export TALQO_TEST_TEMPLATE_URL="$DATABASE_URL"
 export TALQO_TEST_UPLOAD_ROOT="$upload_root"
-run bun test --env-file .env.example --no-orphans integration.test.ts \
-	--parallel="$workers" --preload ./test-database.preload.ts
+# Arguments run instead of the default suite, from the repo root with the test database available.
+if [ "$#" -gt 0 ]; then
+	cd "$root"
+	run "$@"
+else
+	set -- bun test --env-file .env.example --no-orphans integration.test.ts \
+		--parallel="$workers" --preload ./test-database.preload.ts
+	if [ -n "${TALQO_TEST_TIMEOUT:-}" ]; then
+		set -- "$@" --timeout "$TALQO_TEST_TIMEOUT"
+	fi
+	run "$@"
+fi
