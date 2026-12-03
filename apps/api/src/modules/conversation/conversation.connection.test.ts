@@ -24,11 +24,13 @@ test("buffers only replayable frames and hands the turn to the newest document",
 	})
 	const channel = createClientToolChannel([{ name: "talqo_page", inputSchema: {} }], () => {}, 400_000)
 	connection.setChannel(channel)
+	expect(connection.owns(sendOriginal)).toBe(true)
 	connection.send({ type: "accepted" })
 	for (let index = 0; index < 45; index++) connection.send({ type: "tool-call", messages: "x".repeat(200_000) })
 	expect(original).toHaveLength(46)
 	expect(cancellations).toBe(0)
 	connection.detach(sendOriginal)
+	expect(connection.owns(sendOriginal)).toBe(false)
 	expect(
 		connection.attach(
 			sendResumed,

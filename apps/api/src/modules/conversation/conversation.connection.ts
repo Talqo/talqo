@@ -11,11 +11,11 @@ export function createPageConnection(input: {
 	credential: string
 	embedToken: string
 	origin: string | undefined
-	send(message: string): void
+	send(this: void, message: string): void
 	close(): void
 	cancel(): void
 }) {
-	let sender: ((message: string) => void) | undefined = (message) => input.send(message)
+	let sender: ((message: string) => void) | undefined = input.send
 	let close = () => input.close()
 	let closeOwner = () => input.close()
 	let detached: ReturnType<typeof setTimeout> | undefined
