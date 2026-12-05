@@ -48,6 +48,12 @@ const adapters: Array<{
 		acceptsCustom: true,
 	},
 	{
+		provider: "opencode-go",
+		make: (fetch) =>
+			createOpenAICompatible({ name: "opencode-go", apiKey: "test", baseURL: "https://test.invalid", fetch })("model"),
+		acceptsCustom: true,
+	},
+	{
 		provider: "anthropic",
 		make: (fetch) => createAnthropic({ apiKey: "test", fetch })("claude-opus-4-6"),
 		acceptsCustom: false,

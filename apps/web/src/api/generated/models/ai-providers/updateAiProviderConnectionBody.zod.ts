@@ -21,7 +21,7 @@ export const updateAiProviderConnectionBodyExpectedRevisionMax = 2147483646;
 
 export const UpdateAiProviderConnectionBody = zod.object({
   "name": zod.string().min(1).max(updateAiProviderConnectionBodyNameMax),
-  "providerId": zod.enum(['openai', 'anthropic', 'google', 'mistral', 'azure', 'amazon-bedrock', 'openai-compatible']),
+  "providerId": zod.enum(['openai', 'anthropic', 'google', 'mistral', 'azure', 'amazon-bedrock', 'opencode-go', 'openai-compatible']),
   "authMode": zod.enum(['static', 'deployment-identity']),
   "settings": zod.record(zod.string(), zod.string().max(updateAiProviderConnectionBodySettingsMaxOne)),
   "concurrencyLimit": zod.int().min(updateAiProviderConnectionBodyConcurrencyLimitMin).max(updateAiProviderConnectionBodyConcurrencyLimitMax),
