@@ -1,19 +1,14 @@
-import type { Context } from "hono"
-
 import { APICallError } from "@ai-sdk/provider"
 import { OpenAPIHono } from "@hono/zod-openapi"
 import { describe, expect, it, spyOn } from "bun:test"
+import { Context } from "hono"
 
 import { app, handleError } from "./app.ts"
 import { access, isAccessPolicy, requireAccessPolicy } from "./http/access.ts"
 import { ApiError, PROBLEM_CODES } from "./http/problem.ts"
 import { HTTP_STATUS } from "./http/status.ts"
 
-const respond = () =>
-	({
-		json: (data: unknown, status: number, headers?: Record<string, string>) =>
-			new Response(JSON.stringify(data), { headers, status }),
-	}) as unknown as Context
+const respond = () => new Context(new Request("http://localhost/"), { env: {} })
 
 const carriedError = (response: () => Response) => Object.assign(new Error("carried"), { getResponse: response })
 
@@ -60,18 +55,9 @@ describe("api", () => {
 	})
 
 	it("forwards declared error headers with the problem response", async () => {
-		const pending: Record<string, string> = {}
-		const context = {
-			header: (name: string, value: string) => {
-				pending[name] = value
-			},
-			json: (data: unknown, status: number, headers?: Record<string, string>) =>
-				new Response(JSON.stringify(data), { headers: { ...pending, ...headers }, status }),
-		} as unknown as Context
-
 		const response = await handleError(
 			new ApiError(PROBLEM_CODES.AUTH_RATE_LIMITED, HTTP_STATUS.TOO_MANY_REQUESTS, undefined, { "Retry-After": "1" }),
-			context,
+			respond(),
 		)
 
 		expect(response.status).toBe(429)
@@ -130,7 +116,7 @@ describe("api", () => {
 			expect(
 				await handleError(
 					carriedError(() => carried),
-					{} as unknown as Context,
+					respond(),
 				),
 			).toBe(carried)
 		})
