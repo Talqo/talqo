@@ -319,7 +319,7 @@ function WidgetChat({
 					aria-label={title ?? t("defaultTitle")}
 					ref={panelRef}
 					className={cn(
-						"tw:group tw:fixed tw:m-0 tw:flex tw:h-96 tw:w-80 tw:max-h-[calc(100dvh-5.75rem)] tw:max-w-[calc(100vw-2rem)] tw:flex-col tw:overflow-hidden tw:rounded-overlay tw:border tw:border-border tw:bg-background tw:p-0 tw:text-foreground tw:shadow-lg",
+						"tw:group tw:fixed tw:m-0 tw:flex tw:h-96 tw:w-80 tw:max-h-[calc(100dvh-5.75rem)] tw:max-w-[calc(100vw-2rem)] tw:flex-col tw:overflow-visible tw:rounded-overlay tw:border tw:border-border tw:bg-background tw:p-0 tw:text-foreground tw:shadow-lg",
 						panelPositionClasses[appearance.position],
 					)}
 					style={panelStyle}

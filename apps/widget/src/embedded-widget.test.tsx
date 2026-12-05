@@ -228,8 +228,12 @@ describe("title", () => {
 		const container = render(<EmbeddedWidget title="Support" />)
 		expect(launcherButton(container).getAttribute("aria-label")).toBe("Open chat")
 		await openPanel(container)
+		const header = container.querySelector("header")
 		expect(launcherButton(container).getAttribute("aria-label")).toBe("Close chat")
 		expect(container.querySelector("dialog")?.getAttribute("aria-label")).toBe("Support")
+		expect(header?.className).toContain("tw:bg-primary")
+		expect(header?.className).toContain("tw:text-primary-foreground")
+		expect(header?.className).toContain("tw:py-1")
 	})
 })
 
