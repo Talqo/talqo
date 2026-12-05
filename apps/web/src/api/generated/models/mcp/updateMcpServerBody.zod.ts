@@ -6,22 +6,28 @@
  */
 import * as zod from 'zod';
 
+export const updateMcpServerBodyNameMin = 1;
 export const updateMcpServerBodyNameMax = 80;
 
+export const updateMcpServerBodyServerOneHeadersMinOne = 1;
 export const updateMcpServerBodyServerOneHeadersMaxOne = 4096;
 
+export const updateMcpServerBodyServerOneDeleteHeadersItemMin = 1;
 export const updateMcpServerBodyServerOneDeleteHeadersItemMax = 256;
 
 export const updateMcpServerBodyServerOneDeleteHeadersMax = 50;
 
+export const updateMcpServerBodyServerTwoCommandMin = 1;
 export const updateMcpServerBodyServerTwoCommandMax = 512;
 
 export const updateMcpServerBodyServerTwoArgsItemMax = 1000;
 
 export const updateMcpServerBodyServerTwoArgsMax = 50;
 
+export const updateMcpServerBodyServerTwoEnvMinOne = 1;
 export const updateMcpServerBodyServerTwoEnvMaxOne = 4096;
 
+export const updateMcpServerBodyServerTwoDeleteEnvItemMin = 1;
 export const updateMcpServerBodyServerTwoDeleteEnvItemMax = 256;
 
 export const updateMcpServerBodyServerTwoDeleteEnvMax = 50;
@@ -30,19 +36,19 @@ export const updateMcpServerBodyExpectedRevisionMin = 0;
 
 
 export const UpdateMcpServerBody = zod.object({
-  "name": zod.string().min(1).max(updateMcpServerBodyNameMax),
+  "name": zod.string().min(updateMcpServerBodyNameMin).max(updateMcpServerBodyNameMax),
   "server": zod.union([zod.object({
   "transport": zod.enum(['http']),
   "url": zod.url(),
   "authMode": zod.enum(['none', 'headers']),
-  "headers": zod.record(zod.string(), zod.string().min(1).max(updateMcpServerBodyServerOneHeadersMaxOne)).optional(),
-  "deleteHeaders": zod.array(zod.string().min(1).max(updateMcpServerBodyServerOneDeleteHeadersItemMax)).max(updateMcpServerBodyServerOneDeleteHeadersMax).optional()
+  "headers": zod.record(zod.string(), zod.string().min(updateMcpServerBodyServerOneHeadersMinOne).max(updateMcpServerBodyServerOneHeadersMaxOne)).optional(),
+  "deleteHeaders": zod.array(zod.string().min(updateMcpServerBodyServerOneDeleteHeadersItemMin).max(updateMcpServerBodyServerOneDeleteHeadersItemMax)).max(updateMcpServerBodyServerOneDeleteHeadersMax).optional()
 }),zod.object({
   "transport": zod.enum(['stdio']),
-  "command": zod.string().min(1).max(updateMcpServerBodyServerTwoCommandMax),
+  "command": zod.string().min(updateMcpServerBodyServerTwoCommandMin).max(updateMcpServerBodyServerTwoCommandMax),
   "args": zod.array(zod.string().max(updateMcpServerBodyServerTwoArgsItemMax)).max(updateMcpServerBodyServerTwoArgsMax).optional(),
-  "env": zod.record(zod.string(), zod.string().min(1).max(updateMcpServerBodyServerTwoEnvMaxOne)).optional(),
-  "deleteEnv": zod.array(zod.string().min(1).max(updateMcpServerBodyServerTwoDeleteEnvItemMax)).max(updateMcpServerBodyServerTwoDeleteEnvMax).optional()
+  "env": zod.record(zod.string(), zod.string().min(updateMcpServerBodyServerTwoEnvMinOne).max(updateMcpServerBodyServerTwoEnvMaxOne)).optional(),
+  "deleteEnv": zod.array(zod.string().min(updateMcpServerBodyServerTwoDeleteEnvItemMin).max(updateMcpServerBodyServerTwoDeleteEnvItemMax)).max(updateMcpServerBodyServerTwoDeleteEnvMax).optional()
 })]),
   "expectedRevision": zod.int().min(updateMcpServerBodyExpectedRevisionMin),
   "tools": zod.array(zod.object({

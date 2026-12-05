@@ -8,7 +8,7 @@ import { CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Toolti
 
 export const statsMetricKeys = ["conversations", "messages", "tokens"] as const
 export type StatsMetric = (typeof statsMetricKeys)[number]
-export type StatsMetricLabels = Record<StatsMetric, string>
+type StatsMetricLabels = Record<StatsMetric, string>
 
 // Per-agent line colors cycle through the chart palette; the aggregated "total" series
 // stays a muted dashed reference line so it never visually swallows the agent lines.

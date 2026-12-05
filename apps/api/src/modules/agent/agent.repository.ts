@@ -4,7 +4,7 @@ import { eq, inArray, sql } from "drizzle-orm"
 import { agent, blacklistWord } from "./agent.schema.ts"
 
 type AgentRow = typeof agent.$inferSelect
-export type NewAgent = typeof agent.$inferInsert
+type NewAgent = typeof agent.$inferInsert
 type BlacklistWordRow = typeof blacklistWord.$inferSelect
 
 export type AgentWithWords = {

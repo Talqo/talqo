@@ -6,6 +6,7 @@
  */
 import * as zod from 'zod';
 
+export const redeemInvitationBodyTokenMin = 1;
 export const redeemInvitationBodyTokenMax = 128;
 
 export const redeemInvitationBodyUsernameMin = 3;
@@ -18,7 +19,7 @@ export const redeemInvitationBodyPasswordMax = 128;
 
 
 export const RedeemInvitationBody = zod.object({
-  "token": zod.string().min(1).max(redeemInvitationBodyTokenMax),
+  "token": zod.string().min(redeemInvitationBodyTokenMin).max(redeemInvitationBodyTokenMax),
   "username": zod.string().min(redeemInvitationBodyUsernameMin).max(redeemInvitationBodyUsernameMax).regex(redeemInvitationBodyUsernameRegExp),
   "password": zod.string().min(redeemInvitationBodyPasswordMin).max(redeemInvitationBodyPasswordMax)
 })

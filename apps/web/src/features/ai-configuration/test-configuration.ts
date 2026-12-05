@@ -9,7 +9,7 @@ import { testSignature } from "./ai-configuration-form"
 
 export type TestResult = TestAiProviderConfiguration200["results"][number]
 
-export type TestedDraft = {
+type TestedDraft = {
 	signature: string
 	results: Array<TestResult>
 }

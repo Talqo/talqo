@@ -11,7 +11,7 @@ export const MANIFEST_BYTES = 131_072
 export const TOOL_DESCRIPTION_CHARACTERS = 4096
 const TOOL_NAME_HASH_CHARACTERS = 32
 
-export type ClientToolDefinition = {
+type ClientToolDefinition = {
 	name: string
 	description?: string
 	inputSchema: Record<string, unknown>

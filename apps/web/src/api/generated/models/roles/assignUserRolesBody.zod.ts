@@ -6,13 +6,14 @@
  */
 import * as zod from 'zod';
 
+export const assignUserRolesBodyRoleIdsItemMin = 1;
 export const assignUserRolesBodyRoleIdsItemMax = 128;
 
 export const assignUserRolesBodyRoleIdsMax = 100;
 
 
 export const AssignUserRolesBody = zod.object({
-  "roleIds": zod.array(zod.string().min(1).max(assignUserRolesBodyRoleIdsItemMax)).max(assignUserRolesBodyRoleIdsMax)
+  "roleIds": zod.array(zod.string().min(assignUserRolesBodyRoleIdsItemMin).max(assignUserRolesBodyRoleIdsItemMax)).max(assignUserRolesBodyRoleIdsMax)
 })
 
 export type AssignUserRolesBody = zod.input<typeof AssignUserRolesBody>;

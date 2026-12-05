@@ -58,7 +58,7 @@ import type {
 
 
 
-const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | undefined>)[]) => {
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
   const seen = new Set<string>();
   const layers: [string, string | readonly string[]][][] = [];
   for (const source of sources.reverse()) {
@@ -67,10 +67,10 @@ const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string 
       ? source.entries()
       : Symbol.iterator in source
         ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
-        : Object.entries<string | readonly string[] | undefined>(source);
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
     const layer: [string, string | readonly string[]][] = [];
     for (const [name, value] of entries) {
-      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, value]);
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
     }
     for (const [name] of layer) seen.add(name.toLowerCase());
     layers.push(layer);
@@ -161,9 +161,12 @@ export const listMcpServers = async (agentId: string, options?: RequestInit): Pr
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: listMcpServersResponseError['data'], status?: number} = new globalThis.Error();
-    const data : listMcpServersResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: listMcpServersResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -317,9 +320,12 @@ export const createMcpServer = async (agentId: string,
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: createMcpServerResponseError['data'], status?: number} = new globalThis.Error();
-    const data : createMcpServerResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: createMcpServerResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -443,9 +449,12 @@ export const getMcpServer = async (agentId: string,
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: getMcpServerResponseError['data'], status?: number} = new globalThis.Error();
-    const data : getMcpServerResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: getMcpServerResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -607,9 +616,12 @@ export const updateMcpServer = async (agentId: string,
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: updateMcpServerResponseError['data'], status?: number} = new globalThis.Error();
-    const data : updateMcpServerResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: updateMcpServerResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -733,9 +745,12 @@ export const deleteMcpServer = async (agentId: string,
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: deleteMcpServerResponseError['data'], status?: number} = new globalThis.Error();
-    const data : deleteMcpServerResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: deleteMcpServerResponseSuccess['data'] = body ? JSON.parse(body) : undefined
@@ -861,9 +876,12 @@ export const setMcpServerDisabled = async (agentId: string,
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: setMcpServerDisabledResponseError['data'], status?: number} = new globalThis.Error();
-    const data : setMcpServerDisabledResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: setMcpServerDisabledResponseSuccess['data'] = body ? JSON.parse(body) : {}

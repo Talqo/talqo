@@ -9,22 +9,30 @@ import * as zod from 'zod';
 export const saveAiProviderConfiguration200RevisionMin = 0;
 export const saveAiProviderConfiguration200RevisionMax = 2147483646;
 
+export const saveAiProviderConfiguration200TextConnectionIdMin = 1;
 export const saveAiProviderConfiguration200TextConnectionIdMax = 100;
 
+export const saveAiProviderConfiguration200TextModelIdMin = 1;
 export const saveAiProviderConfiguration200TextModelIdMax = 256;
 
 export const saveAiProviderConfiguration200TextReasoningEffortDefault = null;
+export const saveAiProviderConfiguration200TextReasoningEffortMin = 1;
 export const saveAiProviderConfiguration200TextReasoningEffortMax = 100;
 
+export const saveAiProviderConfiguration200EmbeddingConnectionIdMin = 1;
 export const saveAiProviderConfiguration200EmbeddingConnectionIdMax = 100;
 
+export const saveAiProviderConfiguration200EmbeddingModelIdMin = 1;
 export const saveAiProviderConfiguration200EmbeddingModelIdMax = 256;
 
+export const saveAiProviderConfiguration200SmallTextConnectionIdMin = 1;
 export const saveAiProviderConfiguration200SmallTextConnectionIdMax = 100;
 
+export const saveAiProviderConfiguration200SmallTextModelIdMin = 1;
 export const saveAiProviderConfiguration200SmallTextModelIdMax = 256;
 
 export const saveAiProviderConfiguration200SmallTextReasoningEffortDefault = null;
+export const saveAiProviderConfiguration200SmallTextReasoningEffortMin = 1;
 export const saveAiProviderConfiguration200SmallTextReasoningEffortMax = 100;
 
 
@@ -32,19 +40,19 @@ export const SaveAiProviderConfiguration200 = zod.object({
   "revision": zod.int().min(saveAiProviderConfiguration200RevisionMin).max(saveAiProviderConfiguration200RevisionMax),
   "health": zod.enum(['unconfigured', 'configured', 'unusable']),
   "text": zod.object({
-  "connectionId": zod.string().min(1).max(saveAiProviderConfiguration200TextConnectionIdMax),
-  "modelId": zod.string().min(1).max(saveAiProviderConfiguration200TextModelIdMax),
-  "reasoningEffort": zod.string().min(1).max(saveAiProviderConfiguration200TextReasoningEffortMax).nullish().default(saveAiProviderConfiguration200TextReasoningEffortDefault)
+  "connectionId": zod.string().min(saveAiProviderConfiguration200TextConnectionIdMin).max(saveAiProviderConfiguration200TextConnectionIdMax),
+  "modelId": zod.string().min(saveAiProviderConfiguration200TextModelIdMin).max(saveAiProviderConfiguration200TextModelIdMax),
+  "reasoningEffort": zod.string().min(saveAiProviderConfiguration200TextReasoningEffortMin).max(saveAiProviderConfiguration200TextReasoningEffortMax).nullish().default(saveAiProviderConfiguration200TextReasoningEffortDefault)
 }).nullable(),
   "embedding": zod.object({
-  "connectionId": zod.string().min(1).max(saveAiProviderConfiguration200EmbeddingConnectionIdMax),
-  "modelId": zod.string().min(1).max(saveAiProviderConfiguration200EmbeddingModelIdMax),
+  "connectionId": zod.string().min(saveAiProviderConfiguration200EmbeddingConnectionIdMin).max(saveAiProviderConfiguration200EmbeddingConnectionIdMax),
+  "modelId": zod.string().min(saveAiProviderConfiguration200EmbeddingModelIdMin).max(saveAiProviderConfiguration200EmbeddingModelIdMax),
   "reasoningEffort": zod.null().optional()
 }).nullable(),
   "smallText": zod.object({
-  "connectionId": zod.string().min(1).max(saveAiProviderConfiguration200SmallTextConnectionIdMax),
-  "modelId": zod.string().min(1).max(saveAiProviderConfiguration200SmallTextModelIdMax),
-  "reasoningEffort": zod.string().min(1).max(saveAiProviderConfiguration200SmallTextReasoningEffortMax).nullish().default(saveAiProviderConfiguration200SmallTextReasoningEffortDefault)
+  "connectionId": zod.string().min(saveAiProviderConfiguration200SmallTextConnectionIdMin).max(saveAiProviderConfiguration200SmallTextConnectionIdMax),
+  "modelId": zod.string().min(saveAiProviderConfiguration200SmallTextModelIdMin).max(saveAiProviderConfiguration200SmallTextModelIdMax),
+  "reasoningEffort": zod.string().min(saveAiProviderConfiguration200SmallTextReasoningEffortMin).max(saveAiProviderConfiguration200SmallTextReasoningEffortMax).nullish().default(saveAiProviderConfiguration200SmallTextReasoningEffortDefault)
 }).nullable()
 })
 

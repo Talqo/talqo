@@ -3,7 +3,7 @@ export const BLACKLIST_TERM_LIMIT = 100
 /** Mirrors the API's BLACKLIST_WORD_MAX_LENGTH; the server rejects anything longer. */
 export const BLACKLIST_TERM_MAX_LENGTH = 100
 
-export type AddTermResult =
+type AddTermResult =
 	{ ok: true; term: string; terms: Array<string> } | { ok: false; reason: "duplicate" | "empty" | "limit" | "tooLong" }
 
 export function addBlacklistTerm(terms: Array<string>, input: string): AddTermResult {

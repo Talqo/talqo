@@ -6,6 +6,7 @@
  */
 import * as zod from 'zod';
 
+export const changePasswordBodyCurrentPasswordMin = 1;
 export const changePasswordBodyCurrentPasswordMax = 128;
 
 export const changePasswordBodyNewPasswordMin = 8;
@@ -13,7 +14,7 @@ export const changePasswordBodyNewPasswordMax = 128;
 
 
 export const ChangePasswordBody = zod.object({
-  "currentPassword": zod.string().min(1).max(changePasswordBodyCurrentPasswordMax),
+  "currentPassword": zod.string().min(changePasswordBodyCurrentPasswordMin).max(changePasswordBodyCurrentPasswordMax),
   "newPassword": zod.string().min(changePasswordBodyNewPasswordMin).max(changePasswordBodyNewPasswordMax)
 })
 

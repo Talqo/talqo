@@ -6,8 +6,10 @@
  */
 import * as zod from 'zod';
 
+export const agentPageControlApprovalInstructionsMin = 1;
 export const agentPageControlApprovalInstructionsMax = 2000;
 
+export const agentPageControlDefaultApprovalInstructionsMin = 1;
 export const agentPageControlDefaultApprovalInstructionsMax = 2000;
 
 
@@ -18,8 +20,8 @@ export const Agent = zod.object({
   "systemPrompt": zod.string(),
   "pageControl": zod.object({
   "enabled": zod.boolean(),
-  "approvalInstructions": zod.string().min(1).max(agentPageControlApprovalInstructionsMax),
-  "defaultApprovalInstructions": zod.string().min(1).max(agentPageControlDefaultApprovalInstructionsMax)
+  "approvalInstructions": zod.string().min(agentPageControlApprovalInstructionsMin).max(agentPageControlApprovalInstructionsMax),
+  "defaultApprovalInstructions": zod.string().min(agentPageControlDefaultApprovalInstructionsMin).max(agentPageControlDefaultApprovalInstructionsMax)
 }),
   "wordBlacklist": zod.array(zod.string()),
   "createdAt": zod.iso.datetime({"offset":true}),

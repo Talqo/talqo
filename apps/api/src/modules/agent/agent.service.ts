@@ -61,7 +61,7 @@ export type Agent = {
 	wordBlacklist: Array<string>
 }
 
-export type AgentInput = {
+type AgentInput = {
 	pageControl?: Pick<Agent["pageControl"], "enabled" | "approvalInstructions">
 	name: string
 	systemPrompt: string

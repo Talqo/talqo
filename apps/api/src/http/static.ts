@@ -4,7 +4,7 @@ const IMMUTABLE_CACHE = "public, max-age=31536000, immutable"
 const REVALIDATE_CACHE = "no-cache"
 const WIDGET_PATHS = new Set(["/widget.js", "/widget-chat.js", "/preview.html"])
 
-export type StaticDirs = {
+type StaticDirs = {
 	webDist?: string
 	widgetDist?: string
 }

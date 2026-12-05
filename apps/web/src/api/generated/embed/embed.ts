@@ -70,7 +70,7 @@ import type {
 
 
 
-const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | undefined>)[]) => {
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
   const seen = new Set<string>();
   const layers: [string, string | readonly string[]][][] = [];
   for (const source of sources.reverse()) {
@@ -79,10 +79,10 @@ const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string 
       ? source.entries()
       : Symbol.iterator in source
         ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
-        : Object.entries<string | readonly string[] | undefined>(source);
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
     const layer: [string, string | readonly string[]][] = [];
     for (const [name, value] of entries) {
-      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, value]);
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
     }
     for (const [name] of layer) seen.add(name.toLowerCase());
     layers.push(layer);
@@ -165,9 +165,12 @@ export const listEmbeds = async (params?: ListEmbedsParams, options?: RequestIni
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: listEmbedsResponseError['data'], status?: number} = new globalThis.Error();
-    const data : listEmbedsResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: listEmbedsResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -315,9 +318,12 @@ export const createEmbed = async (createEmbedBody: CreateEmbedBody, options?: Re
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: createEmbedResponseError['data'], status?: number} = new globalThis.Error();
-    const data : createEmbedResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: createEmbedResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -429,9 +435,12 @@ export const getEmbed = async (embedId: string, options?: RequestInit): Promise<
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: getEmbedResponseError['data'], status?: number} = new globalThis.Error();
-    const data : getEmbedResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: getEmbedResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -580,9 +589,12 @@ export const updateEmbed = async (embedId: string,
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: updateEmbedResponseError['data'], status?: number} = new globalThis.Error();
-    const data : updateEmbedResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: updateEmbedResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -694,9 +706,12 @@ export const deleteEmbed = async (embedId: string, options?: RequestInit): Promi
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: deleteEmbedResponseError['data'], status?: number} = new globalThis.Error();
-    const data : deleteEmbedResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: deleteEmbedResponseSuccess['data'] = body ? JSON.parse(body) : undefined
@@ -808,9 +823,12 @@ export const rotateEmbedToken = async (embedId: string, options?: RequestInit): 
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: rotateEmbedTokenResponseError['data'], status?: number} = new globalThis.Error();
-    const data : rotateEmbedTokenResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: rotateEmbedTokenResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -922,9 +940,12 @@ export const disableEmbed = async (embedId: string, options?: RequestInit): Prom
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: disableEmbedResponseError['data'], status?: number} = new globalThis.Error();
-    const data : disableEmbedResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: disableEmbedResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -1036,9 +1057,12 @@ export const enableEmbed = async (embedId: string, options?: RequestInit): Promi
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: enableEmbedResponseError['data'], status?: number} = new globalThis.Error();
-    const data : enableEmbedResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: enableEmbedResponseSuccess['data'] = body ? JSON.parse(body) : {}

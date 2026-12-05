@@ -6,22 +6,30 @@
  */
 import * as zod from 'zod';
 
+export const saveAiProviderConfigurationBodyTextConnectionIdMin = 1;
 export const saveAiProviderConfigurationBodyTextConnectionIdMax = 100;
 
+export const saveAiProviderConfigurationBodyTextModelIdMin = 1;
 export const saveAiProviderConfigurationBodyTextModelIdMax = 256;
 
 export const saveAiProviderConfigurationBodyTextReasoningEffortDefault = null;
+export const saveAiProviderConfigurationBodyTextReasoningEffortMin = 1;
 export const saveAiProviderConfigurationBodyTextReasoningEffortMax = 100;
 
+export const saveAiProviderConfigurationBodyEmbeddingConnectionIdMin = 1;
 export const saveAiProviderConfigurationBodyEmbeddingConnectionIdMax = 100;
 
+export const saveAiProviderConfigurationBodyEmbeddingModelIdMin = 1;
 export const saveAiProviderConfigurationBodyEmbeddingModelIdMax = 256;
 
+export const saveAiProviderConfigurationBodySmallTextConnectionIdMin = 1;
 export const saveAiProviderConfigurationBodySmallTextConnectionIdMax = 100;
 
+export const saveAiProviderConfigurationBodySmallTextModelIdMin = 1;
 export const saveAiProviderConfigurationBodySmallTextModelIdMax = 256;
 
 export const saveAiProviderConfigurationBodySmallTextReasoningEffortDefault = null;
+export const saveAiProviderConfigurationBodySmallTextReasoningEffortMin = 1;
 export const saveAiProviderConfigurationBodySmallTextReasoningEffortMax = 100;
 
 export const saveAiProviderConfigurationBodyExpectedRevisionMin = 0;
@@ -30,19 +38,19 @@ export const saveAiProviderConfigurationBodyExpectedRevisionMax = 2147483646;
 
 export const SaveAiProviderConfigurationBody = zod.object({
   "text": zod.object({
-  "connectionId": zod.string().min(1).max(saveAiProviderConfigurationBodyTextConnectionIdMax),
-  "modelId": zod.string().min(1).max(saveAiProviderConfigurationBodyTextModelIdMax),
-  "reasoningEffort": zod.string().min(1).max(saveAiProviderConfigurationBodyTextReasoningEffortMax).nullish().default(saveAiProviderConfigurationBodyTextReasoningEffortDefault)
+  "connectionId": zod.string().min(saveAiProviderConfigurationBodyTextConnectionIdMin).max(saveAiProviderConfigurationBodyTextConnectionIdMax),
+  "modelId": zod.string().min(saveAiProviderConfigurationBodyTextModelIdMin).max(saveAiProviderConfigurationBodyTextModelIdMax),
+  "reasoningEffort": zod.string().min(saveAiProviderConfigurationBodyTextReasoningEffortMin).max(saveAiProviderConfigurationBodyTextReasoningEffortMax).nullish().default(saveAiProviderConfigurationBodyTextReasoningEffortDefault)
 }),
   "embedding": zod.object({
-  "connectionId": zod.string().min(1).max(saveAiProviderConfigurationBodyEmbeddingConnectionIdMax),
-  "modelId": zod.string().min(1).max(saveAiProviderConfigurationBodyEmbeddingModelIdMax),
+  "connectionId": zod.string().min(saveAiProviderConfigurationBodyEmbeddingConnectionIdMin).max(saveAiProviderConfigurationBodyEmbeddingConnectionIdMax),
+  "modelId": zod.string().min(saveAiProviderConfigurationBodyEmbeddingModelIdMin).max(saveAiProviderConfigurationBodyEmbeddingModelIdMax),
   "reasoningEffort": zod.null().optional()
 }),
   "smallText": zod.object({
-  "connectionId": zod.string().min(1).max(saveAiProviderConfigurationBodySmallTextConnectionIdMax),
-  "modelId": zod.string().min(1).max(saveAiProviderConfigurationBodySmallTextModelIdMax),
-  "reasoningEffort": zod.string().min(1).max(saveAiProviderConfigurationBodySmallTextReasoningEffortMax).nullish().default(saveAiProviderConfigurationBodySmallTextReasoningEffortDefault)
+  "connectionId": zod.string().min(saveAiProviderConfigurationBodySmallTextConnectionIdMin).max(saveAiProviderConfigurationBodySmallTextConnectionIdMax),
+  "modelId": zod.string().min(saveAiProviderConfigurationBodySmallTextModelIdMin).max(saveAiProviderConfigurationBodySmallTextModelIdMax),
+  "reasoningEffort": zod.string().min(saveAiProviderConfigurationBodySmallTextReasoningEffortMin).max(saveAiProviderConfigurationBodySmallTextReasoningEffortMax).nullish().default(saveAiProviderConfigurationBodySmallTextReasoningEffortDefault)
 }).nullable(),
   "expectedRevision": zod.int().min(saveAiProviderConfigurationBodyExpectedRevisionMin).max(saveAiProviderConfigurationBodyExpectedRevisionMax)
 })

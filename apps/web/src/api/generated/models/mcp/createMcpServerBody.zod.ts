@@ -6,31 +6,35 @@
  */
 import * as zod from 'zod';
 
+export const createMcpServerBodyNameMin = 1;
 export const createMcpServerBodyNameMax = 80;
 
+export const createMcpServerBodyServerOneHeadersMinOne = 1;
 export const createMcpServerBodyServerOneHeadersMaxOne = 4096;
 
+export const createMcpServerBodyServerTwoCommandMin = 1;
 export const createMcpServerBodyServerTwoCommandMax = 512;
 
 export const createMcpServerBodyServerTwoArgsItemMax = 1000;
 
 export const createMcpServerBodyServerTwoArgsMax = 50;
 
+export const createMcpServerBodyServerTwoEnvMinOne = 1;
 export const createMcpServerBodyServerTwoEnvMaxOne = 4096;
 
 
 export const CreateMcpServerBody = zod.object({
-  "name": zod.string().min(1).max(createMcpServerBodyNameMax),
+  "name": zod.string().min(createMcpServerBodyNameMin).max(createMcpServerBodyNameMax),
   "server": zod.union([zod.object({
   "transport": zod.enum(['http']),
   "url": zod.url(),
   "authMode": zod.enum(['none', 'headers']),
-  "headers": zod.record(zod.string(), zod.string().min(1).max(createMcpServerBodyServerOneHeadersMaxOne)).optional()
+  "headers": zod.record(zod.string(), zod.string().min(createMcpServerBodyServerOneHeadersMinOne).max(createMcpServerBodyServerOneHeadersMaxOne)).optional()
 }),zod.object({
   "transport": zod.enum(['stdio']),
-  "command": zod.string().min(1).max(createMcpServerBodyServerTwoCommandMax),
+  "command": zod.string().min(createMcpServerBodyServerTwoCommandMin).max(createMcpServerBodyServerTwoCommandMax),
   "args": zod.array(zod.string().max(createMcpServerBodyServerTwoArgsItemMax)).max(createMcpServerBodyServerTwoArgsMax).optional(),
-  "env": zod.record(zod.string(), zod.string().min(1).max(createMcpServerBodyServerTwoEnvMaxOne)).optional()
+  "env": zod.record(zod.string(), zod.string().min(createMcpServerBodyServerTwoEnvMinOne).max(createMcpServerBodyServerTwoEnvMaxOne)).optional()
 })])
 })
 

@@ -20,7 +20,7 @@ const DISCOVERY_TIMEOUT_MS = 10_000
 
 export type ModelDiscoveryFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 
-export type ModelDiscoveryErrorCode = "unauthorized" | "unreachable" | "rate-limited" | "unsupported" | "provider-error"
+type ModelDiscoveryErrorCode = "unauthorized" | "unreachable" | "rate-limited" | "unsupported" | "provider-error"
 
 export class ModelDiscoveryError extends ApiError {
 	readonly code: ModelDiscoveryErrorCode

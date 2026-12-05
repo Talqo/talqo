@@ -30,7 +30,7 @@ import { useStickyTranscript } from "./lib/use-sticky-transcript"
 
 import "./index.css"
 
-export type EmbeddedWidgetProps = {
+type EmbeddedWidgetProps = {
 	title?: string
 	appearance?: WidgetAppearanceInput
 	/** Preview-only: pins the scheme to whichever tab the operator is editing. */
@@ -41,7 +41,7 @@ export type EmbeddedWidgetProps = {
 	defaultOpen?: boolean
 }
 
-export type ConnectedEmbeddedWidgetProps = EmbeddedWidgetProps & {
+type ConnectedEmbeddedWidgetProps = EmbeddedWidgetProps & {
 	client: ChatClient
 	disposeOnUnmount?: boolean
 	openStateKey?: string

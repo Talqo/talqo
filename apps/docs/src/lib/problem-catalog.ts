@@ -1,6 +1,6 @@
 import type { ProblemCode } from "@talqo/shared/problem-codes"
 
-export type ProblemDefinition = {
+type ProblemDefinition = {
 	code: ProblemCode
 	guidance: string
 	meaning: string
@@ -422,6 +422,5 @@ type UndocumentedCode = Exclude<ProblemCode, (typeof PROBLEMS)[number]["code"]>
 
 // Every problem code the API can emit needs a docs entry. This fails typecheck
 // (instead of a test) when a code is added without documenting it.
-type AssertAllDocumented = UndocumentedCode extends never ? true : ["missing docs for:", UndocumentedCode]
-const allCodesDocumented: AssertAllDocumented = true
-void allCodesDocumented
+type AssertTrue<T extends true> = T
+type _AllCodesDocumented = AssertTrue<UndocumentedCode extends never ? true : ["missing docs for:", UndocumentedCode]>

@@ -114,9 +114,12 @@ export const getStatsOverview = async (params?: GetStatsOverviewParams, options?
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: getStatsOverviewResponseError['data'], status?: number} = new globalThis.Error();
-    const data : getStatsOverviewResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: getStatsOverviewResponseSuccess['data'] = body ? JSON.parse(body) : {}

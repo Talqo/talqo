@@ -1116,14 +1116,14 @@ type ConversationSummary = {
 	startedAt: string
 }
 
-export type ConversationPage = {
+type ConversationPage = {
 	conversations: Array<ConversationSummary>
 	page: number
 	pageSize: number
 	total: number
 }
 
-export type ConversationTranscript = {
+type ConversationTranscript = {
 	agentId: string
 	id: string
 	messages: Array<ChatMessage>

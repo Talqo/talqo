@@ -6,13 +6,14 @@
  */
 import * as zod from 'zod';
 
+export const createInvitationBodyRoleIdsItemMin = 1;
 export const createInvitationBodyRoleIdsItemMax = 128;
 
 export const createInvitationBodyRoleIdsMax = 100;
 
 
 export const CreateInvitationBody = zod.object({
-  "roleIds": zod.array(zod.string().min(1).max(createInvitationBodyRoleIdsItemMax)).max(createInvitationBodyRoleIdsMax)
+  "roleIds": zod.array(zod.string().min(createInvitationBodyRoleIdsItemMin).max(createInvitationBodyRoleIdsItemMax)).max(createInvitationBodyRoleIdsMax)
 })
 
 export type CreateInvitationBody = zod.input<typeof CreateInvitationBody>;

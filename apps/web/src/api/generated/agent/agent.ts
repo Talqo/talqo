@@ -74,7 +74,7 @@ import type {
 
 
 
-const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | undefined>)[]) => {
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
   const seen = new Set<string>();
   const layers: [string, string | readonly string[]][][] = [];
   for (const source of sources.reverse()) {
@@ -83,10 +83,10 @@ const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string 
       ? source.entries()
       : Symbol.iterator in source
         ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
-        : Object.entries<string | readonly string[] | undefined>(source);
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
     const layer: [string, string | readonly string[]][] = [];
     for (const [name, value] of entries) {
-      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, value]);
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
     }
     for (const [name] of layer) seen.add(name.toLowerCase());
     layers.push(layer);
@@ -162,9 +162,12 @@ export const listAgents = async ( options?: RequestInit): Promise<listAgentsResp
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: listAgentsResponseError['data'], status?: number} = new globalThis.Error();
-    const data : listAgentsResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: listAgentsResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -312,9 +315,12 @@ export const createAgent = async (createAgentBody: CreateAgentBody, options?: Re
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: createAgentResponseError['data'], status?: number} = new globalThis.Error();
-    const data : createAgentResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: createAgentResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -426,9 +432,12 @@ export const getAgent = async (agentId: string, options?: RequestInit): Promise<
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: getAgentResponseError['data'], status?: number} = new globalThis.Error();
-    const data : getAgentResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: getAgentResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -582,9 +591,12 @@ export const updateAgent = async (agentId: string,
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: updateAgentResponseError['data'], status?: number} = new globalThis.Error();
-    const data : updateAgentResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: updateAgentResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -701,9 +713,12 @@ export const deleteAgent = async (agentId: string, options?: RequestInit): Promi
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: deleteAgentResponseError['data'], status?: number} = new globalThis.Error();
-    const data : deleteAgentResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: deleteAgentResponseSuccess['data'] = body ? JSON.parse(body) : undefined
@@ -815,9 +830,12 @@ export const listAgentFiles = async (agentId: string, options?: RequestInit): Pr
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: listAgentFilesResponseError['data'], status?: number} = new globalThis.Error();
-    const data : listAgentFilesResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: listAgentFilesResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -973,9 +991,12 @@ formData.append(`file`, uploadAgentFileBody.file);
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: uploadAgentFileResponseError['data'], status?: number} = new globalThis.Error();
-    const data : uploadAgentFileResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: uploadAgentFileResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -1093,9 +1114,12 @@ export const downloadAgentFile = async (agentId: string,
     const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
 
     const err: globalThis.Error & {info?: downloadAgentFileResponseError['data'], status?: number} = new globalThis.Error();
-    const data : downloadAgentFileResponseError['data'] = errorBody ? JSON.parse(errorBody) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = errorBody ? JSON.parse(errorBody) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
@@ -1258,9 +1282,12 @@ export const renameAgentFile = async (agentId: string,
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: renameAgentFileResponseError['data'], status?: number} = new globalThis.Error();
-    const data : renameAgentFileResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: renameAgentFileResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -1379,9 +1406,12 @@ export const deleteAgentFile = async (agentId: string,
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: deleteAgentFileResponseError['data'], status?: number} = new globalThis.Error();
-    const data : deleteAgentFileResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: deleteAgentFileResponseSuccess['data'] = body ? JSON.parse(body) : undefined
@@ -1505,9 +1535,12 @@ export const retryAgentFile = async (agentId: string,
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: retryAgentFileResponseError['data'], status?: number} = new globalThis.Error();
-    const data : retryAgentFileResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: retryAgentFileResponseSuccess['data'] = body ? JSON.parse(body) : undefined

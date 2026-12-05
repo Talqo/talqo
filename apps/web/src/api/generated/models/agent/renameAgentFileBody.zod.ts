@@ -6,11 +6,12 @@
  */
 import * as zod from 'zod';
 
+export const renameAgentFileBodyNameMin = 1;
 export const renameAgentFileBodyNameMax = 255;
 
 
 export const RenameAgentFileBody = zod.object({
-  "name": zod.string().min(1).max(renameAgentFileBodyNameMax)
+  "name": zod.string().min(renameAgentFileBodyNameMin).max(renameAgentFileBodyNameMax)
 })
 
 export type RenameAgentFileBody = zod.input<typeof RenameAgentFileBody>;

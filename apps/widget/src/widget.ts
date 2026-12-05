@@ -16,7 +16,7 @@ import { launcherText } from "./lib/launcher-text"
 import "./launcher.css"
 
 export type MountTarget = string | HTMLElement
-export type ChatClientFactory = (
+type ChatClientFactory = (
 	options: Pick<ChatClientOptions, "apiUrl" | "embedToken" | "getSiteContext" | "tools" | "pageControl">,
 ) => ChatClient
 export type MountOptions = { createClient?: ChatClientFactory; tools?: ChatClientOptions["tools"] }

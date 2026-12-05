@@ -7,6 +7,7 @@
 import * as zod from 'zod';
 import { ClientToolManifest } from './clientToolManifest.zod';
 
+export const chatClientFrameV1OneTextMin = 1;
 
 export const chatClientFrameV1ThreeToolCallIdMax = 256;
 
@@ -21,7 +22,7 @@ export const ChatClientFrameV1 = zod.union([zod.object({
   "type": zod.enum(['start']),
   "credential": zod.uuid(),
   "requestId": zod.uuid(),
-  "text": zod.string().min(1),
+  "text": zod.string().min(chatClientFrameV1OneTextMin),
   "tools": ClientToolManifest,
   "pageSession": zod.uuid().optional()
 }),zod.object({

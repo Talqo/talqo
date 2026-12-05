@@ -275,7 +275,7 @@ export type SeededAttempt = {
 	createdAt: Date
 }
 
-export type PlannedRows = {
+type PlannedRows = {
 	conversations: Array<typeof conversation.$inferInsert & { createdAt: Date }>
 	attempts: Array<typeof generationAttempt.$inferInsert & { usageRecordedAt: Date }>
 	messages: Array<typeof message.$inferInsert & { createdAt: Date }>

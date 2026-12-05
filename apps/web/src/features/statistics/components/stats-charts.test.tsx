@@ -18,11 +18,14 @@ const originalResizeObserver = globalThis.ResizeObserver
 let host: HTMLDivElement
 let root: Root
 
-// Recharts needs a measured container; happy-dom has no layout engine.
+// Recharts needs a measured container; happy-dom has no layout engine, so the
+// observer also fakes the layout size Recharts reads from the element.
 class MeasuredResizeObserver {
 	constructor(private readonly callback: ResizeObserverCallback) {}
 
 	observe(target: Element) {
+		Object.defineProperty(target, "clientWidth", { configurable: true, value: 800 })
+		Object.defineProperty(target, "clientHeight", { configurable: true, value: 280 })
 		this.callback([{ target, contentRect: { width: 800, height: 280 } } as ResizeObserverEntry], this)
 	}
 
