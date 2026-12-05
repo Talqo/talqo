@@ -6,6 +6,7 @@
  */
 import * as zod from 'zod';
 
+export const createAiProviderConnectionBodyNameMin = 1;
 export const createAiProviderConnectionBodyNameMax = 100;
 
 export const createAiProviderConnectionBodySettingsMaxOne = 2048;
@@ -18,7 +19,7 @@ export const createAiProviderConnectionBodyCredentialsMaxOne = 4096;
 
 
 export const CreateAiProviderConnectionBody = zod.object({
-  "name": zod.string().min(1).max(createAiProviderConnectionBodyNameMax),
+  "name": zod.string().min(createAiProviderConnectionBodyNameMin).max(createAiProviderConnectionBodyNameMax),
   "providerId": zod.enum(['openai', 'anthropic', 'google', 'mistral', 'azure', 'amazon-bedrock', 'opencode-go', 'openai-compatible']),
   "authMode": zod.enum(['static', 'deployment-identity']),
   "settings": zod.record(zod.string(), zod.string().max(createAiProviderConnectionBodySettingsMaxOne)),

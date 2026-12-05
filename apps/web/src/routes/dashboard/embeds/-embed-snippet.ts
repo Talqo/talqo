@@ -1,4 +1,4 @@
-export type EmbedConfig = {
+type EmbedConfig = {
 	/** Emitted only when the API is not served from the widget script's own origin. */
 	apiOrigin?: string
 	embedToken: string

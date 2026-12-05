@@ -114,8 +114,8 @@ function serverOf(draft: ConnectionDraft, stored?: StoredSecrets) {
 	}
 }
 
-export type CreateResult = { ok: true; body: CreateMcpServerBody } | { ok: false; reason: DraftReason }
-export type UpdateResult = { ok: true; body: UpdateMcpServerBody } | { ok: false; reason: DraftReason }
+type CreateResult = { ok: true; body: CreateMcpServerBody } | { ok: false; reason: DraftReason }
+type UpdateResult = { ok: true; body: UpdateMcpServerBody } | { ok: false; reason: DraftReason }
 
 /**
  * Rows are added empty, so untouched rows never block saving. A value without a name goes nowhere

@@ -7,7 +7,7 @@ import pino from "pino"
 const MIN_CLIENT_ERROR_STATUS = 400
 const MIN_SERVER_ERROR_STATUS = 500
 
-export type WideEventLog = {
+type WideEventLog = {
 	flush(): void
 	write(event: WideEvent): void
 }

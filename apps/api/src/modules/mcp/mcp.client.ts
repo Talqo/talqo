@@ -53,7 +53,7 @@ function secretsOf(
 	)
 }
 
-export type McpConnectOptions = {
+type McpConnectOptions = {
 	signal?: AbortSignal
 	vault: Vault
 }

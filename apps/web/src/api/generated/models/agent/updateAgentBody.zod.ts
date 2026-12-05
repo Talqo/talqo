@@ -6,25 +6,29 @@
  */
 import * as zod from 'zod';
 
+export const updateAgentBodyNameMin = 1;
 export const updateAgentBodyNameMax = 100;
 
+export const updateAgentBodySystemPromptMin = 1;
 export const updateAgentBodySystemPromptMax = 20000;
 
+export const updateAgentBodyPageControlApprovalInstructionsMin = 1;
 export const updateAgentBodyPageControlApprovalInstructionsMax = 2000;
 
+export const updateAgentBodyWordBlacklistItemMin = 1;
 export const updateAgentBodyWordBlacklistItemMax = 100;
 
 export const updateAgentBodyWordBlacklistMax = 100;
 
 
 export const UpdateAgentBody = zod.object({
-  "name": zod.string().min(1).max(updateAgentBodyNameMax),
-  "systemPrompt": zod.string().min(1).max(updateAgentBodySystemPromptMax),
+  "name": zod.string().min(updateAgentBodyNameMin).max(updateAgentBodyNameMax),
+  "systemPrompt": zod.string().min(updateAgentBodySystemPromptMin).max(updateAgentBodySystemPromptMax),
   "pageControl": zod.object({
   "enabled": zod.boolean(),
-  "approvalInstructions": zod.string().min(1).max(updateAgentBodyPageControlApprovalInstructionsMax)
+  "approvalInstructions": zod.string().min(updateAgentBodyPageControlApprovalInstructionsMin).max(updateAgentBodyPageControlApprovalInstructionsMax)
 }).optional(),
-  "wordBlacklist": zod.array(zod.string().min(1).max(updateAgentBodyWordBlacklistItemMax)).max(updateAgentBodyWordBlacklistMax)
+  "wordBlacklist": zod.array(zod.string().min(updateAgentBodyWordBlacklistItemMin).max(updateAgentBodyWordBlacklistItemMax)).max(updateAgentBodyWordBlacklistMax)
 })
 
 export type UpdateAgentBody = zod.input<typeof UpdateAgentBody>;

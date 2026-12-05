@@ -114,7 +114,7 @@ import type {
 
 
 
-const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | undefined>)[]) => {
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
   const seen = new Set<string>();
   const layers: [string, string | readonly string[]][][] = [];
   for (const source of sources.reverse()) {
@@ -123,10 +123,10 @@ const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string 
       ? source.entries()
       : Symbol.iterator in source
         ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
-        : Object.entries<string | readonly string[] | undefined>(source);
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
     const layer: [string, string | readonly string[]][] = [];
     for (const [name, value] of entries) {
-      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, value]);
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
     }
     for (const [name] of layer) seen.add(name.toLowerCase());
     layers.push(layer);
@@ -192,9 +192,12 @@ export const getSetupStatus = async ( options?: RequestInit): Promise<getSetupSt
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: getSetupStatusResponseError['data'], status?: number} = new globalThis.Error();
-    const data : getSetupStatusResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: getSetupStatusResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -337,9 +340,12 @@ export const bootstrapAdmin = async (bootstrapAdminBody: BootstrapAdminBody, opt
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: bootstrapAdminResponseError['data'], status?: number} = new globalThis.Error();
-    const data : bootstrapAdminResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: bootstrapAdminResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -461,9 +467,12 @@ export const createInvitation = async (createInvitationBody?: CreateInvitationBo
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: createInvitationResponseError['data'], status?: number} = new globalThis.Error();
-    const data : createInvitationResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: createInvitationResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -580,9 +589,12 @@ export const redeemInvitation = async (redeemInvitationBody: RedeemInvitationBod
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: redeemInvitationResponseError['data'], status?: number} = new globalThis.Error();
-    const data : redeemInvitationResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: redeemInvitationResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -689,9 +701,12 @@ export const getMyPermissions = async ( options?: RequestInit): Promise<getMyPer
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: getMyPermissionsResponseError['data'], status?: number} = new globalThis.Error();
-    const data : getMyPermissionsResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: getMyPermissionsResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -824,9 +839,12 @@ export const getMyRoles = async ( options?: RequestInit): Promise<getMyRolesResp
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: getMyRolesResponseError['data'], status?: number} = new globalThis.Error();
-    const data : getMyRolesResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: getMyRolesResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -959,9 +977,12 @@ export const listUsers = async ( options?: RequestInit): Promise<listUsersRespon
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: listUsersResponseError['data'], status?: number} = new globalThis.Error();
-    const data : listUsersResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: listUsersResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -1110,9 +1131,12 @@ export const resetUserPassword = async (userId: string,
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: resetUserPasswordResponseError['data'], status?: number} = new globalThis.Error();
-    const data : resetUserPasswordResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: resetUserPasswordResponseSuccess['data'] = body ? JSON.parse(body) : undefined
@@ -1229,9 +1253,12 @@ export const deleteUser = async (userId: string, options?: RequestInit): Promise
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: deleteUserResponseError['data'], status?: number} = new globalThis.Error();
-    const data : deleteUserResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: deleteUserResponseSuccess['data'] = body ? JSON.parse(body) : undefined
@@ -1338,9 +1365,12 @@ export const listGrantablePermissions = async ( options?: RequestInit): Promise<
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: listGrantablePermissionsResponseError['data'], status?: number} = new globalThis.Error();
-    const data : listGrantablePermissionsResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: listGrantablePermissionsResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -1473,9 +1503,12 @@ export const listRoles = async ( options?: RequestInit): Promise<listRolesRespon
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: listRolesResponseError['data'], status?: number} = new globalThis.Error();
-    const data : listRolesResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: listRolesResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -1623,9 +1656,12 @@ export const createRole = async (createRoleBody: CreateRoleBody, options?: Reque
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: createRoleResponseError['data'], status?: number} = new globalThis.Error();
-    const data : createRoleResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: createRoleResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -1737,9 +1773,12 @@ export const listRoleAgents = async (roleId: string, options?: RequestInit): Pro
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: listRoleAgentsResponseError['data'], status?: number} = new globalThis.Error();
-    const data : listRoleAgentsResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: listRoleAgentsResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -1885,9 +1924,12 @@ export const setRoleAgentAccess = async (roleId: string,
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: setRoleAgentAccessResponseError['data'], status?: number} = new globalThis.Error();
-    const data : setRoleAgentAccessResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: setRoleAgentAccessResponseSuccess['data'] = body ? JSON.parse(body) : undefined
@@ -2001,9 +2043,12 @@ export const removeRoleAgentAccess = async (roleId: string,
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: removeRoleAgentAccessResponseError['data'], status?: number} = new globalThis.Error();
-    const data : removeRoleAgentAccessResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: removeRoleAgentAccessResponseSuccess['data'] = body ? JSON.parse(body) : undefined
@@ -2131,9 +2176,12 @@ export const updateRole = async (roleId: string,
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: updateRoleResponseError['data'], status?: number} = new globalThis.Error();
-    const data : updateRoleResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: updateRoleResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -2250,9 +2298,12 @@ export const deleteRole = async (roleId: string, options?: RequestInit): Promise
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: deleteRoleResponseError['data'], status?: number} = new globalThis.Error();
-    const data : deleteRoleResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: deleteRoleResponseSuccess['data'] = body ? JSON.parse(body) : undefined
@@ -2375,9 +2426,12 @@ export const assignUserRoles = async (userId: string,
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: assignUserRolesResponseError['data'], status?: number} = new globalThis.Error();
-    const data : assignUserRolesResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: assignUserRolesResponseSuccess['data'] = body ? JSON.parse(body) : {}

@@ -3,7 +3,7 @@ import * as conversationService from "@/modules/conversation/conversation.servic
 import * as roles from "@/modules/roles/roles.service.ts"
 import * as usageService from "@/modules/usage/usage.service.ts"
 
-export type StatsOverviewQuery = {
+type StatsOverviewQuery = {
 	days: number | "all"
 }
 
@@ -39,7 +39,7 @@ type StatsDailySeries = {
 	totals: StatsOverview["totals"]
 }
 
-export type StatsOverview = {
+type StatsOverview = {
 	active: Array<StatsActiveConversations>
 	activeWindowMinutes: number
 	agentDaily: Array<StatsAgentDailyPoint>

@@ -4,9 +4,9 @@ import { and, asc, eq, ne } from "drizzle-orm"
 import { session, user } from "./identity.schema.ts"
 
 export type User = typeof user.$inferSelect
-export type NewUser = typeof user.$inferInsert
-export type Session = typeof session.$inferSelect
-export type NewSession = typeof session.$inferInsert
+type NewUser = typeof user.$inferInsert
+type Session = typeof session.$inferSelect
+type NewSession = typeof session.$inferInsert
 
 export async function insertUser(values: NewUser): Promise<User> {
 	const [row] = await db.insert(user).values(values).returning()

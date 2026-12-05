@@ -86,7 +86,7 @@ import type {
 
 
 
-const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | undefined>)[]) => {
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
   const seen = new Set<string>();
   const layers: [string, string | readonly string[]][][] = [];
   for (const source of sources.reverse()) {
@@ -95,10 +95,10 @@ const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string 
       ? source.entries()
       : Symbol.iterator in source
         ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
-        : Object.entries<string | readonly string[] | undefined>(source);
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
     const layer: [string, string | readonly string[]][] = [];
     for (const [name, value] of entries) {
-      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, value]);
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
     }
     for (const [name] of layer) seen.add(name.toLowerCase());
     layers.push(layer);
@@ -199,9 +199,12 @@ export const listAiProviders = async ( options?: RequestInit): Promise<listAiPro
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: listAiProvidersResponseError['data'], status?: number} = new globalThis.Error();
-    const data : listAiProvidersResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: listAiProvidersResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -359,9 +362,12 @@ export const listAiProviderConnections = async ( options?: RequestInit): Promise
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: listAiProviderConnectionsResponseError['data'], status?: number} = new globalThis.Error();
-    const data : listAiProviderConnectionsResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: listAiProviderConnectionsResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -519,9 +525,12 @@ export const createAiProviderConnection = async (createAiProviderConnectionBody:
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: createAiProviderConnectionResponseError['data'], status?: number} = new globalThis.Error();
-    const data : createAiProviderConnectionResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: createAiProviderConnectionResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -654,9 +663,12 @@ export const updateAiProviderConnection = async (connectionId: string,
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: updateAiProviderConnectionResponseError['data'], status?: number} = new globalThis.Error();
-    const data : updateAiProviderConnectionResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: updateAiProviderConnectionResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -789,9 +801,12 @@ export const deleteAiProviderConnection = async (connectionId: string,
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: deleteAiProviderConnectionResponseError['data'], status?: number} = new globalThis.Error();
-    const data : deleteAiProviderConnectionResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: deleteAiProviderConnectionResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -923,9 +938,12 @@ export const getAiProviderConfiguration = async ( options?: RequestInit): Promis
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: getAiProviderConfigurationResponseError['data'], status?: number} = new globalThis.Error();
-    const data : getAiProviderConfigurationResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: getAiProviderConfigurationResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -1083,9 +1101,12 @@ export const saveAiProviderConfiguration = async (saveAiProviderConfigurationBod
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: saveAiProviderConfigurationResponseError['data'], status?: number} = new globalThis.Error();
-    const data : saveAiProviderConfigurationResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: saveAiProviderConfigurationResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -1217,9 +1238,12 @@ export const discoverAiProviderModels = async (connectionId: string, options?: R
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: discoverAiProviderModelsResponseError['data'], status?: number} = new globalThis.Error();
-    const data : discoverAiProviderModelsResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: discoverAiProviderModelsResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -1351,9 +1375,12 @@ export const testAiProviderConfiguration = async (testAiProviderConfigurationBod
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: testAiProviderConfigurationResponseError['data'], status?: number} = new globalThis.Error();
-    const data : testAiProviderConfigurationResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: testAiProviderConfigurationResponseSuccess['data'] = body ? JSON.parse(body) : {}

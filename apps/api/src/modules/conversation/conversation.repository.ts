@@ -87,7 +87,7 @@ export type AcceptedGenerationAttempt = {
 // Control-flow signal for the acceptance retry loop, not mapped to an HTTP response.
 export class StaleHistoryRepositoryError extends Error {}
 
-export type HistorySnapshot = {
+type HistorySnapshot = {
 	latestCompletedMessageId: string | null
 	messages: Array<StoredMessage>
 	revision: number
@@ -709,7 +709,7 @@ export async function pruneDailyCounters(): Promise<void> {
 	)
 }
 
-export type AgentDailyCount = {
+type AgentDailyCount = {
 	agentId: string
 	count: number
 	date: string
@@ -746,7 +746,7 @@ export async function getDailyMessageCountsByAgent(
 		.orderBy(conversation.agentId, messageDay)
 }
 
-export type AgentConversationCount = {
+type AgentConversationCount = {
 	agentId: string
 	count: number
 }
@@ -765,7 +765,7 @@ export async function getActiveConversationCountsByAgent(
 		.orderBy(conversation.agentId)
 }
 
-export type ConversationSummaryRow = {
+type ConversationSummaryRow = {
 	agentId: string
 	createdAt: Date
 	messageCount: number

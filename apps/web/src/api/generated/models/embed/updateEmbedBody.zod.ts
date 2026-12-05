@@ -6,7 +6,9 @@
  */
 import * as zod from 'zod';
 
+export const updateEmbedBodyAgentIdMin = 1;
 
+export const updateEmbedBodyNameMin = 1;
 export const updateEmbedBodyNameMax = 80;
 
 export const updateEmbedBodyAppearanceLightPrimaryRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
@@ -21,8 +23,8 @@ export const updateEmbedBodyAppearanceDarkSurfaceRegExp = new RegExp('^#[0-9a-fA
 export const updateEmbedBodyAppearanceDarkTextRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 
 export const UpdateEmbedBody = zod.object({
-  "agentId": zod.string().min(1),
-  "name": zod.string().min(1).max(updateEmbedBodyNameMax),
+  "agentId": zod.string().min(updateEmbedBodyAgentIdMin),
+  "name": zod.string().min(updateEmbedBodyNameMin).max(updateEmbedBodyNameMax),
   "appearance": zod.object({
   "light": zod.object({
   "primary": zod.string().regex(updateEmbedBodyAppearanceLightPrimaryRegExp),

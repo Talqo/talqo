@@ -33,7 +33,7 @@ import { createProviderModel } from "./ai-provider.models.ts"
 import { getProviderDefinition, PROVIDER_DEFINITIONS } from "./ai-provider.registry.ts"
 
 export type { AiProviderId } from "./ai-provider.registry.ts"
-export type ToolIdentity = { serverName: string; toolName: string; source?: "client" | "mcp" }
+type ToolIdentity = { serverName: string; toolName: string; source?: "client" | "mcp" }
 export type ToolEvent =
 	| { identity: ToolIdentity; toolCallId: string; toolName: string; input: unknown; type: "tool-start" }
 	| {
@@ -45,7 +45,7 @@ export type ToolEvent =
 			type: "tool-end"
 	  }
 export type ToolBinding = { names: Map<string, ToolIdentity>; tools: ToolSet }
-export type PrepareTextOperationInput = {
+type PrepareTextOperationInput = {
 	maxOutputTokens: number
 	messages: Array<ModelMessage>
 	sessionId: string

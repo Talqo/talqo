@@ -305,7 +305,7 @@ describe("AI provider service", () => {
 		try {
 			const operation = await toolOperation(service, `${provider.url.origin}/v1`)
 			const events: Array<ToolEvent> = []
-			for await (const event of operation.invoke(
+			for await (const _ of operation.invoke(
 				new AbortController().signal,
 				{
 					names: new Map([["lookup", { serverName: "Shop", toolName: "lookup" }]]),
@@ -322,7 +322,7 @@ describe("AI provider service", () => {
 					events.push(toolEvent)
 				},
 			)) {
-				void event
+				// Drain the stream so the tool callback runs.
 			}
 			expect(events).toEqual([
 				{
@@ -376,11 +376,12 @@ describe("AI provider service", () => {
 					sessionId: "conversation-id",
 					timeoutMs: 30_000,
 				})
-				for await (const event of operation.invoke(new AbortController().signal, {
+				for await (const _ of operation.invoke(new AbortController().signal, {
 					names: new Map([[toolName, { source: "client", serverName: "", toolName }]]),
 					tools: { [toolName]: tool({ inputSchema: z.object({}), execute: async () => ({ ok: true }) }) },
-				}))
-					void event
+				})) {
+					// Drain the stream so the provider counts the call.
+				}
 				expect(calls).toBe(limit)
 			} finally {
 				await provider.stop(true)

@@ -126,9 +126,12 @@ export const listConversations = async (params?: ListConversationsParams, option
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: listConversationsResponseError['data'], status?: number} = new globalThis.Error();
-    const data : listConversationsResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: listConversationsResponseSuccess['data'] = body ? JSON.parse(body) : {}
@@ -271,9 +274,12 @@ export const getConversation = async (conversationId: string, options?: RequestI
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: getConversationResponseError['data'], status?: number} = new globalThis.Error();
-    const data : getConversationResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: getConversationResponseSuccess['data'] = body ? JSON.parse(body) : {}

@@ -161,7 +161,7 @@ describe("wide events", () => {
 	})
 
 	it("ignores annotation and deferral outside a wide-event request", async () => {
-		expect(() => annotate({} as Parameters<typeof annotate>[0], { "user.id": "operator" })).not.toThrow()
-		expect(() => deferWideEvent({} as Parameters<typeof deferWideEvent>[0], Promise.resolve())).not.toThrow()
+		expect(() => annotate({} as unknown as Parameters<typeof annotate>[0], { "user.id": "operator" })).not.toThrow()
+		expect(() => deferWideEvent({} as unknown as Parameters<typeof deferWideEvent>[0], Promise.resolve())).not.toThrow()
 	})
 })

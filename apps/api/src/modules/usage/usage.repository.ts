@@ -49,7 +49,7 @@ type DailyUsageTotals = {
 	outputTokens: number
 }
 
-export type AgentDailyUsageTotals = DailyUsageTotals & {
+type AgentDailyUsageTotals = DailyUsageTotals & {
 	agentId: string
 }
 

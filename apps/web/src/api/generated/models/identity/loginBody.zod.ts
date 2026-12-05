@@ -6,14 +6,16 @@
  */
 import * as zod from 'zod';
 
+export const loginBodyUsernameMin = 1;
 export const loginBodyUsernameMax = 128;
 
+export const loginBodyPasswordMin = 1;
 export const loginBodyPasswordMax = 128;
 
 
 export const LoginBody = zod.object({
-  "username": zod.string().min(1).max(loginBodyUsernameMax),
-  "password": zod.string().min(1).max(loginBodyPasswordMax)
+  "username": zod.string().min(loginBodyUsernameMin).max(loginBodyUsernameMax),
+  "password": zod.string().min(loginBodyPasswordMin).max(loginBodyPasswordMax)
 })
 
 export type LoginBody = zod.input<typeof LoginBody>;

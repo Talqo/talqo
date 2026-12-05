@@ -130,7 +130,7 @@ describe("api", () => {
 			expect(
 				await handleError(
 					carriedError(() => carried),
-					{} as Context,
+					{} as unknown as Context,
 				),
 			).toBe(carried)
 		})

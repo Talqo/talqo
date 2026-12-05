@@ -26,7 +26,7 @@ export type Embed = {
 	name: string
 }
 
-export type EmbedConfig = {
+type EmbedConfig = {
 	pageControl: { enabled: boolean }
 	appearance: WidgetAppearance
 	isAvailable: boolean
