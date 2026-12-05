@@ -33,7 +33,8 @@ Read the matching reference before acting, not after:
 ## Reproduction and test effectiveness
 
 - Add feasible bug regression coverage, including in previously untested code. Run it against defective behavior and the fix when feasible, using an isolated checkout if implementation already exists.
-- Check a passing test against realistic faulty behavior.
+- Confirm why the test fails. A setup error or unrelated assertion does not demonstrate that it catches the defect. If the test already passes on the unfixed version, check the trigger and assertion before claiming coverage.
+- When starting with a failing test, make the smallest complete change that satisfies the contract. Rerun the focused test, then refactor with it passing. Keep existing implementation work and use a baseline revision or controlled fault to check a test written afterward.
 - Report unavailable failure evidence. Do not claim an unobserved reproduction or demonstrated regression protection.
 
 ## Verify and report

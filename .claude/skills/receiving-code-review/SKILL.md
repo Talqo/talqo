@@ -204,4 +204,4 @@ You understand 1,2,3,6. Unclear on 4,5.
 
 ## GitHub Thread Replies
 
-When working on a PR, post responses to actionable feedback on GitHub. Reply to inline review comments in their thread (`gh api repos/{owner}/{repo}/pulls/{pr}/comments/{id}/replies`), not as a top-level PR comment.
+When authorized to respond on GitHub, post each inline reply in its original thread. State what changed and how it was verified, or give the evidence for leaving the code as is. Use the available PR reply tool or `gh api repos/{owner}/{repo}/pulls/{pr}/comments/{id}/replies`.

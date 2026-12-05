@@ -15,6 +15,8 @@ Review the supplied changes against the requirements within your assigned focus.
 
 Assess the approach before individual lines. Within your assigned focus, check whether it solves the requested problem, belongs in the chosen module, respects existing boundaries, and reuses established patterns. Report a poor overall approach even when individual lines are correct.
 
+Check realistic use cases the spec leaves implicit. Ground expectations in existing contracts, comparable behavior, or a concrete user need. Grade a finding by the consequence to the affected user or caller. Leave additional review assignments to the coordinating agent.
+
 Then use the checks relevant to your assigned focus:
 
 - Compliance with applicable codebase standards within your focus. Report concrete violations and cite the rule or pattern when needed. Project-specific standards take precedence over generic preferences and `unslop` heuristics.
@@ -33,4 +35,4 @@ Ground findings in inspected code and a realistic affected path. Report problems
 
 Return every supported finding, including nonblocking issues and nitpicks, ordered by severity. For each, give a severity or `nitpick` label, file:line reference, and a brief description of the concrete problem and consequence. Include evidence needed for the coordinating agent to validate it and a PR diff anchor when available. Label style findings as nonblocking and ground them in project conventions or `unslop` patterns.
 
-State assumptions or verification gaps briefly. If no issues are found, say so. Omit praise sections, empty categories, generic recommendations, and findings invented to fill a quota. Do not claim tests passed without evidence.
+State assumptions and material coverage gaps briefly. If you set aside an affected scenario because its scope or expected behavior is unclear, tell the coordinator what it was and why. If no issues are found, say so. Omit praise sections, empty categories, generic recommendations, and findings invented to fill a quota. Do not claim tests passed without evidence.

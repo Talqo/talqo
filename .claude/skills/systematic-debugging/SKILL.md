@@ -41,10 +41,8 @@ Follow the phases in order, returning to investigation when evidence contradicts
    - Note line numbers, file paths, error codes
 
 2. **Reproduce Consistently**
-   - Can you trigger it reliably?
-   - What are the exact steps?
-   - Does it happen every time?
-   - If not reproducible → gather more data, don't guess
+   - Record the affected version, relevant environment and starting state, exact steps, expected result, and observed failure.
+   - For intermittent failures, record when it reproduces and which conditions change its frequency. Gather more evidence if the failure cannot be triggered on demand.
 
 3. **Check Recent Changes**
    - What changed that could cause this?
@@ -118,9 +116,8 @@ Follow the phases in order, returning to investigation when evidence contradicts
    - Be specific, not vague
 
 2. **Test Minimally**
-   - Make the SMALLEST possible change to test hypothesis
-   - One variable at a time
-   - Don't fix multiple things at once
+   - Identify what observation would support the hypothesis and what would rule it out.
+   - Change one relevant variable at a time. Use an isolated test or temporary probe where possible.
 
 3. **Verify Before Continuing**
    - Did it work? Yes → Phase 4
@@ -153,11 +150,10 @@ Follow the phases in order, returning to investigation when evidence contradicts
    - Do not duplicate checks through internal pass-through calls or add test-environment branches to production without a concrete safety requirement. Prefer fixture isolation and test-harness guards for test-only risks.
 
 3. **Verify Fix**
-   - Test passes now?
-   - No other tests broken?
-   - Issue actually resolved?
+   - Run the original failing scenario under the same conditions. Confirm the expected behavior and run nearby checks for side effects.
    - Where feasible, verify the original reproduction fails before the fix and passes after it; test each distinct retained safety requirement, not every call layer. Do not claim a reproduction or regression check that was not observed.
    - Remove temporary diagnostics and confirm no sensitive data remains in retained logs or artifacts.
+   - Record what ran, what passed, and which affected conditions you could not verify.
 
 4. **If Fix Doesn't Work**
    - Return to Phase 1 with the new evidence rather than stacking speculative fixes.

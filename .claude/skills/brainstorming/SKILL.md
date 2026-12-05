@@ -1,91 +1,55 @@
 ---
 name: brainstorming
-description: Use for uncertain features, consequential design decisions, or substantial work needing a design boundary. Classify spikes, bounded changes, and architectural work before selecting its process.
+description: Use for uncertain features, consequential design decisions, or new projects. Resolve intent, compare approaches, and get approval on a short design for a small change or a builder-reviewed design for a project.
 ---
 
-# Brainstorming Ideas Into Designs
+# Brainstorming
 
-Resolve the intent and design the smallest useful implementation. Match the artifact to the path; do not use process as a substitute for resolving ambiguity.
+Find out what the user wants and why before choosing how to build it. Do quick, fully specified tasks directly. For nontrivial design work, read the files, specs, plans, prior decisions, and relevant code before asking questions.
 
-Scale process to project size and risk. For a small discussion, work through the stages without creating tracking artifacts.
+## Start the conversation
 
-## Choosing A Path
+- For a detailed request, briefly reflect the goal, who it is for, and what the existing project tells you about the change. Surface any conflict or constraint that could change the request. Invite corrections.
+- If the reason is missing, ask why first. Use one open question in the user's terms, without offering example answers.
+- Once you know why, ask only about an unresolved decision whose answer changes what gets built. Ask one question at a time. When the choices are known, describe them in concrete terms, explain the tradeoffs, and recommend one.
+- When a small change has a clear goal and one sensible approach, present the short design in the first substantive message and ask for approval. Approval covers the approach and the design shown.
+- If the user asked to brainstorm, continue the discussion. If brainstorming was inferred, let them opt out. When they do, state any material assumption and proceed through the project's usual workflow.
 
-Classify the work before detailed design and state the classification so the user can correct it:
+## Develop the design
 
-| Path | Use when | Deliverable |
-|---|---|---|
-| **Spike** | The question is feasibility or discovery, and the output is a recommendation rather than kept code. | Approved probe and reported findings. |
-| **Bounded** | The request changes a well-understood existing flow and has low implementation risk. | Short design in chat, explicit approval, direct implementation. |
-| **Architectural** | The request creates a new project or subsystem, changes cross-component interfaces, or affects behavior consumers depend on. | Reviewed design, written spec when requested or required, and an implementation plan for substantial work. |
+- Ask about concrete scenarios, including what success looks like and what would make the result unacceptable even if it worked technically. Look further into the project whenever evidence could resolve a question, and report findings that affect the design.
+- Decide routine process details yourself, including where to write the design and how to present it. When the user delegates technical decisions, choose defaults that fit the project and identify them as your proposals.
+- Play back the design in parts as they become clear. State the agreed intent and behavior, label choices you filled in, and invite corrections before moving to the next part.
+- Put a text sketch next to a decision about a screen, layout, or flow when it helps. If the user needs to choose by comparing visuals, offer a preview when that choice comes up. If they accept, use the environment's preview tools for mockups, diagrams, or disposable prototypes. Keep requirements and tradeoffs in the conversation.
+- Offer a focused, disposable spike when it would answer a feasibility question. Get approval for the probe, report what it taught you, and return to design. Treat keeping the spike as a new implementation decision.
 
-If implementation exposes hidden complexity, stop and reclassify upward. Do not silently continue under a lighter path.
+Once the intent is clear, lay out the plausible approaches in their own message before documenting the design. Explain how each would actually work in the project, what it trades off, and which you recommend. Look for existing capabilities and patterns you can reuse. Ask for a choice when it belongs to the user. When they have delegated the choice, state your decision. If only one approach is viable, explain why. The first-message short design can cover both the choice and design when nothing material is open.
 
-## Design Gate
+## Write the design
 
-Read-only exploration is allowed before approval. Do not implement until the selected path's approval is complete:
+After settling the approach, say whether the work calls for a short design or a full design. Let the user correct the scope. Revisit it if new complexity appears. Split independent projects and agree on their order before designing them individually.
 
-- **Spike:** approve the question and investigation plan.
-- **Bounded:** approve the short in-chat design.
-- **Architectural:** approve the discussed design and the written spec or plan where one is used.
+Record the intent, goals, exclusions, outcomes to avoid, constraints, approaches and tradeoffs, the chosen approach, agreed behavior, and decisions left to the builder.
 
-Approval applies to the artifact presented, not to later artifacts that do not yet exist. An explicit request to implement the same approach described in that artifact is approval; do not restart the workflow.
+- For a small change, cover the relevant points briefly and take the short design straight to the user. The approved conversation is sufficient unless the user or project requires a spec file.
+- For a new project or a substantial architectural change, write a full design that someone familiar with the domain can work from. Include acceptance criteria, affected interfaces, data flow, compatibility, failure behavior, and verification where relevant. Follow Talqo’s architecture guide and keep module ownership and consumer contracts explicit.
 
-## Understanding The Idea
+When creating a spec file, follow the user's or project's convention. Talqo’s default is `docs/specs/YYYY-MM-DD-<topic>-design.md`. Commit only with authorization.
 
-- Inspect relevant code, docs, tests, and recent changes before asking questions the project can answer.
-- Assess scope independently of apparent simplicity. If requirements are unclear or independent subsystems are bundled together, clarify or decompose before implementing.
-- Ask one focused question at a time when the answer materially affects behavior, scope, interfaces, compatibility, permissions, or acceptance criteria.
-- Prefer multiple-choice questions with a recommendation; allow a differently framed answer.
-- Establish the user, purpose, success criteria, and relevant operational, data, and platform constraints.
-- Distinguish explicit requirements from assumptions. Mark material unknowns rather than converting guesses into decisions.
+## Builder check for a full design
 
-## Exploring Approaches
+Use [the builder check prompt](builder-check-prompt.md) before sharing a full written design for approval. When delegation is available and authorized, tell the user that an independent reviewer may surface one round of questions. Give a fresh reviewer the domain and document path and wait for the review. Otherwise, check the draft from the same perspective yourself.
 
-- Offer two or three approaches for genuine choices; do not manufacture alternatives for a settled or straightforward task.
-- Lead with the recommended approach and explain why it fits requirements and existing code.
-- Compare behavior, failure modes, maintenance cost, and reversibility, not merely implementation effort.
-- Apply YAGNI without removing required behavior. Treat capability removal and public-interface changes as product decisions requiring approval.
+Process the returned questions in this order:
 
-## Presenting The Design
+1. If the conversation or project already answers a question, put the answer in the design.
+2. If a builder could settle it without materially changing what gets built, settle it and record it as your decision.
+3. If only the user can answer and the answer changes the build, ask the remaining questions once in a single message, most important first.
 
-- Scale detail to complexity. A bounded design may be one paragraph; an architectural design may need architecture, data flow, error handling, and tests.
-- Explain boundaries, failure behavior, verification, and compatibility risks that matter to the decision. Omit empty sections.
-- Check agreement at decision boundaries rather than after every sentence.
-- Revise the design when feedback exposes an incorrect assumption; do not preserve a discarded approach for ceremony.
+Update the design from the answers. Share the document with a short list of the decisions you made so the user can review those points. Ask them to approve the written design.
 
-## Architectural Design For Isolation And Clarity
+## Approval and implementation
 
-- Give units a clear purpose, explicit interface, and understandable dependencies.
-- Verify that contracts can be understood without reading internals and can change without surprising consumers.
-- Choose boundaries that carry meaningful responsibility. More files or smaller functions are not inherently better.
-- Keep domain rules and duplicated knowledge in one source of truth without coupling unrelated concepts because their code looks similar.
+Wait for approval of the short or full design before implementing, scaffolding, or installing dependencies. Reading and exploration can continue. Work on an approved disposable spike or an explicit opt-out can proceed within that scope.
 
-## Working In Existing Codebases
-
-- Follow established patterns and reuse existing capabilities before introducing new ones.
-- Include structural changes when current structure obstructs the requested work or makes it unsafe; connect the improvement to the goal.
-- Keep cleanup within the requested scope. Report unrelated opportunities separately.
-
-## After The Design
-
-### Documentation
-
-For a bounded design, the approved conversation is sufficient. For an architectural design, create a spec when requested or required by the project workflow; otherwise prefer keeping the approved design in the conversation. Use the project's convention or, absent one, `docs/specs/YYYY-MM-DD-<topic>-design.md`. Do not commit without explicit authorization.
-
-Record behavior, interfaces, constraints, important tradeoffs, and verification. Omit conversation transcripts and discarded approaches unless their rationale constrains the final design.
-
-### Spec Self-Review
-
-Check the design before implementation or handoff:
-
-1. **Completeness:** unresolved decisions are small, reversible, or explicitly assigned.
-2. **Consistency:** requirements, boundaries, and data flow agree.
-3. **Scope:** no unrequested features or bundled independent efforts.
-4. **Clarity:** behavior, failures, and acceptance are specific enough to verify.
-
-Fix issues inline. Use [spec-document-reviewer-prompt.md](spec-document-reviewer-prompt.md) only when the design's complexity warrants independent review.
-
-### User Review
-
-When a spec or written plan is created, give its path and ask the user to review it before implementation. Incorporate feedback and recheck affected sections; do not restart approval for unchanged decisions already accepted in the same artifact.
+Once the user approves the design, proceed directly to implementation using the approved design and its acceptance criteria. An explicit request to implement the design as presented counts as approval.
