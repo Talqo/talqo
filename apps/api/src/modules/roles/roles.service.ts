@@ -23,6 +23,7 @@ export const GRANTABLE_PERMISSIONS = [
 export const AGENT_PERMISSIONS = [
 	"stats:read",
 	"conversations:read",
+	"analysis:run",
 	"agents:read",
 	"agents:manage",
 	"agents:delete",
@@ -47,6 +48,7 @@ export const AgentPermission = {
 	AgentRead: "agents:read",
 	AgentManage: "agents:manage",
 	ConversationsRead: "conversations:read",
+	AnalysisRun: "analysis:run",
 	StatsRead: "stats:read",
 	AgentDelete: "agents:delete",
 } as const satisfies Record<string, AgentPermission>

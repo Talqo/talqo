@@ -12,7 +12,7 @@ export const ListAgents200 = zod.object({
   "name": zod.string(),
   "createdAt": zod.iso.datetime({"offset":true}),
   "updatedAt": zod.iso.datetime({"offset":true}),
-  "permissions": zod.array(zod.enum(['stats:read', 'conversations:read', 'agents:read', 'agents:manage', 'agents:delete']))
+  "permissions": zod.array(zod.enum(['stats:read', 'conversations:read', 'analysis:run', 'agents:read', 'agents:manage', 'agents:delete']))
 }))
 })
 

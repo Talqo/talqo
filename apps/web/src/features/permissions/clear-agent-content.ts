@@ -8,7 +8,7 @@ export function clearAgentContent(client: QueryClient): void {
 			if (typeof path !== "string") return false
 			return (
 				path.startsWith("/api/agents/") ||
-				["/api/embeds", "/api/conversations", "/api/stats"].some(
+				["/api/embeds", "/api/conversations", "/api/stats", "/api/analysis"].some(
 					(prefix) => path === prefix || path.startsWith(`${prefix}/`),
 				)
 			)

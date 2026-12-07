@@ -5,6 +5,7 @@ import { app } from "./app.ts"
 import { parseEnv } from "./config/env.ts"
 import { createStaticResponder, resolveStaticDirs } from "./http/static.ts"
 import { stdoutWideEventLog } from "./http/wide-event-stdout.ts"
+import { runAnalysisLoop } from "./modules/analysis/analysis.service.ts"
 import { runIngestion } from "./modules/knowledge-base/knowledge-base.service.ts"
 
 const WORKER_RESTART_DELAY_MS = 3000
@@ -55,4 +56,5 @@ if (import.meta.main) {
 		})
 	}
 	void runIngestionLoop()
+	void runAnalysisLoop()
 }

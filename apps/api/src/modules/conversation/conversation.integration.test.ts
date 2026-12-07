@@ -29,6 +29,7 @@ import {
 } from "./conversation.errors.ts"
 import * as repository from "./conversation.repository.ts"
 import {
+	captureAnalysisSourceInternal,
 	type ChatEvent,
 	CONVERSATION_PAGE_SIZE,
 	createConversationService,
@@ -197,6 +198,63 @@ beforeEach(async () => {
 
 afterEach(() => {
 	setSystemTime()
+})
+
+describe("analysis source capture", () => {
+	it("captures only the selected agent's ordered text and outcomes, without tool payloads", async () => {
+		const { createdAgent, createdEmbed } = await fixture()
+		const instance = service()
+		await sendAndCollectEvents(instance.service, createdEmbed.embedToken)
+		await sql`UPDATE message SET parts = ${JSON.stringify([
+			{ type: "text", text: "Before. " },
+			{ type: "dynamic-tool", toolName: "private-name", input: { token: "private-payload" } },
+			{ type: "text", text: "After." },
+		])}::jsonb, outcome = 'cancelled' WHERE role = 'assistant'`
+		await sql`UPDATE message SET created_at = CASE WHEN role = 'user' THEN '2026-01-01T00:00:00Z'::timestamptz ELSE '2026-01-01T00:00:01Z'::timestamptz END`
+		const other = await fixture()
+		const turn = await instance.service.send({
+			embedToken: other.createdEmbed.embedToken,
+			credential: CREDENTIAL_2,
+			requestId: REQUEST_2,
+			text: "Other agent",
+			networkHash: "other-network",
+		})
+		await turn.done
+		const until = new Date()
+		const captured = await captureAnalysisSourceInternal({ agentId: createdAgent.id, from: null, until, limit: 10 })
+		expect(captured.conversations).toHaveLength(1)
+		const [conversation] = captured.conversations
+		if (!conversation) throw new Error("Missing captured conversation")
+		expect(conversation.messages.map(({ role, text, outcome }) => ({ role, text, outcome }))).toEqual([
+			{ role: "user", text: "hello", outcome: "completed" },
+			{ role: "assistant", text: "Before. After.", outcome: "cancelled" },
+		])
+		expect(JSON.stringify(captured)).not.toContain("private-")
+		expect(captured.cutoff.getTime()).toBeGreaterThanOrEqual(until.getTime())
+		await sql`UPDATE message SET parts = ${JSON.stringify([{ type: "text", text: "Changed after capture" }])}::jsonb`
+		expect(conversation.messages.find(({ role }) => role === "assistant")?.text).toBe("Before. After.")
+	})
+	it("respects the start interval and returns unique fixed-size membership without filling from another agent", async () => {
+		const { createdAgent, createdEmbed } = await fixture()
+		const instance = service()
+		for (let index = 0; index < 3; index += 1) {
+			const turn = await instance.service.send({
+				embedToken: createdEmbed.embedToken,
+				credential: crypto.randomUUID(),
+				requestId: crypto.randomUUID(),
+				text: "Question",
+				networkHash: `network-${index}`,
+			})
+			await turn.done
+		}
+		const interval = { agentId: createdAgent.id, from: null, until: new Date(), limit: 2 }
+		const captured = await captureAnalysisSourceInternal(interval)
+		expect(captured.conversations).toHaveLength(2)
+		expect(new Set(captured.conversations.map(({ id }) => id)).size).toBe(2)
+		expect((await captureAnalysisSourceInternal({ ...interval, limit: 10 })).conversations).toHaveLength(3)
+		const future = new Date(Date.now() + 60_000)
+		expect((await captureAnalysisSourceInternal({ ...interval, from: future })).conversations).toEqual([])
+	})
 })
 
 describe("structured tool history", () => {

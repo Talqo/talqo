@@ -1,0 +1,244 @@
+import type { GetAnalysisReport200 } from "@/api/generated/models/analysis/getAnalysisReport200.zod"
+
+import { json, problem, type RecordedRequest, recordRequest } from "@/testing/api-responses"
+import { act, createTestHarness, settle } from "@/testing/component-harness"
+import { findButton } from "@/testing/dom"
+import { afterEach, beforeEach, expect, test } from "bun:test"
+import { z } from "zod"
+
+import type { AnalysisSearch } from "./analysis-search"
+
+const { AnalysisPage } = await import("./analysis-page")
+const { parseAnalysisSearch } = await import("./analysis-search")
+const { renderRouter } = await import("@/testing/router")
+const { createMemoryHistory, createRootRoute, createRouter } = await import("@tanstack/react-router")
+const { useState } = await import("react")
+const { t } = await import("i18next")
+
+type Report = GetAnalysisReport200["report"]
+const AGENT = "11111111-1111-4111-8111-111111111111"
+const REPORT = "22222222-2222-4222-8222-222222222222"
+let reports: Array<Report>
+let permissions: Array<string>
+let requests: Array<RecordedRequest>
+let evidenceFails: boolean
+let harness: ReturnType<typeof createTestHarness>
+
+function savedReport(overrides: Partial<Report> = {}): Report {
+	return {
+		id: REPORT,
+		agentId: AGENT,
+		language: "en",
+		period: "30",
+		from: "2026-11-08T00:00:00Z",
+		until: "2026-12-07T12:00:00Z",
+		createdAt: "2026-12-07T12:00:00Z",
+		status: "ready",
+		stage: "finished",
+		revision: 1,
+		retryable: false,
+		error: null,
+		runNumber: 1,
+		empty: false,
+		...overrides,
+	}
+}
+const button = (label: string) => findButton(label, harness.host)
+async function expandFinding() {
+	const finding = [...harness.host.querySelectorAll<HTMLButtonElement>("li button")].find((item) =>
+		item.textContent?.includes("Shipping price unanswered"),
+	)
+	if (!finding) throw new Error("Missing finding")
+	await act(async () => finding.click())
+	await settled()
+	return finding
+}
+async function settled() {
+	await settle()
+	while (harness.queryClient.isFetching() || harness.queryClient.isMutating()) await settle()
+	await settle()
+}
+function Harness({ initial }: { initial: AnalysisSearch }) {
+	const [search, setSearch] = useState(initial)
+	return <AnalysisPage search={search} onSearchChange={setSearch} />
+}
+async function renderPage(initial: AnalysisSearch = {}) {
+	const rootRoute = createRootRoute({ component: () => <Harness initial={initial} /> })
+	const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory() })
+	await renderRouter(harness.root, harness.queryClient, router)
+	await settled()
+}
+beforeEach(() => {
+	reports = [savedReport()]
+	permissions = ["conversations:read", "analysis:run"]
+	requests = []
+	evidenceFails = false
+	harness = createTestHarness({
+		fetch: (async (input, init) => {
+			const request = recordRequest(requests, input, init)
+			const url = new URL(request.url, "http://localhost")
+			if (url.pathname === "/api/agents") return json({ agents: [{ id: AGENT, name: "Shop", permissions }] })
+			if (url.pathname === "/api/me/permissions") return json({ permissions: [], agentPermissions: [] })
+			if (request.method === "POST") {
+				if (url.pathname.endsWith("/reports")) {
+					reports = [savedReport({ status: "queued", stage: "snapshot", revision: 0 })]
+				} else if (url.pathname.endsWith("/cancel")) {
+					reports = reports.map((report) =>
+						report.status === "running" ? { ...report, status: "cancelled", retryable: true } : report,
+					)
+				} else if (url.pathname.endsWith("/retry")) {
+					reports = [savedReport({ status: "running", stage: "extraction", retryable: false })]
+				} else throw new Error(`Unexpected mutation ${url.pathname}`)
+				return json({ report: reports[0] })
+			}
+			if (url.pathname.includes("/agents/")) {
+				return json({
+					reports,
+					total: reports.length,
+					page: 1,
+					pageSize: 20,
+					latest: reports.find((report) => report.revision > 0) ?? null,
+					active: reports.find((report) => report.status === "queued" || report.status === "running") ?? null,
+				})
+			}
+			if (url.pathname.endsWith("/evidence")) {
+				if (evidenceFails) return problem("internal-error", 500)
+				return json({
+					examples: [1, 2, 3].map((number) => ({
+						conversationId: `source-${number}`,
+						messages: [{ role: "user", quote: `Question ${number} in the original language` }],
+					})),
+				})
+			}
+			if (url.pathname.endsWith("/items")) {
+				const kind = url.searchParams.get("kind")
+				return json({
+					page: 1,
+					pageSize: 20,
+					total: 1,
+					items: [
+						{
+							id: `${kind}-one`,
+							kind,
+							title: kind === "finding" ? "Shipping price unanswered" : "What does shipping cost?",
+							category: kind === "finding" ? "no_answer" : null,
+							explanation: "The reply only gave delivery timing.",
+							advice: kind === "finding" ? "Check the published shipping prices." : "",
+							chatCount: 3,
+						},
+					],
+				})
+			}
+			const report = reports.find((item) => url.pathname.endsWith(`/${item.id}`))
+			if (report) return json({ report })
+			throw new Error(`Unexpected request ${request.url}`)
+		}) as typeof fetch,
+	})
+})
+afterEach(async () => {
+	await harness.dispose()
+})
+
+test("validates shared report filters and discards malformed identifiers and pages", () => {
+	expect(
+		parseAnalysisSearch({
+			agent: AGENT,
+			report: REPORT,
+			days: "7",
+			findingsPage: "2",
+			questionsPage: 1,
+			historyPage: -1,
+		}),
+	).toEqual({
+		agent: AGENT,
+		report: REPORT,
+		days: 7,
+		findingsPage: 2,
+		questionsPage: undefined,
+		historyPage: undefined,
+	})
+	expect(parseAnalysisSearch({ agent: "bad", report: "", findingsPage: Infinity, questionsPage: 1.5 })).toMatchObject({
+		agent: undefined,
+		report: undefined,
+		findingsPage: undefined,
+		questionsPage: undefined,
+	})
+})
+test("read-only operators can inspect evidence but cannot run or retry reports", async () => {
+	permissions = ["conversations:read"]
+	reports = [savedReport({ status: "incomplete", retryable: true })]
+	await renderPage()
+	expect(harness.host.textContent).toContain(t("analysis.incomplete"))
+	expect(harness.host.textContent).not.toContain(t("analysis.run"))
+	expect(harness.host.textContent).not.toContain(t("analysis.retry"))
+	const finding = await expandFinding()
+	expect(harness.host.textContent).toContain("Check the published shipping prices.")
+	expect(harness.host.querySelectorAll("blockquote")).toHaveLength(1)
+	await act(async () => button(t("analysis.moreExamples")).click())
+	expect(harness.host.querySelectorAll("blockquote")).toHaveLength(3)
+	expect(harness.host.querySelector("a")?.getAttribute("href")).toBe("/dashboard/conversations/source-1")
+	await act(async () => button(t("analysis.fewerExamples")).click())
+	expect(harness.host.querySelectorAll("blockquote")).toHaveLength(1)
+	await act(async () => finding.click())
+	expect(harness.host.querySelectorAll("blockquote")).toHaveLength(0)
+	expect(requests.filter((request) => request.method === "POST")).toHaveLength(0)
+})
+test("evidence loading can be retried without discarding the expanded finding", async () => {
+	evidenceFails = true
+	await renderPage()
+	const finding = await expandFinding()
+	expect(finding.getAttribute("aria-expanded")).toBe("true")
+	evidenceFails = false
+	await act(async () => button(t("common.retry")).click())
+	await settled()
+	expect(harness.host.querySelectorAll("blockquote")).toHaveLength(1)
+})
+test("retries incomplete work and keeps the saved findings visible during processing", async () => {
+	reports = [savedReport({ status: "incomplete", retryable: true })]
+	await renderPage()
+	await act(async () => button(t("common.retry")).click())
+	await settled()
+	expect(
+		z.object({ requestId: z.uuid() }).safeParse(requests.find((request) => request.url.endsWith("/retry"))?.body)
+			.success,
+	).toBe(true)
+	expect(harness.host.textContent).toContain(t("analysis.stageExtraction"))
+	expect(harness.host.textContent).toContain("Shipping price unanswered")
+	await act(async () => button(t("analysis.cancel")).click())
+	await settled()
+	expect(harness.host.textContent).toContain(t("analysis.cancelled"))
+	expect(harness.host.textContent).toContain("Shipping price unanswered")
+})
+test.each([
+	{ status: "failed" as const, error: "snapshot_failed", label: "analysis.snapshotFailed" },
+	{ status: "failed" as const, error: "configuration_changed", label: "analysis.configurationChanged" },
+	{ status: "failed" as const, error: "processing_failed", label: "analysis.failed" },
+	{ status: "cancelled" as const, error: null, label: "analysis.cancelled" },
+])(
+	"explains an unusable $status report with $error without displaying successful results",
+	async ({ status, error, label }) => {
+		reports = [savedReport({ status, error, revision: 0 })]
+		await renderPage({ report: REPORT })
+		expect(harness.host.textContent).toContain(t(label))
+		expect(harness.host.querySelectorAll("li")).toHaveLength(0)
+	},
+)
+test("starts an empty agent only on explicit request and displays queued progress", async () => {
+	reports = []
+	await renderPage()
+	expect(requests.filter((request) => request.method === "POST")).toHaveLength(0)
+	await act(async () => button(t("analysis.run")).click())
+	await settled()
+	const sent = z
+		.object({ period: z.string(), language: z.string(), requestId: z.uuid() })
+		.parse(requests.find((request) => request.method === "POST")?.body)
+	expect(sent).toMatchObject({ period: "30", language: "en" })
+	expect(harness.host.textContent).toContain(t("analysis.queued"))
+	expect(button(t("analysis.run")).disabled).toBe(true)
+})
+test("does not fetch reports for an agent the operator cannot read", async () => {
+	permissions = []
+	await renderPage({ agent: AGENT })
+	expect(harness.host.textContent).toContain(t("analysis.chooseAgent"))
+	expect(requests.filter((request) => request.url.startsWith("/api/analysis/"))).toHaveLength(0)
+})
