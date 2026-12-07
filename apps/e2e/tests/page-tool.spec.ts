@@ -292,6 +292,8 @@ test("page approvals follow the widget palette, including theme changes", async 
 		await expect(approve).toHaveCSS("background-color", "rgb(52, 211, 153)")
 		await expect(approval).toHaveCSS("background-color", "rgb(10, 10, 10)")
 		await approval.getByRole("button", { name: "Cancel", exact: true }).click()
+		await expect(page.getByRole("dialog").getByText("The order was not placed.", { exact: true })).toBeVisible()
+		await expect(page.getByRole("dialog").getByRole("button", { name: widget("stopGenerating") })).toHaveCount(0)
 	} finally {
 		release.resolve()
 		await page.unrouteAll({ behavior: "wait" })
