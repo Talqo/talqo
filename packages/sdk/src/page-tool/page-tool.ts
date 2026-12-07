@@ -333,6 +333,7 @@ export function createPageTool(options: {
 			const themeRoot = options.themeRoot?.()
 			if (!themeRoot) return
 			themeObserver?.disconnect()
+			for (const root of options.exclude) themeObserver?.observe(root, { childList: true, subtree: true })
 			syncTheme(themeRoot)
 			themeObserver?.observe(themeRoot, { attributes: true, attributeFilter: ["style", "class", "data-scheme"] })
 		}

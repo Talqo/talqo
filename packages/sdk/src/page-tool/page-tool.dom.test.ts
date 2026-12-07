@@ -158,6 +158,33 @@ test("observes and acts with only a target highlight, without on-page status con
 	expect(root.host.isConnected).toBe(false)
 })
 
+test("discovers a lazy theme root and keeps syncing after it is replaced", async () => {
+	buttonFixture()
+	const chat = document.createElement("div")
+	document.body.append(chat)
+	const page = newPage({ exclude: [chat], themeRoot: () => chat.firstElementChild })
+	await observeSnapshot(toolsFor(page))
+	const panel = document.body.querySelector<HTMLElement>("div:last-child")!
+	const first = document.createElement("div")
+	first.style.setProperty("--talqo-primary-input", "#123456")
+	chat.append(first)
+	await Bun.sleep(10)
+	expect(panel.style.getPropertyValue("--talqo-primary-input")).toBe("#123456")
+	const replacement = document.createElement("div")
+	replacement.style.setProperty("--talqo-primary-input", "#abcdef")
+	first.replaceWith(replacement)
+	await Bun.sleep(10)
+	expect(panel.style.getPropertyValue("--talqo-primary-input")).toBe("#abcdef")
+	replacement.style.setProperty("--talqo-primary-input", "#654321")
+	await Bun.sleep(10)
+	expect(panel.style.getPropertyValue("--talqo-primary-input")).toBe("#654321")
+	replacement.style.removeProperty("--talqo-primary-input")
+	await Bun.sleep(10)
+	expect(panel.style.getPropertyValue("--talqo-primary-input")).toBe("")
+	page.dispose()
+	expect(panel.isConnected).toBe(false)
+})
+
 test("excludes private elements and sensitive ARIA labels while keeping ordinary fields available", async () => {
 	document.body.innerHTML = `<main aria-label="Payments">
 		<input id="password" type="password">
