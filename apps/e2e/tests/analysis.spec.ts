@@ -14,7 +14,7 @@ test("operator runs, browses, and revisits a saved analysis without losing sourc
 	await page.goto(chatEmbed.widgetUrl)
 	await page.getByRole("button", { name: widget("openChat") }).click()
 	const dialog = page.getByRole("dialog")
-	for (const text of [ANALYSIS_QUESTIONS.join(" "), FIRST_ANALYSIS_QUESTION, FIRST_ANALYSIS_QUESTION]) {
+	for (const text of [ANALYSIS_QUESTIONS.join(" "), ANALYSIS_QUESTIONS.join(" "), FIRST_ANALYSIS_QUESTION]) {
 		await dialog.getByRole("textbox", { name: widget("messageLabel") }).fill(text)
 		await dialog.getByRole("button", { name: widget("send") }).click()
 		await expect(dialog.getByText("Recorded answer.", { exact: true })).toBeVisible()

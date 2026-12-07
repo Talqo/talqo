@@ -97,6 +97,7 @@ A common question represents an equivalent customer need expressed in different 
 - "Can I change my delivery address?" remains separate from delivery-time questions.
 - One conversation may contribute to several groups.
 - Repeated mentions, clarifications, provider retries, or several needs assigned to the same group count as one conversation in that group.
+- Show a question only when it appears in at least two distinct conversations. This minimum does not apply to findings.
 
 Order questions by distinct-conversation count descending with a stable tie-breaker. Every group has a concise label and source-message evidence.
 
