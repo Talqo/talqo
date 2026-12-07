@@ -12,7 +12,7 @@ References:
 - [AI configuration](2026-11-29-ai-configuration-overhaul-design.md), especially small-text inheritance, connection-owned admission, and provider operation ownership.
 - Research references: [LLooM](https://github.com/michelle123lam/lloom) for extraction and synthesis, [TopicGPT](https://github.com/chtmp223/topicGPT) for semantic merge verification, and [Graphology Louvain](https://graphology.github.io/standard-library/communities-louvain.html) as a candidate grouping implementation.
 
-The mock is a layout and interaction reference, not a pixel-accurate implementation contract. Use existing app components, design tokens, and interaction patterns wherever possible. If the mock conflicts with the app, prefer app consistency while preserving the layout and behavior described below. Its fictional counts, five-row pages, source-link interception, and prototype state selector are not production requirements.
+The mock is a layout and interaction reference, not a pixel-accurate implementation contract. Use existing app components, design tokens, and interaction patterns wherever possible. If the mock conflicts with the app, prefer app consistency while preserving the layout and behavior described below. Its fictional counts, source-link interception, and prototype state selector are not production requirements.
 
 ## Product scope
 
@@ -63,7 +63,7 @@ Findings appear in one bordered list component. Each collapsed row contains a ca
 
 Common questions appear as a separate ranked list with a question label, distinct-chat count, and expansion affordance. Badges versus question ranks distinguish the concepts. The same count must have the same label, typography, alignment, and formatting in both lists. Do not show one count as a bar and another as unrelated metadata.
 
-Both lists must support arbitrarily many report items without rendering a wall of text. Paginate independently using the existing **Previous / Page X of Y / Next** pattern, including its placement, disabled states, and focus behavior. Reuse one app-owned pagination implementation with Conversations instead of creating an Analysis-specific version. Page size follows existing app conventions, not the mock's five-row demonstration.
+Both lists must support arbitrarily many report items without rendering a wall of text. Paginate independently using the existing **Previous / Page X of Y / Next** pattern, including its placement, disabled states, and focus behavior. Reuse one app-owned pagination implementation with Conversations instead of creating an Analysis-specific version. Show five common questions per page. Findings follow the existing app page-size convention.
 
 ### Source navigation and continuity
 
