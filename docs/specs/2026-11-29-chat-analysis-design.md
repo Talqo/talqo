@@ -57,7 +57,7 @@ Preserve this reading order:
 3. Findings.
 4. Common questions.
 
-Use minimal copy. A short heading and one useful description are enough for an empty state; do not stack explanatory paragraphs. Follow the existing `EmptyState` pattern with an icon and **Run analysis** inside the empty-state component. Avoid a competing duplicate run button in that state.
+Use minimal copy. A short heading and one useful description are enough for an empty state; do not stack explanatory paragraphs. Follow the existing `EmptyState` pattern with an icon and **Run analysis** inside the empty-state component. Keep the regular toolbar action visible in that state too, matching the app's persistent-action convention. Both buttons start the same operation and share its pending state. Analysis does not use a floating action button.
 
 Findings appear in one bordered list component. Each collapsed row contains a category badge, short title, distinct-chat count, and expansion affordance. Start collapsed. Expanding reveals a short explanation, any useful read-only advice, and one supporting example with a conversation link. For findings or questions with additional directly supporting examples, offer **More examples** to reveal up to two more from different chats.
 
