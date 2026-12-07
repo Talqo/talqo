@@ -1,19 +1,10 @@
 import type { SupportedLanguage } from "@talqo/shared"
 
+import { embeddingVector } from "@/db/vector.ts"
 import { agent } from "@/modules/agent/agent.schema.ts"
 import { conversation, message } from "@/modules/conversation/conversation.schema.ts"
 import { user } from "@/modules/identity/identity.schema.ts"
-import {
-	boolean,
-	customType,
-	index,
-	integer,
-	pgTable,
-	primaryKey,
-	text,
-	timestamp,
-	uniqueIndex,
-} from "drizzle-orm/pg-core"
+import { boolean, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core"
 
 import type { AnalysisPeriod, ReportStage, ReportStatus } from "./analysis.types.ts"
 
@@ -182,7 +173,6 @@ export const analysisExtractedEvidence = pgTable(
 	(table) => [index("analysis_extracted_evidence_item_idx").on(table.itemId)],
 )
 
-const embeddingVector = customType<{ data: string }>({ dataType: () => "vector" })
 export const analysisEmbedding = pgTable(
 	"analysis_embedding",
 	{
