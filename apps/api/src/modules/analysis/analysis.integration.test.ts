@@ -58,6 +58,8 @@ function controlledProvider() {
 	let active = 0
 	let embeddingOverride: Array<number> | undefined
 	let observationQuotes: Array<string> | undefined
+	let finishReason = "stop"
+	let emptyExtraction = false
 	const server = Bun.serve({
 		port: 0,
 		async fetch(request) {
@@ -118,6 +120,7 @@ function controlledProvider() {
 									})
 								: [],
 					}
+					if (emptyExtraction) output = { needs: [], observations: [] }
 				} else if (system.startsWith("Group equivalent")) {
 					const { items } = groupInput.parse(input)
 					const groups = Map.groupBy(items, (item) => `${item.category}:${item.text}`)
@@ -143,7 +146,7 @@ function controlledProvider() {
 					created: 1,
 					model: body.model,
 					choices: [
-						{ index: 0, message: { role: "assistant", content: JSON.stringify(output) }, finish_reason: "stop" },
+						{ index: 0, message: { role: "assistant", content: JSON.stringify(output) }, finish_reason: finishReason },
 					],
 					usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
 				})
@@ -168,6 +171,12 @@ function controlledProvider() {
 		},
 		setObservationQuotes: (quotes: Array<string>) => {
 			observationQuotes = quotes
+		},
+		setFinishReason: (value: string) => {
+			finishReason = value
+		},
+		setEmptyExtraction: () => {
+			emptyExtraction = true
 		},
 	}
 }
@@ -372,6 +381,39 @@ describe("analysis reports", () => {
 		await service.processNextReportInternal()
 		expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({ status: "ready", revision: 1 })
 		expect((await service.listItems(report.id, "question", 1, fixture.actorId)).items).toMatchObject([{ chatCount: 1 }])
+	})
+	it("publishes an empty report when recorded conversations contain no extracted needs", async () => {
+		const fixture = await setup()
+		await fixture.chat("Hello!")
+		fixture.external.setEmptyExtraction()
+		const report = await service.createReport(fixture.input, fixture.actorId)
+		await service.processNextReportInternal()
+		expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({ status: "ready", revision: 1 })
+		expect((await service.listItems(report.id, "question", 1, fixture.actorId)).items).toEqual([])
+		expect((await service.listItems(report.id, "finding", 1, fixture.actorId)).items).toEqual([])
+	})
+	it("retains token counts but records truncated output as failed usage", async () => {
+		const fixture = await setup()
+		await fixture.chat("What is the shipping fee?")
+		fixture.external.setFinishReason("length")
+		const report = await service.createReport(fixture.input, fixture.actorId)
+		await service.processNextReportInternal()
+		expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({ error: "output_limit" })
+		const records = await sql`SELECT outcome, input_tokens, output_tokens FROM analysis_usage_record`
+		expect(records).toHaveLength(1)
+		expect(records[0]).toMatchObject({ outcome: "failed", input_tokens: 10, output_tokens: 5 })
+	})
+	it("propagates unavailable model configuration when retrying without accepting the retry", async () => {
+		const fixture = await setup()
+		await fixture.chat("What is the shipping fee?")
+		fixture.external.setEmbedding([0, 0, 0])
+		const report = await service.createReport(fixture.input, fixture.actorId)
+		await service.processNextReportInternal()
+		await sql`DELETE FROM ai_provider_selections WHERE role='text'`
+		await expect(service.retryReport(report.id, crypto.randomUUID(), fixture.actorId)).rejects.toBeInstanceOf(
+			provider.UnusableConfigurationError,
+		)
+		expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({ status: "failed", retryable: true })
 	})
 	it("saves an empty result without inference and denies reads and runs outside the agent scope", async () => {
 		const fixture = await setup()
