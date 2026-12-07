@@ -171,15 +171,20 @@ export async function retryReport(report: StoredReport, requestId: string) {
 	})
 }
 export async function cancelReport(id: string) {
-	await db
-		.update(schema.analysisReport)
-		.set({
-			status: "cancelled",
-			leaseToken: null,
-			finishedAt: new Date(),
-			retryable: sql`${schema.analysisReport.snapshotReady}`,
-		})
-		.where(and(eq(schema.analysisReport.id, id), inArray(schema.analysisReport.status, ["queued", "running"])))
+	await db.transaction(async (tx) => {
+		const [cancelled] = await tx
+			.update(schema.analysisReport)
+			.set({
+				status: "cancelled",
+				leaseToken: null,
+				finishedAt: new Date(),
+				retryable: sql`${schema.analysisReport.snapshotReady}`,
+			})
+			.where(and(eq(schema.analysisReport.id, id), inArray(schema.analysisReport.status, ["queued", "running"])))
+			.returning()
+		if (cancelled && !cancelled.snapshotReady)
+			await tx.delete(schema.analysisSource).where(eq(schema.analysisSource.reportId, id))
+	})
 }
 export async function withWorkerLock(work: () => Promise<void>) {
 	const reserved = await client.reserve()
@@ -211,6 +216,7 @@ export async function claimReport(): Promise<StoredReport | undefined> {
 				.update(schema.analysisReport)
 				.set({ status: "failed", error: "snapshot_failed", retryable: false, leaseToken: null, finishedAt: new Date() })
 				.where(eq(schema.analysisReport.id, next.id))
+			await tx.delete(schema.analysisSource).where(eq(schema.analysisSource.reportId, next.id))
 			return undefined
 		}
 		const [claimed] = await tx
@@ -235,16 +241,18 @@ export async function setStage(job: Job, stage: ReportStage) {
 export async function saveSnapshotBatch(job: Job, captured: AnalysisSourceBatch) {
 	await db.transaction(async (tx) => {
 		await guard(tx, job)
-		for (const source of captured.conversations) {
-			const id = crypto.randomUUID()
-			await tx.insert(schema.analysisSource).values({
+		const batch = captured.conversations.map((source) => ({ id: crypto.randomUUID(), source }))
+		await tx.insert(schema.analysisSource).values(
+			batch.map(({ id, source }) => ({
 				id,
 				reportId: job.id,
 				conversationId: source.id,
 				referenceId: source.referenceId,
 				fingerprint: snapshotFingerprint(source.messages),
-			})
-			const messages = source.messages.map((message, position) => ({
+			})),
+		)
+		const messages = batch.flatMap(({ id, source }) =>
+			source.messages.map((message, position) => ({
 				id: crypto.randomUUID(),
 				sourceId: id,
 				messageId: message.id,
@@ -252,10 +260,10 @@ export async function saveSnapshotBatch(job: Job, captured: AnalysisSourceBatch)
 				role: message.role,
 				outcome: message.outcome,
 				text: message.text,
-			}))
-			for (let offset = 0; offset < messages.length; offset += INSERT_BATCH)
-				await tx.insert(schema.analysisSourceMessage).values(messages.slice(offset, offset + INSERT_BATCH))
-		}
+			})),
+		)
+		for (let offset = 0; offset < messages.length; offset += INSERT_BATCH)
+			await tx.insert(schema.analysisSourceMessage).values(messages.slice(offset, offset + INSERT_BATCH))
 	})
 }
 export async function finishSnapshot(job: Job, cutoff: Date) {
@@ -512,10 +520,15 @@ export async function publish(job: Job, items: Array<PublishedItem>, incomplete:
 	})
 }
 export async function failReport(job: Job, error: string, retryable: boolean) {
-	await db
-		.update(schema.analysisReport)
-		.set({ status: "failed", error, retryable, leaseToken: null, finishedAt: new Date() })
-		.where(owned(job))
+	await db.transaction(async (tx) => {
+		const [failed] = await tx
+			.update(schema.analysisReport)
+			.set({ status: "failed", error, retryable, leaseToken: null, finishedAt: new Date() })
+			.where(owned(job))
+			.returning()
+		if (failed && !failed.snapshotReady)
+			await tx.delete(schema.analysisSource).where(eq(schema.analysisSource.reportId, job.id))
+	})
 }
 export async function listItems(report: StoredReport, kind: ItemKind, page: number, pageSize: number) {
 	const [result] = await client<
@@ -540,7 +553,7 @@ export async function listItems(report: StoredReport, kind: ItemKind, page: numb
 			WHERE item.report_id=${report.id} AND item.revision=${report.revision} AND item.kind=${kind}
 				AND EXISTS(SELECT 1 FROM analysis_extracted_evidence evidence WHERE evidence.item_id=extracted.id)
 			GROUP BY item.id
-			HAVING count(DISTINCT source.conversation_id) >= ${kind === "question" ? MIN_QUESTION_CHATS : 1})
+			${kind === "question" ? client`HAVING count(DISTINCT source.conversation_id) >= ${MIN_QUESTION_CHATS}` : client``})
 		SELECT (SELECT count(*)::int FROM items) AS total,
 			coalesce((SELECT jsonb_agg(page) FROM (SELECT * FROM items ORDER BY "chatCount" DESC,title,id LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}) page),'[]'::jsonb) AS items`
 	if (!result) throw new Error("Missing analysis item page")
