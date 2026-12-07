@@ -5,15 +5,15 @@ description: Use for uncertain features, consequential design decisions, or new 
 
 # Brainstorming
 
-Find out what the user wants and why before choosing how to build it. Do quick, fully specified tasks directly. For nontrivial design work, read the files, specs, plans, prior decisions, and relevant code before asking questions.
+Find out what the user wants and why before choosing how to build it. For nontrivial design work, read the files, specs, plans, prior decisions, and relevant code before asking questions.
 
 ## Start the conversation
 
 - For a detailed request, briefly reflect the goal, who it is for, and what the existing project tells you about the change. Surface any conflict or constraint that could change the request. Invite corrections.
 - If the reason is missing, ask why first. Use one open question in the user's terms, without offering example answers.
-- Once you know why, ask only about an unresolved decision whose answer changes what gets built. Ask one question at a time. When the choices are known, describe them in concrete terms, explain the tradeoffs, and recommend one.
+- Once you know why, ask only about an unresolved decision whose answer changes what gets built or resolves a blocker. Ask one question at a time. When the choices are known, describe them in concrete terms, explain the tradeoffs, and recommend one.
 - When a small change has a clear goal and one sensible approach, present the short design in the first substantive message and ask for approval. Approval covers the approach and the design shown.
-- If the user asked to brainstorm, continue the discussion. If brainstorming was inferred, let them opt out. When they do, state any material assumption and proceed through the project's usual workflow.
+- If the user asked to brainstorm, continue the discussion. If brainstorming was inferred, let them opt out.
 
 ## Develop the design
 
@@ -34,6 +34,10 @@ Record the intent, goals, exclusions, outcomes to avoid, constraints, approaches
 - For a small change, cover the relevant points briefly and take the short design straight to the user. The approved conversation is sufficient unless the user or project requires a spec file.
 - For a new project or a substantial architectural change, write a full design that someone familiar with the domain can work from. Include acceptance criteria, affected interfaces, data flow, compatibility, failure behavior, and verification where relevant. Follow Talqo’s architecture guide and keep module ownership and consumer contracts explicit.
 
+Before either design is ready, resolve known blockers and decisions that would require further clarification or approval. Check access, configuration, paid-call authorization, dependencies, and feasibility. Use research or an approved spike where feasible.
+
+If a necessary check cannot be completed, name the blocker, ask the user how to handle it, and record their decision and any remaining condition. Do not hide blockers in later steps or call a conditional design ready without qualification. Leave routine implementation choices to the builder. Do not require a coding plan or try to predict every discovery.
+
 When creating a spec file, follow the user's or project's convention. Talqo’s default is `docs/specs/YYYY-MM-DD-<topic>-design.md`. Commit only with authorization.
 
 ## Builder check for a full design
@@ -43,13 +47,7 @@ Use [the builder check prompt](builder-check-prompt.md) before sharing a full wr
 Process the returned questions in this order:
 
 1. If the conversation or project already answers a question, put the answer in the design.
-2. If a builder could settle it without materially changing what gets built, settle it and record it as your decision.
-3. If only the user can answer and the answer changes the build, ask the remaining questions once in a single message, most important first.
+2. Resolve blockers as above. Settle design questions you can answer and record your decisions.
+3. Ask the user any remaining questions that change the build or resolve a blocker, in one message, most important first.
 
 Update the design from the answers. Share the document with a short list of the decisions you made so the user can review those points. Ask them to approve the written design.
-
-## Approval and implementation
-
-Wait for approval of the short or full design before implementing, scaffolding, or installing dependencies. Reading and exploration can continue. Work on an approved disposable spike or an explicit opt-out can proceed within that scope.
-
-Once the user approves the design, proceed directly to implementation using the approved design and its acceptance criteria. An explicit request to implement the design as presented counts as approval.
