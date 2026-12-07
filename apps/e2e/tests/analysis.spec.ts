@@ -45,8 +45,11 @@ test("operator runs, browses, and revisits a saved analysis without losing sourc
 	await page.getByRole("combobox", { name: web("dashboard.rangeLabel") }).click()
 	await page.getByRole("option", { name: web("dashboard.range30d"), exact: true }).click()
 	expect(createRequests).toHaveLength(0)
-	await expect(page.getByRole("button", { name: web("analysis.run"), exact: true })).toHaveCount(1)
-	await page.getByRole("button", { name: web("analysis.run"), exact: true }).click()
+	await expect(page.getByRole("button", { name: web("analysis.run"), exact: true })).toHaveCount(2)
+	await page
+		.getByRole("button", { name: web("analysis.run"), exact: true })
+		.last()
+		.click()
 	const questions = page.getByRole("region", { name: web("analysis.questions"), exact: true })
 	const first = questions.getByRole("button", {
 		name: new RegExp(FIRST_ANALYSIS_QUESTION.replace("?", String.raw`\?`)),
