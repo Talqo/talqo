@@ -205,7 +205,7 @@ export async function processReport(report: repository.StoredReport) {
 				)
 				await usage.recordAnalysisUsage({
 					...call,
-					outcome: "completed",
+					outcome: result.finishReason === "stop" ? "completed" : "failed",
 					result: { inputText: prompt + input, outputText: result.text, usage: result.usage },
 				})
 				if (result.finishReason !== "stop") throw new OutputLimitError()

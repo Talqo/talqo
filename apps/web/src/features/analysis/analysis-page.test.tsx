@@ -23,6 +23,7 @@ let permissions: Array<string>
 let requests: Array<RecordedRequest>
 let evidenceFails: boolean
 let historyPageSize: number
+let hideHistory: boolean
 let harness: ReturnType<typeof createTestHarness>
 
 function savedReport(overrides: Partial<Report> = {}): Report {
@@ -75,6 +76,7 @@ beforeEach(() => {
 	requests = []
 	evidenceFails = false
 	historyPageSize = 20
+	hideHistory = false
 	harness = createTestHarness({
 		fetch: (async (input, init) => {
 			const request = recordRequest(requests, input, init)
@@ -95,6 +97,8 @@ beforeEach(() => {
 			}
 			if (url.pathname.includes("/agents/")) {
 				const page = Number(url.searchParams.get("page") ?? 1)
+				if (hideHistory)
+					return json({ reports: [], total: 0, page, pageSize: historyPageSize, latest: null, active: null })
 				return json({
 					reports: reports.slice((page - 1) * historyPageSize, page * historyPageSize),
 					total: reports.length,
@@ -142,6 +146,27 @@ beforeEach(() => {
 afterEach(async () => {
 	await harness.dispose()
 })
+
+test.each(["ready", "failed", "cancelled"] as const)(
+	"stops polling a deep-linked %s report absent from history",
+	async (status) => {
+		hideHistory = true
+		reports = [savedReport({ status })]
+		await renderPage({ agent: AGENT, report: REPORT })
+		const selectedRequests = () =>
+			requests.filter(
+				(request) => new URL(request.url, "http://localhost").pathname === `/api/analysis/reports/${REPORT}`,
+			).length
+		expect(selectedRequests()).toBe(1)
+		await act(async () => {
+			await new Promise((resolve) => {
+				setTimeout(resolve, 2200)
+			})
+		})
+		await settled()
+		expect(selectedRequests()).toBe(1)
+	},
+)
 
 test("validates shared report filters and discards malformed identifiers and pages", () => {
 	expect(
