@@ -288,6 +288,8 @@ test("page approvals follow the widget palette, including theme changes", async 
 	await expect(approve).toHaveCSS("background-color", "rgb(124, 58, 237)")
 	await expect(approval).toHaveCSS("background-color", "rgb(255, 247, 237)")
 	await approval.getByRole("button", { name: "Cancel", exact: true }).click()
+	await expect(page.getByRole("dialog").getByText("The order was not placed.", { exact: true })).toBeVisible()
+	await expect(page.getByRole("dialog").getByRole("button", { name: widget("stopGenerating") })).toHaveCount(0)
 })
 
 test("the visitor supplies missing details without repeating the purchase objective", async ({ page, chatEmbed }) => {
