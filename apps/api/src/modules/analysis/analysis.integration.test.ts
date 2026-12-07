@@ -273,9 +273,11 @@ describe("analysis reports", () => {
 		expect(await service.getReport(first.id, fixture.actorId)).toMatchObject({ status: "ready", revision: 1 })
 		const questions = await service.listItems(first.id, "question", 1, fixture.actorId)
 		expect(questions.pageSize).toBe(5)
-		expect(questions.items.map(({ chatCount }) => chatCount)).toEqual([2, 1])
+		expect(questions.total).toBe(1)
+		expect(questions.items.map(({ chatCount }) => chatCount)).toEqual([2])
 		const findings = await service.listItems(first.id, "finding", 1, fixture.actorId)
 		expect(findings.total).toBe(2)
+		expect(findings.items.map(({ chatCount }) => chatCount)).toEqual([1, 1])
 		expect(new Set(findings.items.map(({ category }) => category))).toEqual(new Set(["customer_request", "no_answer"]))
 		const finding = findings.items.find((item) => item.category === "no_answer")
 		if (!finding) throw new Error("Missing answer gap")
@@ -286,7 +288,7 @@ describe("analysis reports", () => {
 		expect((await conversation.getConversationTranscript(example.conversationId, fixture.actorId)).agentId).toBe(
 			fixture.createdAgent.id,
 		)
-		expect(await service.listItems(first.id, "question", 999, fixture.actorId)).toMatchObject({ items: [], total: 2 })
+		expect(await service.listItems(first.id, "question", 999, fixture.actorId)).toMatchObject({ items: [], total: 1 })
 		const calls = fixture.external.extractions.length
 		const second = await service.createReport({ ...fixture.input, requestId: crypto.randomUUID() }, fixture.actorId)
 		expect(second.runNumber).toBe(2)
@@ -341,6 +343,7 @@ describe("analysis reports", () => {
 		const finding = findings.items[0]
 		if (!finding) throw new Error("Missing answer gap")
 		expect(finding.chatCount).toBe(1)
+		expect(await service.listItems(report.id, "question", 1, fixture.actorId)).toMatchObject({ items: [], total: 0 })
 		const { examples } = await service.itemEvidence(report.id, finding.id, fixture.actorId)
 		expect(examples).toHaveLength(1)
 		expect(examples[0]?.messages).toHaveLength(2)
@@ -367,6 +370,7 @@ describe("analysis reports", () => {
 	it("does not publish ungrouped counts for invalid embeddings and can retry the failed work", async () => {
 		const fixture = await setup()
 		await fixture.chat("What is the shipping fee?")
+		await fixture.chat("How much does shipping cost?")
 		fixture.external.setEmbedding([0, 0, 0])
 		const report = await service.createReport(fixture.input, fixture.actorId)
 		await service.processNextReportInternal()
@@ -380,7 +384,7 @@ describe("analysis reports", () => {
 		await service.retryReport(report.id, crypto.randomUUID(), fixture.actorId)
 		await service.processNextReportInternal()
 		expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({ status: "ready", revision: 1 })
-		expect((await service.listItems(report.id, "question", 1, fixture.actorId)).items).toMatchObject([{ chatCount: 1 }])
+		expect((await service.listItems(report.id, "question", 1, fixture.actorId)).items).toMatchObject([{ chatCount: 2 }])
 	})
 	it("publishes an empty report when recorded conversations contain no extracted needs", async () => {
 		const fixture = await setup()

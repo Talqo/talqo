@@ -19,6 +19,7 @@ const NEIGHBORS = 10
 const CANDIDATES = 50
 const SEARCH_CANDIDATES = 100
 const INSERT_BATCH = 200
+const MIN_QUESTION_CHATS = 2
 
 function owned(job: Job) {
 	return and(
@@ -538,7 +539,8 @@ export async function listItems(report: StoredReport, kind: ItemKind, page: numb
 			JOIN analysis_source source ON source.id=extraction.source_id
 			WHERE item.report_id=${report.id} AND item.revision=${report.revision} AND item.kind=${kind}
 				AND EXISTS(SELECT 1 FROM analysis_extracted_evidence evidence WHERE evidence.item_id=extracted.id)
-			GROUP BY item.id)
+			GROUP BY item.id
+			HAVING count(DISTINCT source.conversation_id) >= ${kind === "question" ? MIN_QUESTION_CHATS : 1})
 		SELECT (SELECT count(*)::int FROM items) AS total,
 			coalesce((SELECT jsonb_agg(page) FROM (SELECT * FROM items ORDER BY "chatCount" DESC,title,id LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}) page),'[]'::jsonb) AS items`
 	if (!result) throw new Error("Missing analysis item page")
