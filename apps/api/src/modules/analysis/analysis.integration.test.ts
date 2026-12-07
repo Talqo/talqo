@@ -263,6 +263,7 @@ describe("analysis reports", () => {
 		await service.processNextReportInternal()
 		expect(await service.getReport(first.id, fixture.actorId)).toMatchObject({ status: "ready", revision: 1 })
 		const questions = await service.listItems(first.id, "question", 1, fixture.actorId)
+		expect(questions.pageSize).toBe(5)
 		expect(questions.items.map(({ chatCount }) => chatCount)).toEqual([2, 1])
 		const findings = await service.listItems(first.id, "finding", 1, fixture.actorId)
 		expect(findings.total).toBe(2)
