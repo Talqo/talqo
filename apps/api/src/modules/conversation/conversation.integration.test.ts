@@ -29,6 +29,7 @@ import {
 } from "./conversation.errors.ts"
 import * as repository from "./conversation.repository.ts"
 import {
+	type AnalysisSourceBatch,
 	captureAnalysisSourceInternal,
 	type ChatEvent,
 	CONVERSATION_PAGE_SIZE,
@@ -200,6 +201,14 @@ afterEach(() => {
 	setSystemTime()
 })
 
+async function collectSource(input: Parameters<typeof captureAnalysisSourceInternal>[0]) {
+	const conversations: AnalysisSourceBatch["conversations"] = []
+	const cutoff = await captureAnalysisSourceInternal(input, async (batch) => {
+		conversations.push(...batch.conversations)
+	})
+	return { cutoff, conversations }
+}
+
 describe("analysis source capture", () => {
 	it("captures only the selected agent's ordered text and outcomes, without tool payloads", async () => {
 		const { createdAgent, createdEmbed } = await fixture()
@@ -221,7 +230,7 @@ describe("analysis source capture", () => {
 		})
 		await turn.done
 		const until = new Date()
-		const captured = await captureAnalysisSourceInternal({ agentId: createdAgent.id, from: null, until, limit: 10 })
+		const captured = await collectSource({ agentId: createdAgent.id, from: null, until, limit: 10 })
 		expect(captured.conversations).toHaveLength(1)
 		const [conversation] = captured.conversations
 		if (!conversation) throw new Error("Missing captured conversation")
@@ -248,12 +257,45 @@ describe("analysis source capture", () => {
 			await turn.done
 		}
 		const interval = { agentId: createdAgent.id, from: null, until: new Date(), limit: 2 }
-		const captured = await captureAnalysisSourceInternal(interval)
+		const captured = await collectSource(interval)
 		expect(captured.conversations).toHaveLength(2)
 		expect(new Set(captured.conversations.map(({ id }) => id)).size).toBe(2)
-		expect((await captureAnalysisSourceInternal({ ...interval, limit: 10 })).conversations).toHaveLength(3)
+		expect((await collectSource({ ...interval, limit: 10 })).conversations).toHaveLength(3)
 		const future = new Date(Date.now() + 60_000)
-		expect((await captureAnalysisSourceInternal({ ...interval, from: future })).conversations).toEqual([])
+		expect((await collectSource({ ...interval, from: future })).conversations).toEqual([])
+	})
+	it("awaits bounded batches and keeps later batches on the same database snapshot", async () => {
+		const { createdAgent, createdEmbed } = await fixture()
+		const instance = service()
+		for (let index = 0; index < 41; index += 1) {
+			const turn = await instance.service.send({
+				embedToken: createdEmbed.embedToken,
+				credential: crypto.randomUUID(),
+				requestId: crypto.randomUUID(),
+				text: "Original question",
+				networkHash: `network-${index}`,
+			})
+			await turn.done
+		}
+		const batches: Array<number> = []
+		const ids = new Set<string>()
+		const until = new Date()
+		const cutoff = await captureAnalysisSourceInternal(
+			{ agentId: createdAgent.id, from: null, until, limit: 41 },
+			async ({ conversations }) => {
+				batches.push(conversations.length)
+				for (const source of conversations) {
+					expect(ids.has(source.id)).toBe(false)
+					ids.add(source.id)
+					expect(source.messages.map(({ text }) => text)).toEqual(["Original question", "answer"])
+				}
+				if (batches.length === 1)
+					await sql`UPDATE message SET parts=${JSON.stringify([{ type: "text", text: "Changed during capture" }])}::jsonb`
+			},
+		)
+		expect(batches).toEqual([20, 20, 1])
+		expect(ids.size).toBe(41)
+		expect(cutoff.getTime()).toBeGreaterThanOrEqual(until.getTime())
 	})
 })
 

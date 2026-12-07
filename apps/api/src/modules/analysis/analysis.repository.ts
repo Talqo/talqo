@@ -1,4 +1,4 @@
-import type { AnalysisSourceSnapshot } from "@/modules/conversation/conversation.service.ts"
+import type { AnalysisSourceBatch } from "@/modules/conversation/conversation.service.ts"
 
 import { db, sql as client } from "@/db/client.ts"
 import { and, asc, count, desc, eq, gt, inArray, sql } from "drizzle-orm"
@@ -231,7 +231,7 @@ export async function setStage(job: Job, stage: ReportStage) {
 		.returning({ id: schema.analysisReport.id })
 	if (!result.length) throw new StaleAnalysisWorkerError()
 }
-export async function saveSnapshot(job: Job, captured: AnalysisSourceSnapshot) {
+export async function saveSnapshotBatch(job: Job, captured: AnalysisSourceBatch) {
 	await db.transaction(async (tx) => {
 		await guard(tx, job)
 		for (const source of captured.conversations) {
@@ -255,8 +255,15 @@ export async function saveSnapshot(job: Job, captured: AnalysisSourceSnapshot) {
 			for (let offset = 0; offset < messages.length; offset += INSERT_BATCH)
 				await tx.insert(schema.analysisSourceMessage).values(messages.slice(offset, offset + INSERT_BATCH))
 		}
-		await tx.update(schema.analysisReport).set({ snapshotReady: true, cutoff: captured.cutoff }).where(owned(job))
 	})
+}
+export async function finishSnapshot(job: Job, cutoff: Date) {
+	const updated = await db
+		.update(schema.analysisReport)
+		.set({ snapshotReady: true, cutoff })
+		.where(owned(job))
+		.returning({ id: schema.analysisReport.id })
+	if (!updated.length) throw new StaleAnalysisWorkerError()
 }
 export async function sources(reportId: string) {
 	return db

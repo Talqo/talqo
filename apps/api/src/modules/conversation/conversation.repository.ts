@@ -52,6 +52,7 @@ function finalizedParts(outcome: GenerationAttemptOutcome) {
 
 const LEASE_MS = 15_000
 const DAILY_COUNTER_PRUNE_BATCH_SIZE = 1000
+const ANALYSIS_SOURCE_BATCH_SIZE = 20
 const DATABASE_NOW = sql`now()`
 const DATABASE_DAY = sql<string>`to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD')`
 const DATABASE_LEASE_EXPIRY = sql`now() + ${LEASE_MS} * interval '1 millisecond'`
@@ -175,7 +176,13 @@ export async function getHistorySnapshot(conversationId: string): Promise<Histor
 	})
 }
 
-export async function captureAnalysisSource(input: { agentId: string; from: Date | null; until: Date; limit: number }) {
+export async function captureAnalysisSource(
+	input: { agentId: string; from: Date | null; until: Date; limit: number },
+	visit: (batch: {
+		conversations: Array<Pick<typeof conversation.$inferSelect, "id" | "referenceId">>
+		messages: Array<Pick<typeof message.$inferSelect, "conversationId" | "id" | "role" | "outcome"> & { text: string }>
+	}) => Promise<void>,
+) {
 	return db.transaction(
 		async (tx) => {
 			const [clock] = await tx.execute<{ cutoff: string }>(sql`SELECT transaction_timestamp()::text AS cutoff`)
@@ -192,25 +199,27 @@ export async function captureAnalysisSource(input: { agentId: string; from: Date
 				)
 				.orderBy(sql`random()`)
 				.limit(input.limit)
-			const messages = selected.length
-				? await tx
-						.select({
-							conversationId: message.conversationId,
-							id: message.id,
-							role: message.role,
-							text: textProjection,
-							outcome: message.outcome,
-						})
-						.from(message)
-						.where(
-							inArray(
-								message.conversationId,
-								selected.map(({ id }) => id),
-							),
-						)
-						.orderBy(asc(message.conversationId), asc(message.createdAt), asc(message.id))
-				: []
-			return { cutoff: new Date(clock.cutoff), conversations: selected, messages }
+			for (let offset = 0; offset < selected.length; offset += ANALYSIS_SOURCE_BATCH_SIZE) {
+				const conversations = selected.slice(offset, offset + ANALYSIS_SOURCE_BATCH_SIZE)
+				const messages = await tx
+					.select({
+						conversationId: message.conversationId,
+						id: message.id,
+						role: message.role,
+						text: textProjection,
+						outcome: message.outcome,
+					})
+					.from(message)
+					.where(
+						inArray(
+							message.conversationId,
+							conversations.map(({ id }) => id),
+						),
+					)
+					.orderBy(asc(message.conversationId), asc(message.createdAt), asc(message.id))
+				await visit({ conversations, messages })
+			}
+			return new Date(clock.cutoff)
 		},
 		{ isolationLevel: "repeatable read", accessMode: "read only" },
 	)
