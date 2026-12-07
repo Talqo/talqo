@@ -422,19 +422,17 @@ function useReportHistory(agentId: string, period: `${StatsDays}`, page: number)
 function AnalysisToolbar({
 	filters,
 	runButton,
-	total,
 	pending,
 }: {
 	filters: ReactNode
 	runButton: ReactNode
-	total?: number
 	pending: boolean
 }) {
 	return (
 		<>
 			<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 				{filters}
-				{!!total && runButton}
+				{runButton}
 			</div>
 			{pending && <Skeleton className="h-40 w-full" />}
 		</>
@@ -472,13 +470,11 @@ function AgentAnalysis({
 		)
 	}
 	const runButton = canRun ? (
-		<Button disabled={actions.pending || !!data?.active} onClick={run}>
+		<Button disabled={history.isPending || actions.pending || !!data?.active} onClick={run}>
 			{t("analysis.run")}
 		</Button>
 	) : undefined
-	const toolbar = (
-		<AnalysisToolbar filters={filters} runButton={runButton} total={data?.total} pending={history.isPending} />
-	)
+	const toolbar = <AnalysisToolbar filters={filters} runButton={runButton} pending={history.isPending} />
 	if (history.isPending) return toolbar
 	return (
 		<>

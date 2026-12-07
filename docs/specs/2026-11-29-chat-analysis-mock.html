@@ -771,7 +771,6 @@
 
 			function renderRunStatus() {
 				const running = runState === "running"
-				topRun.hidden = reportState === "empty"
 				topRun.disabled = runState !== "idle"
 				finishRun.hidden = !running
 				content.hidden = reportState === "empty" && runState !== "idle"
