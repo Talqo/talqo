@@ -78,13 +78,14 @@ async function ensureSnapshot(report: repository.StoredReport, job: Job, signal:
 	if (report.snapshotReady) return true
 	await repository.setStage(job, "snapshot")
 	try {
-		const source = await conversation.captureAnalysisSourceInternal({
-			agentId: report.agentId,
-			from: report.from,
-			until: report.until,
-			limit: report.budget,
-		})
-		await repository.saveSnapshot(job, source)
+		const cutoff = await conversation.captureAnalysisSourceInternal(
+			{ agentId: report.agentId, from: report.from, until: report.until, limit: report.budget },
+			async (batch) => {
+				signal.throwIfAborted()
+				await repository.saveSnapshotBatch(job, batch)
+			},
+		)
+		await repository.finishSnapshot(job, cutoff)
 		return true
 	} catch (error) {
 		if (interrupted(error, signal)) throw error

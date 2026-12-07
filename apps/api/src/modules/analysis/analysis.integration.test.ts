@@ -7,7 +7,7 @@ import * as identity from "@/modules/identity/identity.service.ts"
 import * as usage from "@/modules/usage/usage.service.ts"
 import { DEFAULT_PASSWORD, expectConcealedResource, giveRole, testAdminId, uniqueUsername } from "@/test-helpers.ts"
 import { DEFAULT_WIDGET_APPEARANCE } from "@talqo/shared/widget-appearance"
-import { afterEach, beforeEach, describe, expect, it } from "bun:test"
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test"
 import { z } from "zod"
 
 import * as service from "./analysis.service.ts"
@@ -513,6 +513,52 @@ describe("analysis reports", () => {
 		expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({ status: "ready", revision: 1 })
 		expect(fixture.external.extractions).toEqual(["What is the shipping fee?", "What is the shipping fee?"])
 	})
+	it.each(["complete", "cancel", "fail"] as const)(
+		"only makes a batched snapshot usable after complete capture (%s)",
+		async (outcome) => {
+			const fixture = await setup()
+			for (let index = 0; index < 21; index += 1) await fixture.chat("What is the shipping fee?")
+			const report = await service.createReport(fixture.input, fixture.actorId)
+			const capture = conversation.captureAnalysisSourceInternal
+			let batches = 0
+			const intercept = spyOn(conversation, "captureAnalysisSourceInternal").mockImplementation((input, visit) =>
+				capture(input, async (batch) => {
+					await visit(batch)
+					batches += 1
+					const [state] = await sql`SELECT snapshot_ready FROM analysis_report WHERE id=${report.id}`
+					expect(state?.snapshot_ready).toBe(false)
+					if (batches !== 1) return
+					if (outcome === "cancel") await service.cancelReport(report.id, fixture.actorId)
+					if (outcome === "fail") throw new Error("Source capture interrupted")
+				}),
+			)
+			try {
+				await service.processNextReportInternal()
+			} finally {
+				intercept.mockRestore()
+			}
+			const complete = outcome === "complete"
+			expect(batches).toBe(complete ? 2 : 1)
+			const [state] = await sql`SELECT snapshot_ready, cutoff FROM analysis_report WHERE id=${report.id}`
+			expect(state?.snapshot_ready).toBe(complete)
+			expect(state?.cutoff === null).toBe(!complete)
+			expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({
+				status: { complete: "ready", cancel: "cancelled", fail: "failed" }[outcome],
+				retryable: false,
+			})
+			if (complete) {
+				expect((await service.listItems(report.id, "question", 1, fixture.actorId)).items).toMatchObject([
+					{ chatCount: 21 },
+				])
+			} else {
+				expect(await sql`SELECT id FROM analysis_usage_record`).toHaveLength(0)
+				await expect(service.retryReport(report.id, crypto.randomUUID(), fixture.actorId)).rejects.toMatchObject({
+					problemCode: "analysis-not-retryable",
+				})
+			}
+		},
+		15_000,
+	)
 	it("fails interrupted source capture rather than assembling a different snapshot", async () => {
 		const fixture = await setup()
 		const report = await service.createReport(fixture.input, fixture.actorId)

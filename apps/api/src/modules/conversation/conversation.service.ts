@@ -44,8 +44,7 @@ export type AnalysisSourceMessage = {
 	text: string
 	outcome: GenerationAttemptOutcome | "streaming"
 }
-export type AnalysisSourceSnapshot = {
-	cutoff: Date
+export type AnalysisSourceBatch = {
 	conversations: Array<{ id: string; referenceId: string; messages: Array<AnalysisSourceMessage> }>
 }
 
@@ -1188,25 +1187,23 @@ export async function getConversationTranscript(referenceId: string, actorId: st
 }
 
 /** Source capture for accepted internal background reports, not a transcript-read endpoint. */
-export async function captureAnalysisSourceInternal(input: {
-	agentId: string
-	from: Date | null
-	until: Date
-	limit: number
-}): Promise<AnalysisSourceSnapshot> {
-	const captured = await repository.captureAnalysisSource(input)
-	const byConversation = new Map<string, Array<AnalysisSourceMessage>>()
-	for (const { conversationId, id, role, text, outcome } of captured.messages) {
-		const messages = byConversation.get(conversationId) ?? []
-		messages.push({ id, role, text, outcome })
-		byConversation.set(conversationId, messages)
-	}
-	return {
-		cutoff: captured.cutoff,
-		conversations: captured.conversations.map(({ id, referenceId }) => ({
-			id,
-			referenceId,
-			messages: byConversation.get(id) ?? [],
-		})),
-	}
+export async function captureAnalysisSourceInternal(
+	input: { agentId: string; from: Date | null; until: Date; limit: number },
+	visit: (batch: AnalysisSourceBatch) => Promise<void>,
+): Promise<Date> {
+	return repository.captureAnalysisSource(input, async (captured) => {
+		const byConversation = new Map<string, Array<AnalysisSourceMessage>>()
+		for (const { conversationId, id, role, text, outcome } of captured.messages) {
+			const messages = byConversation.get(conversationId) ?? []
+			messages.push({ id, role, text, outcome })
+			byConversation.set(conversationId, messages)
+		}
+		await visit({
+			conversations: captured.conversations.map(({ id, referenceId }) => ({
+				id,
+				referenceId,
+				messages: byConversation.get(id) ?? [],
+			})),
+		})
+	})
 }
