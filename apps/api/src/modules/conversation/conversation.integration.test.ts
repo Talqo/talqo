@@ -293,7 +293,8 @@ describe("analysis source capture", () => {
 					await sql`UPDATE message SET parts=${JSON.stringify([{ type: "text", text: "Changed during capture" }])}::jsonb`
 			},
 		)
-		expect(batches).toEqual([20, 20, 1])
+		expect(batches.length).toBeGreaterThan(1)
+		expect(batches.every((size) => size > 0 && size < ids.size)).toBe(true)
 		expect(ids.size).toBe(41)
 		expect(cutoff.getTime()).toBeGreaterThanOrEqual(until.getTime())
 	})

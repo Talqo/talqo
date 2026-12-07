@@ -73,6 +73,13 @@ export async function listReports(input: { agentId: string; period: AnalysisPeri
 export async function getReport(id: string, actorId: string): Promise<ReportView> {
 	return view(await requireRead(id, actorId))
 }
+async function configuredModels() {
+	try {
+		return await prepareAnalysisModels()
+	} catch {
+		throw new ApiError(PROBLEM_CODES.INVALID_AI_PROVIDER_CONFIGURATION, HTTP_STATUS.BAD_REQUEST)
+	}
+}
 export async function createReport(
 	input: { agentId: string; period: AnalysisPeriod; language: SupportedLanguage; requestId: string },
 	actorId: string,
@@ -80,12 +87,7 @@ export async function createReport(
 	await requireRun(input.agentId, actorId)
 	const submission = await repository.findSubmission(input.agentId, input.requestId)
 	if (submission?.action === "create") return getReport(submission.reportId, actorId)
-	let models: Awaited<ReturnType<typeof prepareAnalysisModels>>
-	try {
-		models = await prepareAnalysisModels()
-	} catch {
-		throw new ApiError(PROBLEM_CODES.INVALID_AI_PROVIDER_CONFIGURATION, HTTP_STATUS.BAD_REQUEST)
-	}
+	const models = await configuredModels()
 	const until = new Date()
 	const from =
 		input.period === "all" ? null : new Date(until.getTime() - (Number(input.period) - 1) * MILLISECONDS_PER_DAY)
@@ -119,7 +121,7 @@ export async function retryReport(id: string, requestId: string, actorId: string
 	await requireRun(report.agentId, actorId)
 	const submission = await repository.findSubmission(report.agentId, requestId)
 	if (submission?.action === "retry" && submission.reportId === id) return view(report)
-	if (!compatibleModels(report, await prepareAnalysisModels())) throw new AnalysisNotRetryableError()
+	if (!compatibleModels(report, await configuredModels())) throw new AnalysisNotRetryableError()
 	if (!(await repository.retryReport(report, requestId))) throw new AnalysisNotRetryableError()
 	return getReport(id, actorId)
 }

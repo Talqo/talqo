@@ -1,8 +1,10 @@
 import { expect, type Page } from "@playwright/test"
+import assert from "node:assert/strict"
 
 import { test } from "./chat-embed"
 import { ANALYSIS_QUESTIONS, analysisChatAnswer, FIRST_ANALYSIS_QUESTION } from "./fixtures/analysis"
 import { web, widget } from "./i18n"
+import { createInvitedMember } from "./invited-member"
 import { ADMIN, openDashboard } from "./log-in"
 
 const REPORT_READY_TIMEOUT_MS = 15_000
@@ -42,6 +44,7 @@ test("operator runs, browses, and revisits a saved analysis without losing sourc
 	})
 	await page.getByRole("combobox", { name: web("dashboard.rangeLabel") }).click()
 	await page.getByRole("option", { name: web("dashboard.range7d"), exact: true }).click()
+	await expect(page.getByRole("combobox", { name: web("dashboard.rangeLabel") })).toBeFocused()
 	await page.getByRole("combobox", { name: web("dashboard.rangeLabel") }).click()
 	await page.getByRole("option", { name: web("dashboard.range30d"), exact: true }).click()
 	expect(createRequests).toHaveLength(0)
@@ -105,4 +108,50 @@ test("operator runs, browses, and revisits a saved analysis without losing sourc
 	await expect(first).toContainText(web("analysis.chatCount", { count: 3 }))
 	await page.setViewportSize({ width: 390, height: 844 })
 	await expectRunPlacement(page, true)
+})
+
+test("analysis readers cannot run reports and operators without read access see access denied", async ({
+	page,
+	adminRequest,
+	agent,
+}) => {
+	const reader = { username: crypto.randomUUID().replaceAll("-", ""), password: "analysis-reader-password" }
+	await createInvitedMember(adminRequest, reader)
+	await expect(await adminRequest.post("/api/auth/login", { data: ADMIN })).toBeOK()
+	const usersResponse = await adminRequest.get("/api/users")
+	await expect(usersResponse).toBeOK()
+	const { users } = (await usersResponse.json()) as { users: Array<{ id: string; username: string }> }
+	const user = users.find(({ username }) => username === reader.username)
+	assert(user, "Invited reader is missing")
+	const roleResponse = await adminRequest.post("/api/roles", {
+		data: { name: "Analysis readers", permissions: [] },
+	})
+	await expect(roleResponse).toBeOK()
+	const { role } = (await roleResponse.json()) as { role: { id: string } }
+	await expect(
+		await adminRequest.put(`/api/roles/${role.id}/agents/${agent.id}`, {
+			data: { permissions: ["conversations:read"] },
+		}),
+	).toBeOK()
+	await expect(await adminRequest.put(`/api/users/${user.id}/roles`, { data: { roleIds: [role.id] } })).toBeOK()
+	const createRequests: Array<string> = []
+	page.on("request", (request) => {
+		if (request.method() === "POST" && request.url().endsWith("/reports")) createRequests.push(request.url())
+	})
+	await openDashboard(page, reader, `/dashboard/analysis?agent=${agent.id}`)
+	await expect(page.getByText(web("analysis.emptyReadOnly"), { exact: true })).toBeVisible()
+	await expect(page.getByRole("button", { name: web("analysis.run"), exact: true })).toHaveCount(0)
+	expect(createRequests).toHaveLength(0)
+	const denied = await page.request.post(`/api/analysis/agents/${agent.id}/reports`, {
+		data: { period: "30", language: "en", requestId: crypto.randomUUID() },
+	})
+	expect(denied.status()).toBe(403)
+	await expect(denied.json()).resolves.toMatchObject({ code: "permission-denied" })
+	await expect(await adminRequest.delete(`/api/roles/${role.id}/agents/${agent.id}`)).toBeOK()
+	await page.reload()
+	await expect(page.getByRole("heading", { name: web("permissions.accessDeniedTitle") })).toBeVisible()
+	await expect(page.getByRole("button", { name: web("analysis.run"), exact: true })).toHaveCount(0)
+	expect(createRequests).toHaveLength(0)
+	await expect(await adminRequest.delete(`/api/users/${user.id}`)).toBeOK()
+	await expect(await adminRequest.delete(`/api/roles/${role.id}`)).toBeOK()
 })
