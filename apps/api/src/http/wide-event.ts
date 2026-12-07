@@ -21,6 +21,8 @@ export type WideEvent = {
 	// The user an admin action targets; `user.id` is the actor.
 	"target.user.id"?: string
 	"agent.id"?: string
+	"analysis.report.id"?: string
+	"analysis.item.id"?: string
 	"embed.id"?: string
 	"role.id"?: string
 	"error.code"?: ProblemCode
@@ -78,6 +80,8 @@ const INBOUND_REQUEST_ID = /^[A-Za-z0-9._:-]{1,128}$/
 const ROUTE_ID_FIELDS = {
 	connectionId: "ai.connection.id",
 	agentId: "agent.id",
+	reportId: "analysis.report.id",
+	itemId: "analysis.item.id",
 	embedId: "embed.id",
 	roleId: "role.id",
 	serverId: "mcp.server.id",

@@ -19,7 +19,18 @@ export default defineConfig({
 		input: {
 			target: "./apps/api/openapi.json",
 			filters: {
-				tags: ["Health", "AI Providers", "Identity", "Roles", "Agent", "Embed", "MCP", "Stats", "Conversation"],
+				tags: [
+					"Health",
+					"AI Providers",
+					"Identity",
+					"Roles",
+					"Agent",
+					"Embed",
+					"MCP",
+					"Stats",
+					"Conversation",
+					"Analysis",
+				],
 				schemas: ["ProblemDetails"],
 			},
 		},

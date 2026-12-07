@@ -20,6 +20,7 @@ import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardAccountRouteImport } from './routes/dashboard/account'
 import { Route as DashboardAgentsRouteImport } from './routes/dashboard/agents'
 import { Route as DashboardAiConfigurationRouteImport } from './routes/dashboard/ai-configuration'
+import { Route as DashboardAnalysisRouteImport } from './routes/dashboard/analysis'
 import { Route as DashboardAgentAgentIdRouteImport } from './routes/dashboard/agent.$agentId'
 import { Route as DashboardConversationsIndexRouteImport } from './routes/dashboard/conversations/index'
 import { Route as DashboardConversationsConversationIdRouteImport } from './routes/dashboard/conversations/$conversationId'
@@ -85,6 +86,11 @@ const DashboardAiConfigurationRoute =
     path: '/ai-configuration',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
+const DashboardAnalysisRoute = DashboardAnalysisRouteImport.update({
+  id: '/analysis',
+  path: '/analysis',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardAgentAgentIdRoute = DashboardAgentAgentIdRouteImport.update({
   id: '/agent/$agentId',
   path: '/agent/$agentId',
@@ -140,6 +146,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/account': typeof DashboardAccountRoute
   '/dashboard/agents': typeof DashboardAgentsRoute
   '/dashboard/ai-configuration': typeof DashboardAiConfigurationRoute
+  '/dashboard/analysis': typeof DashboardAnalysisRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/team/roles': typeof DashboardTeamRolesRouteRouteWithChildren
   '/dashboard/agent/$agentId': typeof DashboardAgentAgentIdRoute
@@ -160,6 +167,7 @@ export interface FileRoutesByTo {
   '/dashboard/account': typeof DashboardAccountRoute
   '/dashboard/agents': typeof DashboardAgentsRoute
   '/dashboard/ai-configuration': typeof DashboardAiConfigurationRoute
+  '/dashboard/analysis': typeof DashboardAnalysisRoute
   '/dashboard': typeof DashboardIndexRoute
   '/dashboard/agent/$agentId': typeof DashboardAgentAgentIdRoute
   '/dashboard/conversations/$conversationId': typeof DashboardConversationsConversationIdRoute
@@ -181,6 +189,7 @@ export interface FileRoutesById {
   '/dashboard/account': typeof DashboardAccountRoute
   '/dashboard/agents': typeof DashboardAgentsRoute
   '/dashboard/ai-configuration': typeof DashboardAiConfigurationRoute
+  '/dashboard/analysis': typeof DashboardAnalysisRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/team/roles': typeof DashboardTeamRolesRouteRouteWithChildren
   '/dashboard/agent/$agentId': typeof DashboardAgentAgentIdRoute
@@ -204,6 +213,7 @@ export interface FileRouteTypes {
     | '/dashboard/account'
     | '/dashboard/agents'
     | '/dashboard/ai-configuration'
+    | '/dashboard/analysis'
     | '/dashboard/'
     | '/dashboard/team/roles'
     | '/dashboard/agent/$agentId'
@@ -224,6 +234,7 @@ export interface FileRouteTypes {
     | '/dashboard/account'
     | '/dashboard/agents'
     | '/dashboard/ai-configuration'
+    | '/dashboard/analysis'
     | '/dashboard'
     | '/dashboard/agent/$agentId'
     | '/dashboard/conversations/$conversationId'
@@ -244,6 +255,7 @@ export interface FileRouteTypes {
     | '/dashboard/account'
     | '/dashboard/agents'
     | '/dashboard/ai-configuration'
+    | '/dashboard/analysis'
     | '/dashboard/'
     | '/dashboard/team/roles'
     | '/dashboard/agent/$agentId'
@@ -344,6 +356,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardAiConfigurationRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/analysis': {
+      id: '/dashboard/analysis'
+      path: '/analysis'
+      fullPath: '/dashboard/analysis'
+      preLoaderRoute: typeof DashboardAnalysisRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/agent/$agentId': {
       id: '/dashboard/agent/$agentId'
       path: '/agent/$agentId'
@@ -423,6 +442,7 @@ interface DashboardRouteRouteChildren {
   DashboardAccountRoute: typeof DashboardAccountRoute
   DashboardAgentsRoute: typeof DashboardAgentsRoute
   DashboardAiConfigurationRoute: typeof DashboardAiConfigurationRoute
+  DashboardAnalysisRoute: typeof DashboardAnalysisRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardTeamRolesRouteRoute: typeof DashboardTeamRolesRouteRouteWithChildren
   DashboardAgentAgentIdRoute: typeof DashboardAgentAgentIdRoute
@@ -436,6 +456,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardAccountRoute: DashboardAccountRoute,
   DashboardAgentsRoute: DashboardAgentsRoute,
   DashboardAiConfigurationRoute: DashboardAiConfigurationRoute,
+  DashboardAnalysisRoute: DashboardAnalysisRoute,
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardTeamRolesRouteRoute: DashboardTeamRolesRouteRouteWithChildren,
   DashboardAgentAgentIdRoute: DashboardAgentAgentIdRoute,

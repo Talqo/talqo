@@ -162,6 +162,93 @@ async function toolOperation(
 }
 
 describe("AI provider service", () => {
+	it("inherits the complete text selection for background small-text generation without tools", async () => {
+		const { service } = memoryService()
+		const connection = await service.createConnection(connectionInput)
+		await service.saveConfiguration({
+			...draft(connection.id),
+			text: { connectionId: connection.id, modelId: "inherited", reasoningEffort: "high" },
+			expectedRevision: 0,
+		})
+		const operation = await service.prepareBackgroundTextOperation({ role: "smallText", timeoutMs: 2000 })
+		const text = await service.prepareBackgroundTextOperation({ role: "text", timeoutMs: 2000 })
+		expect(operation.key).toBe(text.key)
+		const result = await operation.generate({
+			messages: [
+				{ role: "system", content: "Extract needs." },
+				{ role: "user", content: "How much?" },
+			],
+			maxOutputTokens: 50,
+		})
+		expect(result).toMatchObject({
+			text: "OK",
+			provider: "openai-compatible",
+			model: "inherited",
+			usage: { inputTokens: 1, outputTokens: 1 },
+		})
+		expect(requests.at(-1)).toMatchObject({ model: "inherited", reasoning_effort: "high" })
+		expect(requests.at(-1)).not.toHaveProperty("tools")
+		expect(operation.key).toMatch(/^[a-f0-9]{64}$/)
+	})
+	it("pins the small-text override and never falls back when that override becomes unusable", async () => {
+		const { service, connections } = memoryService()
+		const primary = await service.createConnection(connectionInput)
+		const small = await service.createConnection({ ...connectionInput, name: "Small" })
+		await service.saveConfiguration({
+			...draft(primary.id),
+			smallText: { connectionId: small.id, modelId: "small", reasoningEffort: "low" },
+			expectedRevision: 0,
+		})
+		const operation = await service.prepareBackgroundTextOperation({ role: "smallText", timeoutMs: 2000 })
+		await operation.generate({ messages: [{ role: "user", content: "Extract" }], maxOutputTokens: 50 })
+		expect(requests.at(-1)).toMatchObject({ model: "small", reasoning_effort: "low" })
+		const stored = connections.get(small.id)
+		if (!stored) throw new Error("Missing test connection")
+		connections.set(small.id, { ...stored, credentials: null })
+		await expect(service.prepareBackgroundTextOperation({ role: "smallText", timeoutMs: 2000 })).rejects.toThrow(
+			"configuration is unusable",
+		)
+		expect((await service.prepareBackgroundTextOperation({ role: "text", timeoutMs: 2000 })).model).toBe("text")
+	})
+	it("keeps effective identity through scheduling edits but changes it for model and reasoning changes", async () => {
+		const { service } = memoryService()
+		const connection = await service.createConnection(connectionInput)
+		await service.saveConfiguration({ ...draft(connection.id), expectedRevision: 0 })
+		const original = await service.prepareBackgroundTextOperation({ role: "smallText", timeoutMs: 2000 })
+		const { credentials: _credentials, ...withoutCredentials } = connectionInput
+		await service.updateConnection(connection.id, {
+			...withoutCredentials,
+			name: "Renamed",
+			concurrencyLimit: 2,
+			expectedRevision: 1,
+		})
+		expect((await service.prepareBackgroundTextOperation({ role: "smallText", timeoutMs: 2000 })).key).toBe(
+			original.key,
+		)
+		await service.saveConfiguration({
+			...draft(connection.id),
+			text: { connectionId: connection.id, modelId: "replacement", reasoningEffort: "low" },
+			expectedRevision: 1,
+		})
+		const replacement = await service.prepareBackgroundTextOperation({ role: "smallText", timeoutMs: 2000 })
+		expect(replacement.key).not.toBe(original.key)
+		await original.generate({ messages: [{ role: "user", content: "Pinned" }], maxOutputTokens: 20 })
+		expect(requests.at(-1)).toMatchObject({ model: "text" })
+	})
+	it("returns embedding usage and attribution without changing vector-only callers", async () => {
+		const { service } = memoryService()
+		const connection = await service.createConnection(connectionInput)
+		await service.saveConfiguration({ ...draft(connection.id), expectedRevision: 0 })
+		const operation = await service.prepareEmbeddingOperation({ background: true })
+		expect(await operation.embedWithUsage("Customer need")).toEqual({
+			embedding: [0.1, 0.2],
+			provider: "openai-compatible",
+			model: "embed",
+			usage: { inputTokens: 2, outputTokens: 0 },
+		})
+		expect(await operation.embed("Existing caller")).toEqual([0.1, 0.2])
+		expect(operation.identity).toMatch(/^[a-f0-9]{64}$/)
+	})
 	it("does not replay a provider stream after partial output fails", async () => {
 		const fail = Promise.withResolvers<void>()
 		let calls = 0

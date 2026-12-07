@@ -94,6 +94,20 @@ export const PROBLEMS = [
 		guidance: "Log in and retry.",
 	},
 	{
+		code: "analysis-not-found",
+		title: "Analysis report not found",
+		status: "404",
+		meaning: "The report or supporting example no longer exists or is outside your agent access.",
+		guidance: "Use a saved report for an agent whose conversations you can read.",
+	},
+	{
+		code: "analysis-not-retryable",
+		title: "Analysis cannot be retried",
+		status: "409",
+		meaning: "The report has no retryable saved work, its source capture failed, or its AI configuration changed.",
+		guidance: "Start a new analysis with the current configuration.",
+	},
+	{
 		code: "chat-client-address-unavailable",
 		title: "Chat client network unavailable",
 		status: "400",

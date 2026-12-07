@@ -10,8 +10,8 @@ export const ListRoleAgents200 = zod.object({
   "agents": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string(),
-  "permissions": zod.array(zod.enum(['stats:read', 'conversations:read', 'agents:read', 'agents:manage', 'agents:delete'])),
-  "rolePermissions": zod.array(zod.enum(['stats:read', 'conversations:read', 'agents:read', 'agents:manage', 'agents:delete']))
+  "permissions": zod.array(zod.enum(['stats:read', 'conversations:read', 'analysis:run', 'agents:read', 'agents:manage', 'agents:delete'])),
+  "rolePermissions": zod.array(zod.enum(['stats:read', 'conversations:read', 'analysis:run', 'agents:read', 'agents:manage', 'agents:delete']))
 }))
 })
 

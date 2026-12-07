@@ -1,0 +1,433 @@
+import type { GetAnalysisReport200 } from "@/api/generated/models/analysis/getAnalysisReport200.zod"
+import type { GetAnalysisReports200 } from "@/api/generated/models/analysis/getAnalysisReports200.zod"
+
+import { useListAgents } from "@/api/generated/agent/agent"
+import { useGetAnalysisReport, useGetAnalysisReports } from "@/api/generated/analysis/analysis"
+import { PageHeader } from "@/components/page-header"
+import { PagePagination } from "@/components/page-pagination"
+import { ProblemAlert } from "@/components/problem-alert"
+import { ProviderNoticeBanner } from "@/features/ai-configuration/provider-notice-banner"
+import { RangeFilter } from "@/features/statistics/components/range-filter"
+import { DEFAULT_STATS_DAYS, type StatsDays } from "@/features/statistics/ranges"
+import { useLanguage } from "@/lib/use-language"
+import { Button } from "@talqo/ui/components/button"
+import { EmptyState } from "@talqo/ui/components/empty-state"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@talqo/ui/components/select"
+import { Skeleton } from "@talqo/ui/components/skeleton"
+import { ChartNoAxesCombined } from "lucide-react"
+import { type ReactNode, useEffect, useRef } from "react"
+import { useTranslation } from "react-i18next"
+
+import type { AnalysisSearch } from "./analysis-search"
+
+import { AnalysisResults } from "./analysis-results"
+import { useAnalysisRun } from "./use-analysis-run"
+
+type Report = GetAnalysisReport200["report"]
+type SearchProps = { search: AnalysisSearch; onSearchChange: (search: AnalysisSearch) => void }
+type RunActions = ReturnType<typeof useAnalysisRun>
+const REFRESH_INTERVAL_MS = 2000
+const stageLabels = {
+	snapshot: "analysis.stageSnapshot",
+	extraction: "analysis.stageExtraction",
+	grouping: "analysis.stageGrouping",
+	synthesis: "analysis.stageSynthesis",
+	finished: "analysis.finished",
+} as const
+function AnalysisNotice({ children }: { children: ReactNode }) {
+	return (
+		<output className="rounded-surface p-surface-padding bg-muted/40 block border text-sm">
+			<div className="flex flex-wrap items-center justify-between gap-3">{children}</div>
+		</output>
+	)
+}
+function ReportPicker({
+	report,
+	reports,
+	onChange,
+}: {
+	report?: Report
+	reports: Array<Report>
+	onChange: (id: string) => void
+}) {
+	const { t } = useTranslation()
+	const { language } = useLanguage()
+	const date = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" })
+	function label(value: Report) {
+		const until = date.format(new Date(value.until))
+		const range = value.from
+			? t("analysis.dateRange", { from: date.format(new Date(value.from)), until })
+			: t("analysis.allTimeUntil", { until })
+		return `${range} · ${t("analysis.runNumber", { number: value.runNumber })}`
+	}
+	return (
+		<Select
+			value={report?.id ?? null}
+			onValueChange={(id) => {
+				if (id) onChange(id)
+			}}
+		>
+			<SelectTrigger aria-label={t("analysis.savedReports")} className="w-full sm:w-auto sm:min-w-72">
+				<SelectValue>{report ? label(report) : t("analysis.savedReports")}</SelectValue>
+			</SelectTrigger>
+			<SelectContent>
+				{reports.map((item) => (
+					<SelectItem key={item.id} value={item.id}>
+						{label(item)}
+					</SelectItem>
+				))}
+			</SelectContent>
+		</Select>
+	)
+}
+function ReportNotice({
+	report,
+	canRun,
+	pending,
+	onRetry,
+}: {
+	report: Report
+	canRun: boolean
+	pending: boolean
+	onRetry: () => void
+}) {
+	const { t } = useTranslation()
+	if (report.status !== "incomplete" && report.status !== "failed" && report.status !== "cancelled") return null
+	const messages = {
+		incomplete: "analysis.incomplete",
+		cancelled: "analysis.cancelled",
+		failed: "analysis.failed",
+	} as const
+	let message = t(messages[report.status])
+	if (report.error === "snapshot_failed") message = t("analysis.snapshotFailed")
+	if (report.error === "configuration_changed") message = t("analysis.configurationChanged")
+	if (report.status === "cancelled")
+		return (
+			<AnalysisNotice>
+				<span>{message}</span>
+				{canRun && report.retryable && (
+					<Button variant="outline" size="sm" disabled={pending} onClick={onRetry}>
+						{t("analysis.retry")}
+					</Button>
+				)}
+			</AnalysisNotice>
+		)
+	return (
+		<ProblemAlert
+			message={message}
+			retryDisabled={pending}
+			onRetry={canRun && report.retryable ? onRetry : undefined}
+		/>
+	)
+}
+function ReportHistory({
+	data,
+	report,
+	runButton,
+	search,
+	onSearchChange,
+}: SearchProps & { data: GetAnalysisReports200; report?: Report; runButton: ReactNode }) {
+	const { t } = useTranslation()
+	const heading = useRef<HTMLDivElement>(null)
+	const pages = Math.max(1, Math.ceil(data.total / data.pageSize))
+	if (!data.total) return null
+	return (
+		<div className="space-y-3" ref={heading} tabIndex={-1}>
+			<div className="flex flex-wrap items-center gap-3">
+				{runButton}
+				<ReportPicker
+					report={report}
+					reports={data.reports}
+					onChange={(id) =>
+						onSearchChange({ ...search, report: id, findingsPage: undefined, questionsPage: undefined })
+					}
+				/>
+			</div>
+			{pages > 1 && (
+				<PagePagination
+					page={search.historyPage ?? 1}
+					pageCount={pages}
+					label={t("analysis.savedReports")}
+					onPageChange={(page) => {
+						onSearchChange({ ...search, historyPage: page > 1 ? page : undefined })
+						heading.current?.focus()
+					}}
+				/>
+			)}
+		</div>
+	)
+}
+function ReportProgress({ report, canRun, actions }: { report: Report; canRun: boolean; actions: RunActions }) {
+	const { t } = useTranslation()
+	return (
+		<AnalysisNotice>
+			<span>
+				{report.status === "queued" ? t("analysis.queued") : t(stageLabels[report.stage])} {t("analysis.mayLeave")}
+			</span>
+			{canRun && (
+				<Button
+					variant="outline"
+					size="sm"
+					disabled={actions.pending}
+					onClick={() => actions.cancel.mutate({ reportId: report.id })}
+				>
+					{t("analysis.cancel")}
+				</Button>
+			)}
+		</AnalysisNotice>
+	)
+}
+function NewReportNotice({
+	latest,
+	report,
+	onSelect,
+}: {
+	latest?: Report | null
+	report?: Report
+	onSelect: (id: string) => void
+}) {
+	const { t } = useTranslation()
+	if (!latest || !report) return null
+	if (latest.id === report.id || latest.createdAt <= report.createdAt) return null
+	return (
+		<AnalysisNotice>
+			<span>{t("analysis.newReportReady")}</span>
+			<Button variant="outline" size="sm" onClick={() => onSelect(latest.id)}>
+				{t("analysis.viewNew")}
+			</Button>
+		</AnalysisNotice>
+	)
+}
+function ReportBody({
+	report,
+	canRun,
+	actions,
+	search,
+	onSearchChange,
+}: SearchProps & { report: Report; canRun: boolean; actions: RunActions }) {
+	const { t } = useTranslation()
+	let content: ReactNode = null
+	if (report.revision > 0) {
+		content = report.empty ? (
+			<EmptyState
+				icon={ChartNoAxesCombined}
+				title={t("analysis.noConversations")}
+				description={t("analysis.noConversationsDescription")}
+			/>
+		) : (
+			<>
+				<AnalysisResults
+					key={`${report.id}:${report.revision}:finding`}
+					reportId={report.id}
+					revision={report.revision}
+					kind="finding"
+					page={search.findingsPage ?? 1}
+					onPageChange={(page) => onSearchChange({ ...search, findingsPage: page > 1 ? page : undefined })}
+				/>
+				<AnalysisResults
+					key={`${report.id}:${report.revision}:question`}
+					reportId={report.id}
+					revision={report.revision}
+					kind="question"
+					page={search.questionsPage ?? 1}
+					onPageChange={(page) => onSearchChange({ ...search, questionsPage: page > 1 ? page : undefined })}
+				/>
+			</>
+		)
+	}
+	return (
+		<>
+			<ReportNotice
+				report={report}
+				canRun={canRun}
+				pending={actions.pending}
+				onRetry={() => actions.retry.mutate({ reportId: report.id, data: { requestId: crypto.randomUUID() } })}
+			/>
+			{content}
+		</>
+	)
+}
+function SelectedReport({
+	query,
+	report,
+	selectedId,
+	matching,
+	active,
+	runButton,
+	canRun,
+	actions,
+	search,
+	onSearchChange,
+}: SearchProps & {
+	query: Pick<ReturnType<typeof useGetAnalysisReport>, "isPending" | "isError" | "error" | "refetch">
+	report?: Report
+	selectedId?: string
+	matching: boolean
+	active: boolean
+	runButton: ReactNode
+	canRun: boolean
+	actions: RunActions
+}) {
+	const { t } = useTranslation()
+	if (selectedId && query.isPending) return <Skeleton className="h-40 w-full" />
+	if (query.isError) return <ProblemAlert error={query.error} onRetry={() => void query.refetch()} />
+	if (report && matching)
+		return (
+			<ReportBody report={report} canRun={canRun} actions={actions} search={search} onSearchChange={onSearchChange} />
+		)
+	if (active) return null
+	return (
+		<EmptyState
+			icon={ChartNoAxesCombined}
+			title={t("analysis.emptyTitle")}
+			description={canRun ? t("analysis.emptyDescription") : t("analysis.emptyReadOnly")}
+			actions={runButton}
+		/>
+	)
+}
+export function AnalysisPage({
+	search,
+	onSearchChange,
+}: {
+	search: AnalysisSearch
+	onSearchChange: (search: AnalysisSearch) => void
+}) {
+	const { t } = useTranslation()
+	const agentQuery = useListAgents()
+	const agents = agentQuery.data?.data.agents.filter((agent) => agent.permissions.includes("conversations:read")) ?? []
+	const agent = search.agent ? agents.find((item) => item.id === search.agent) : agents[0]
+	const agentId = agent?.id
+	const canRun = agent?.permissions.includes("analysis:run") ?? false
+	return (
+		<div className="space-y-6">
+			<PageHeader title={t("analysis.heading")} />
+			<div className="flex flex-wrap items-center gap-4">
+				<Select
+					value={agentId ?? null}
+					onValueChange={(id) => {
+						if (id) onSearchChange({ agent: id, days: search.days })
+					}}
+				>
+					<SelectTrigger aria-label={t("analysis.agentLabel")} className="w-full sm:w-56">
+						<SelectValue>{agent?.name ?? t("analysis.chooseAgent")}</SelectValue>
+					</SelectTrigger>
+					<SelectContent>
+						{agents.map((item) => (
+							<SelectItem key={item.id} value={item.id}>
+								{item.name}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+				<RangeFilter
+					days={search.days ?? DEFAULT_STATS_DAYS}
+					onChange={(days) => onSearchChange({ agent: agentId, days })}
+				/>
+			</div>
+			<ProblemAlert error={agentQuery.error} onRetry={() => void agentQuery.refetch()} />
+			{agentQuery.isPending ? (
+				<Skeleton className="h-40 w-full" />
+			) : !agentId ? (
+				<EmptyState
+					icon={ChartNoAxesCombined}
+					title={t("analysis.chooseAgent")}
+					description={t("analysis.chooseAgentDescription")}
+				/>
+			) : (
+				<AgentAnalysis agentId={agentId} canRun={canRun} search={search} onSearchChange={onSearchChange} />
+			)}
+		</div>
+	)
+}
+function useSelectedReport({
+	search,
+	onSearchChange,
+	agentId,
+	data,
+}: SearchProps & { agentId: string; data?: GetAnalysisReports200 }) {
+	const selectedId = search.report ?? data?.latest?.id ?? data?.active?.id ?? data?.reports[0]?.id
+	const selectedQuery = useGetAnalysisReport(selectedId ?? "", {
+		query: {
+			enabled: !!selectedId,
+			refetchInterval: (query) => {
+				const status = query.state.data?.data.report.status
+				return status === "queued" || status === "running" ? REFRESH_INTERVAL_MS : false
+			},
+		},
+	})
+	const report = selectedQuery.data?.data.report
+	useEffect(() => {
+		if (!selectedId || search.report) return
+		onSearchChange({ ...search, agent: agentId, report: selectedId })
+	}, [agentId, onSearchChange, search, selectedId])
+	return { selectedId, selectedQuery, report }
+}
+function AgentAnalysis({
+	agentId,
+	canRun,
+	search,
+	onSearchChange,
+}: SearchProps & { agentId: string; canRun: boolean }) {
+	const { t } = useTranslation()
+	const { language } = useLanguage()
+	const period: `${StatsDays}` = `${search.days ?? DEFAULT_STATS_DAYS}`
+	const history = useGetAnalysisReports(
+		agentId,
+		{ period, page: search.historyPage ?? 1 },
+		{ query: { refetchInterval: REFRESH_INTERVAL_MS } },
+	)
+	const data = history.data?.data
+	const { selectedId, selectedQuery, report } = useSelectedReport({ search, onSearchChange, agentId, data })
+	const matching = report?.agentId === agentId && report?.period === period
+	const actions = useAnalysisRun()
+	function run() {
+		actions.create.mutate(
+			{ agentId, data: { period, language, requestId: crypto.randomUUID() } },
+			{
+				onSuccess: (result) => {
+					if (!selectedId) onSearchChange({ ...search, agent: agentId, report: result.data.report.id })
+				},
+			},
+		)
+	}
+	const runButton = canRun ? (
+		<Button disabled={actions.pending || !!data?.active} onClick={run}>
+			{t("analysis.run")}
+		</Button>
+	) : undefined
+	if (history.isPending) return <Skeleton className="h-40 w-full" />
+	return (
+		<>
+			<ProblemAlert error={history.error} onRetry={() => void history.refetch()} />
+			<ProblemAlert error={actions.error} />
+			{canRun && <ProviderNoticeBanner />}
+			{data && (
+				<ReportHistory
+					data={data}
+					report={matching ? report : undefined}
+					runButton={runButton}
+					search={{ ...search, agent: agentId }}
+					onSearchChange={onSearchChange}
+				/>
+			)}
+			{data?.active && <ReportProgress report={data.active} canRun={canRun} actions={actions} />}
+			<NewReportNotice
+				latest={data?.latest}
+				report={report}
+				onSelect={(id) => onSearchChange({ ...search, report: id, findingsPage: undefined, questionsPage: undefined })}
+			/>
+			<SelectedReport
+				query={selectedQuery}
+				report={report}
+				selectedId={selectedId}
+				matching={matching}
+				active={!!data?.active}
+				runButton={runButton}
+				canRun={canRun}
+				actions={actions}
+				search={search}
+				onSearchChange={onSearchChange}
+			/>
+		</>
+	)
+}

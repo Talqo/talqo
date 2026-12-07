@@ -47,6 +47,11 @@ export function reasoningOptions(
 }
 
 type Admission = ReturnType<typeof createAdmission>
+export function isRetryableProviderError(error: unknown): boolean {
+	if (APICallError.isInstance(error)) return error.isRetryable
+	if (RetryError.isInstance(error)) return error.errors.some(isRetryableProviderError)
+	return true
+}
 type AdmissionContext = { admission: Admission; connectionId: string; signal: AbortSignal; background?: boolean }
 
 function admittedStream<T>(stream: ReadableStream<T>, release: () => void, signal: AbortSignal): ReadableStream<T> {

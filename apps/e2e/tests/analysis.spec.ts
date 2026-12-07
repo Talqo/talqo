@@ -1,0 +1,71 @@
+import { expect } from "@playwright/test"
+
+import { test } from "./chat-embed"
+import { ANALYSIS_QUESTIONS, FIRST_ANALYSIS_QUESTION } from "./fixtures/analysis"
+import { web, widget } from "./i18n"
+import { ADMIN, openDashboard } from "./log-in"
+
+const REPORT_READY_TIMEOUT_MS = 15_000
+
+test("operator runs, browses, and revisits a saved analysis without losing source context", async ({
+	page,
+	chatEmbed,
+}) => {
+	await page.goto(chatEmbed.widgetUrl)
+	await page.getByRole("button", { name: widget("openChat") }).click()
+	const dialog = page.getByRole("dialog")
+	for (const text of [ANALYSIS_QUESTIONS.join(" "), FIRST_ANALYSIS_QUESTION, FIRST_ANALYSIS_QUESTION]) {
+		await dialog.getByRole("textbox", { name: widget("messageLabel") }).fill(text)
+		await dialog.getByRole("button", { name: widget("send") }).click()
+		await expect(dialog.getByText("Recorded answer.", { exact: true })).toBeVisible()
+		await dialog.getByRole("button", { name: widget("newChat"), exact: true }).click()
+	}
+	await openDashboard(page, ADMIN, `/dashboard/analysis?agent=${chatEmbed.agentId}`)
+	const createRequests: Array<string> = []
+	page.on("request", (request) => {
+		if (request.method() === "POST" && request.url().endsWith("/reports")) createRequests.push(request.url())
+	})
+	await page.getByRole("combobox", { name: web("dashboard.rangeLabel") }).click()
+	await page.getByRole("option", { name: web("dashboard.range7d"), exact: true }).click()
+	await page.getByRole("combobox", { name: web("dashboard.rangeLabel") }).click()
+	await page.getByRole("option", { name: web("dashboard.range30d"), exact: true }).click()
+	expect(createRequests).toHaveLength(0)
+	await page.getByRole("button", { name: web("analysis.run"), exact: true }).click()
+	const questions = page.getByRole("region", { name: web("analysis.questions"), exact: true })
+	const first = questions.getByRole("button", {
+		name: new RegExp(FIRST_ANALYSIS_QUESTION.replace("?", String.raw`\?`)),
+	})
+	await expect(first).toContainText(web("analysis.chatCount", { count: 3 }), { timeout: REPORT_READY_TIMEOUT_MS })
+	expect(createRequests).toHaveLength(1)
+	const reportUrl = page.url()
+	await first.click()
+	await questions.getByRole("button", { name: web("analysis.moreExamples") }).click()
+	const links = questions.getByRole("link", { name: web("analysis.openConversation") })
+	await expect(links).toHaveCount(3)
+	const source = links.last()
+	await source.click()
+	await expect(page).toHaveURL(/\/dashboard\/conversations\//)
+	await expect(page.getByRole("button", { name: web("conversations.backToConversations") })).toBeVisible()
+	await page.goBack()
+	await expect(page).toHaveURL(reportUrl)
+	await expect(first).toHaveAttribute("aria-expanded", "true")
+	await expect(links).toHaveCount(3)
+	await expect(source).toBeFocused()
+	await questions.getByRole("button", { name: web("conversations.nextPage") }).click()
+	await expect(page.getByRole("heading", { name: web("analysis.questions"), exact: true })).toBeFocused()
+	await expect(questions.getByRole("listitem")).toHaveCount(1)
+	await page.reload()
+	await expect(questions.getByRole("listitem")).toHaveCount(1)
+	await questions.getByRole("button", { name: web("conversations.previousPage") }).click()
+	await expect(first).toBeVisible()
+	const selectedReport = new URL(page.url()).searchParams.get("report")
+	await page.getByRole("button", { name: web("analysis.run"), exact: true }).click()
+	await expect(first).toBeVisible()
+	await expect(page.getByRole("button", { name: web("analysis.viewNew") })).toBeVisible({
+		timeout: REPORT_READY_TIMEOUT_MS,
+	})
+	expect(new URL(page.url()).searchParams.get("report")).toBe(selectedReport)
+	await page.getByRole("button", { name: web("analysis.viewNew") }).click()
+	await expect.poll(() => new URL(page.url()).searchParams.get("report")).not.toBe(selectedReport)
+	await expect(first).toContainText(web("analysis.chatCount", { count: 3 }))
+})

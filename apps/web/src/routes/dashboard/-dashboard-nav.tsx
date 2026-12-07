@@ -7,7 +7,7 @@ import { Button } from "@talqo/ui/components/button"
 import { Skeleton } from "@talqo/ui/components/skeleton"
 import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { Bot, LayoutDashboard, LogOut, MessagesSquare, Settings2, User, Users } from "lucide-react"
+import { Bot, ChartNoAxesCombined, LayoutDashboard, LogOut, MessagesSquare, Settings2, User, Users } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 type NavRequirement = "agentRead" | "statsRead" | "conversationsRead" | "providerManage" | "usersRead"
@@ -17,6 +17,7 @@ type NavItem = {
 		| "/dashboard"
 		| "/dashboard/agents"
 		| "/dashboard/conversations"
+		| "/dashboard/analysis"
 		| "/dashboard/team"
 		| "/dashboard/ai-configuration"
 		| "/dashboard/account"
@@ -28,6 +29,7 @@ const navItems: ReadonlyArray<NavItem> = [
 	{ to: "/dashboard", icon: LayoutDashboard, requires: "statsRead" },
 	{ to: "/dashboard/agents", icon: Bot, requires: "agentRead" },
 	{ to: "/dashboard/conversations", icon: MessagesSquare, requires: "conversationsRead" },
+	{ to: "/dashboard/analysis", icon: ChartNoAxesCombined, requires: "conversationsRead" },
 	{ to: "/dashboard/team", icon: Users, requires: "usersRead" },
 	{ to: "/dashboard/ai-configuration", icon: Settings2, requires: "providerManage" },
 	{ to: "/dashboard/account", icon: User },
@@ -37,6 +39,7 @@ const navLabels = {
 	"/dashboard": "nav.dashboard",
 	"/dashboard/agents": "nav.agents",
 	"/dashboard/conversations": "nav.conversations",
+	"/dashboard/analysis": "nav.analysis",
 	"/dashboard/team": "nav.team",
 	"/dashboard/ai-configuration": "nav.aiConfiguration",
 	"/dashboard/account": "nav.account",
