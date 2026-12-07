@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test"
+import { expect, type Page } from "@playwright/test"
 
 import { test } from "./chat-embed"
 import { ANALYSIS_QUESTIONS, analysisChatAnswer, FIRST_ANALYSIS_QUESTION } from "./fixtures/analysis"
@@ -6,6 +6,21 @@ import { web, widget } from "./i18n"
 import { ADMIN, openDashboard } from "./log-in"
 
 const REPORT_READY_TIMEOUT_MS = 15_000
+
+async function expectRunPlacement(page: Page, mobile = false) {
+	const [run, range, history] = await Promise.all([
+		page.getByRole("button", { name: web("analysis.run"), exact: true }).boundingBox(),
+		page.getByRole("combobox", { name: web("dashboard.rangeLabel") }).boundingBox(),
+		page.getByRole("combobox", { name: web("analysis.savedReports") }).boundingBox(),
+	])
+	if (!run || !range || !history) throw new Error("Missing analysis controls")
+	if (mobile) expect(run.y).toBeGreaterThanOrEqual(range.y + range.height)
+	else {
+		expect(run.x).toBeGreaterThanOrEqual(range.x + range.width)
+		expect(run.y).toBeLessThan(range.y + range.height)
+	}
+	expect(history.y).toBeGreaterThanOrEqual(run.y + run.height)
+}
 
 test("operator runs, browses, and revisits a saved analysis without losing source context", async ({
 	page,
@@ -30,6 +45,7 @@ test("operator runs, browses, and revisits a saved analysis without losing sourc
 	await page.getByRole("combobox", { name: web("dashboard.rangeLabel") }).click()
 	await page.getByRole("option", { name: web("dashboard.range30d"), exact: true }).click()
 	expect(createRequests).toHaveLength(0)
+	await expect(page.getByRole("button", { name: web("analysis.run"), exact: true })).toHaveCount(1)
 	await page.getByRole("button", { name: web("analysis.run"), exact: true }).click()
 	const questions = page.getByRole("region", { name: web("analysis.questions"), exact: true })
 	const first = questions.getByRole("button", {
@@ -40,6 +56,7 @@ test("operator runs, browses, and revisits a saved analysis without losing sourc
 	await expect(findings.getByRole("listitem")).toHaveCount(1)
 	await expect(findings.getByRole("listitem")).toContainText(web("analysis.chatCount", { count: 3 }))
 	await expect(questions.getByRole("listitem")).toHaveCount(5)
+	await expectRunPlacement(page)
 	expect(createRequests).toHaveLength(1)
 	const reportUrl = page.url()
 	await page.getByRole("combobox", { name: web("dashboard.rangeLabel") }).click()
@@ -83,4 +100,6 @@ test("operator runs, browses, and revisits a saved analysis without losing sourc
 	await page.getByRole("button", { name: web("analysis.viewNew") }).click()
 	await expect.poll(() => new URL(page.url()).searchParams.get("report")).not.toBe(selectedReport)
 	await expect(first).toContainText(web("analysis.chatCount", { count: 3 }))
+	await page.setViewportSize({ width: 390, height: 844 })
+	await expectRunPlacement(page, true)
 })
