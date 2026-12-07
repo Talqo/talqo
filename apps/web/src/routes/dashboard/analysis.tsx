@@ -13,7 +13,7 @@ function AnalysisRoute() {
 	return (
 		<AnalysisPage
 			search={Route.useSearch()}
-			onSearchChange={(search) => void navigate({ search, resetScroll: false })}
+			onSearchChange={(search, options) => void navigate({ search, resetScroll: false, ...options })}
 		/>
 	)
 }
