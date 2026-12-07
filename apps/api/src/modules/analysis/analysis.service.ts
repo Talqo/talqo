@@ -119,11 +119,7 @@ export async function retryReport(id: string, requestId: string, actorId: string
 	await requireRun(report.agentId, actorId)
 	const submission = await repository.findSubmission(report.agentId, requestId)
 	if (submission?.action === "retry" && submission.reportId === id) return view(report)
-	try {
-		if (!compatibleModels(report, await prepareAnalysisModels())) throw new AnalysisNotRetryableError()
-	} catch {
-		throw new AnalysisNotRetryableError()
-	}
+	if (!compatibleModels(report, await prepareAnalysisModels())) throw new AnalysisNotRetryableError()
 	if (!(await repository.retryReport(report, requestId))) throw new AnalysisNotRetryableError()
 	return getReport(id, actorId)
 }

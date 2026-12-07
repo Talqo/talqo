@@ -380,7 +380,7 @@ function useSelectedReport({
 			enabled: !!selectedId,
 			refetchInterval: (query) => {
 				const status = query.state.data?.data.report.status
-				return !knownReport || status === "queued" || status === "running" ? REFRESH_INTERVAL_MS : false
+				return status === "queued" || status === "running" ? REFRESH_INTERVAL_MS : false
 			},
 		},
 	})
