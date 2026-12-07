@@ -27,6 +27,7 @@ import {
 	admittedEmbeddingModel,
 	admittedTextModel,
 	isProviderContextLimit,
+	isRetryableProviderError,
 	reasoningOptions,
 } from "./ai-provider.inference.ts"
 import { createProviderModel } from "./ai-provider.models.ts"
@@ -51,6 +52,8 @@ type PrepareTextOperationInput = {
 	sessionId: string
 	timeoutMs: number
 }
+type PrepareBackgroundTextOperationInput = { role: "text" | "smallText"; timeoutMs: number }
+type BackgroundTextInput = Pick<PrepareTextOperationInput, "messages" | "maxOutputTokens">
 
 type Repository = Pick<
 	typeof repositoryModule,
@@ -87,6 +90,14 @@ class RevisionConflictError extends ApiError {
 }
 export class UnusableConfigurationError extends Error {}
 export class ProviderContextLimitError extends Error {}
+export class ProviderRequestError extends UnusableConfigurationError {
+	constructor(
+		message: string,
+		readonly retryable: boolean,
+	) {
+		super(message)
+	}
+}
 
 function redact(connection: StoredConnection) {
 	const { credentials, ...publicConnection } = connection
@@ -101,9 +112,36 @@ function embeddingKey(connection: StoredConnection, selection: ModelSelection) {
 	])
 }
 
+function effectiveIdentity(connection: StoredConnection, selection: ModelSelection) {
+	return new Bun.CryptoHasher("sha256")
+		.update(
+			JSON.stringify([
+				connection.id,
+				connection.providerId,
+				connection.authMode,
+				Object.entries(connection.settings).toSorted(([a], [b]) => a.localeCompare(b)),
+				connection.credentials,
+				selection.modelId,
+				selection.reasoningEffort,
+			]),
+		)
+		.digest("hex")
+}
+
 function operationSignal(signal: AbortSignal | undefined, timeoutMs: number) {
 	const timeout = AbortSignal.timeout(timeoutMs)
 	return signal ? AbortSignal.any([signal, timeout]) : timeout
+}
+function embeddingUsage(tokens: number) {
+	return {
+		...(Number.isSafeInteger(tokens) && tokens >= 0 ? { inputTokens: tokens } : {}),
+		outputTokens: 0,
+	}
+}
+function providerRequestFailure(error: unknown, signal: AbortSignal, message: string): unknown {
+	if (signal.aborted) return signal.reason
+	if (isProviderContextLimit(error)) return new ProviderContextLimitError("Provider context limit exceeded")
+	return new ProviderRequestError(message, isRetryableProviderError(error))
 }
 
 function draftFailureOutcome(signal: AbortSignal, callerSignal?: AbortSignal): "rejected" | "timeout" | "cancelled" {
@@ -215,28 +253,80 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 	) {
 		const { connection, credentials, selection: selected } = await resolve(selection, "embedding")
 		const model = createProviderModel({ ...connection, modelId: selected.modelId, credentials, role: "embedding" })
+		async function embedWithUsage(text: string, signal?: AbortSignal) {
+			const deadline = operationSignal(signal, options?.timeoutMs ?? EMBEDDING_TIMEOUT_MS)
+			const releaseOperation = admission.retain(connection.id)
+			try {
+				const result = await aiEmbed({
+					model: admittedEmbeddingModel(model, {
+						admission,
+						connectionId: connection.id,
+						signal: deadline,
+						background: options?.background,
+					}),
+					value: text,
+					maxRetries: 2,
+					abortSignal: deadline,
+				})
+				return {
+					embedding: result.embedding,
+					provider: connection.providerId,
+					model: selected.modelId,
+					usage: embeddingUsage(result.usage.tokens),
+				}
+			} catch (error) {
+				throw providerRequestFailure(error, deadline, "Embedding request failed")
+			} finally {
+				releaseOperation()
+			}
+		}
 		return {
 			key: embeddingKey(connection, selected),
+			identity: effectiveIdentity(connection, selected),
+			provider: connection.providerId,
+			model: selected.modelId,
+			embedWithUsage,
 			async embed(text: string, signal?: AbortSignal) {
-				const deadline = operationSignal(signal, options?.timeoutMs ?? EMBEDDING_TIMEOUT_MS)
+				return (await embedWithUsage(text, signal)).embedding
+			},
+		}
+	}
+
+	async function preparedBackgroundText(options: PrepareBackgroundTextOperationInput) {
+		const stored = await repository.find()
+		const selected = options.role === "smallText" ? (stored.smallText ?? stored.text) : stored.text
+		const { connection, credentials, selection } = await resolve(selected, "text")
+		const model = createProviderModel({
+			...connection,
+			credentials,
+			modelId: selection.modelId,
+			role: "text",
+		})
+		return {
+			key: effectiveIdentity(connection, selection),
+			provider: connection.providerId,
+			model: selection.modelId,
+			async generate(input: BackgroundTextInput, callerSignal?: AbortSignal) {
+				const signal = operationSignal(callerSignal, options.timeoutMs)
 				const releaseOperation = admission.retain(connection.id)
 				try {
-					return (
-						await aiEmbed({
-							model: admittedEmbeddingModel(model, {
-								admission,
-								connectionId: connection.id,
-								signal: deadline,
-								background: options?.background,
-							}),
-							value: text,
-							maxRetries: 2,
-							abortSignal: deadline,
-						})
-					).embedding
-				} catch {
-					if (deadline.aborted) throw deadline.reason
-					throw new UnusableConfigurationError("Embedding request failed")
+					const result = await generateText({
+						model: admittedTextModel(model, { admission, connectionId: connection.id, signal, background: true }),
+						...splitInstructions(input.messages),
+						...reasoningOptions(connection.providerId, selection.reasoningEffort),
+						maxOutputTokens: input.maxOutputTokens,
+						maxRetries: 2,
+						abortSignal: signal,
+					})
+					return {
+						text: result.text,
+						usage: result.usage,
+						finishReason: result.finishReason,
+						provider: connection.providerId,
+						model: selection.modelId,
+					}
+				} catch (error) {
+					throw providerRequestFailure(error, signal, "Text generation failed")
 				} finally {
 					releaseOperation()
 				}
@@ -534,6 +624,13 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 				throw new UnusableConfigurationError("AI embedding configuration is unusable")
 			}
 		},
+		async prepareBackgroundTextOperation(options: PrepareBackgroundTextOperationInput) {
+			try {
+				return await preparedBackgroundText(options)
+			} catch {
+				throw new UnusableConfigurationError("AI text configuration is unusable")
+			}
+		},
 		async prepareTextOperation(input: PrepareTextOperationInput) {
 			try {
 				const { connection, credentials, selection } = await resolve((await repository.find()).text, "text")
@@ -613,4 +710,7 @@ export async function prepareTextOperation(input: PrepareTextOperationInput) {
 }
 export async function prepareEmbeddingOperation(options?: { timeoutMs?: number; background?: boolean }) {
 	return (await getDefaultService()).prepareEmbeddingOperation(options)
+}
+export async function prepareBackgroundTextOperation(options: PrepareBackgroundTextOperationInput) {
+	return (await getDefaultService()).prepareBackgroundTextOperation(options)
 }

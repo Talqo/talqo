@@ -1,9 +1,26 @@
 import { db } from "@/db/client.ts"
 import { and, eq, gte, inArray, sql } from "drizzle-orm"
 
-import { usageRecord } from "./usage.schema.ts"
+import { analysisUsageRecord, usageRecord } from "./usage.schema.ts"
 
 export type UsageRecord = typeof usageRecord.$inferInsert
+type AnalysisUsageRecord = typeof analysisUsageRecord.$inferInsert
+
+export async function recordAnalysisUsage(value: AnalysisUsageRecord): Promise<void> {
+	await db
+		.insert(analysisUsageRecord)
+		.values(value)
+		.onConflictDoUpdate({
+			target: analysisUsageRecord.id,
+			set: {
+				outcome: value.outcome,
+				inputTokens: value.inputTokens,
+				outputTokens: value.outputTokens,
+				source: value.source,
+			},
+			setWhere: eq(analysisUsageRecord.outcome, "running"),
+		})
+}
 class UsageConflictError extends Error {}
 
 type StoredUsage = typeof usageRecord.$inferSelect

@@ -36,6 +36,7 @@ type Notice = "saved" | "removed"
 const AGENT_PERMISSION_LABELS = {
 	"stats:read": "agentAccess.statistics",
 	"conversations:read": "agentAccess.conversations",
+	"analysis:run": "agentAccess.runAnalysis",
 	"agents:read": "agentAccess.viewConfiguration",
 	"agents:manage": "agentAccess.editConfiguration",
 	"agents:delete": "agentAccess.deleteAgent",
@@ -44,6 +45,7 @@ const AGENT_PERMISSION_LABELS = {
 const AGENT_PERMISSION_DESCRIPTIONS = {
 	"stats:read": "agentAccess.descriptions.statistics",
 	"conversations:read": "agentAccess.descriptions.conversations",
+	"analysis:run": "agentAccess.descriptions.runAnalysis",
 	"agents:read": "agentAccess.descriptions.viewConfiguration",
 	"agents:manage": "agentAccess.descriptions.editConfiguration",
 	"agents:delete": "agentAccess.descriptions.deleteAgent",

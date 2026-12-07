@@ -8,11 +8,13 @@ export function ProblemAlert({
 	message,
 	fallback,
 	onRetry,
+	retryDisabled = false,
 }: {
 	error?: unknown
 	message?: string
 	fallback?: string
 	onRetry?: () => void
+	retryDisabled?: boolean
 }) {
 	const { t } = useTranslation()
 	const copy = message ?? (error ? getProblemMessage(error, t, fallback ?? t("auth.errorFallback")) : fallback)
@@ -26,7 +28,7 @@ export function ProblemAlert({
 				<p className="text-foreground min-w-0">{copy}</p>
 			</div>
 			{onRetry ? (
-				<Button variant="outline" size="sm" className="shrink-0" onClick={onRetry}>
+				<Button variant="outline" size="sm" className="shrink-0" onClick={onRetry} disabled={retryDisabled}>
 					{t("common.retry")}
 				</Button>
 			) : null}

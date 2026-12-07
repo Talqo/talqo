@@ -38,6 +38,16 @@ import {
 } from "./conversation.schema.ts"
 
 export type { GenerationAttemptOutcome } from "./conversation.schema.ts"
+export type AnalysisSourceMessage = {
+	id: string
+	role: "user" | "assistant"
+	text: string
+	outcome: GenerationAttemptOutcome | "streaming"
+}
+export type AnalysisSourceSnapshot = {
+	cutoff: Date
+	conversations: Array<{ id: string; referenceId: string; messages: Array<AnalysisSourceMessage> }>
+}
 
 const COMPLETED_PAIR_WIDTH = 2
 const FRESH_PROMPT_MESSAGE_COUNT = 2
@@ -1174,5 +1184,29 @@ export async function getConversationTranscript(referenceId: string, actorId: st
 		agentId: found.agentId,
 		startedAt: found.createdAt.toISOString(),
 		messages: (await repository.listMessages(found.id)).map(publicMessage),
+	}
+}
+
+/** Source capture for accepted internal background reports, not a transcript-read endpoint. */
+export async function captureAnalysisSourceInternal(input: {
+	agentId: string
+	from: Date | null
+	until: Date
+	limit: number
+}): Promise<AnalysisSourceSnapshot> {
+	const captured = await repository.captureAnalysisSource(input)
+	const byConversation = new Map<string, Array<AnalysisSourceMessage>>()
+	for (const { conversationId, id, role, text, outcome } of captured.messages) {
+		const messages = byConversation.get(conversationId) ?? []
+		messages.push({ id, role, text, outcome })
+		byConversation.set(conversationId, messages)
+	}
+	return {
+		cutoff: captured.cutoff,
+		conversations: captured.conversations.map(({ id, referenceId }) => ({
+			id,
+			referenceId,
+			messages: byConversation.get(id) ?? [],
+		})),
 	}
 }

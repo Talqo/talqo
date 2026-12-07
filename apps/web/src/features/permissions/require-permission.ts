@@ -33,7 +33,12 @@ export function useRequiredPermission(): Permission | undefined {
 type AgentsQuery = { isPending: boolean; isError: boolean; data?: { data: ListAgents200 } }
 
 function isAgentScoped(required: Permission): boolean {
-	return required.startsWith("agents:") || required === "stats:read" || required === "conversations:read"
+	return (
+		required.startsWith("agents:") ||
+		required === "stats:read" ||
+		required === "conversations:read" ||
+		required === "analysis:run"
+	)
 }
 
 function agentAccessGate(required: Permission, agents: AgentsQuery | undefined): AccessGate {

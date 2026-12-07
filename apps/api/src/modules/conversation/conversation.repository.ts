@@ -14,6 +14,7 @@ import {
 	isNotNull,
 	isNull,
 	lt,
+	lte,
 	or,
 	sql,
 } from "drizzle-orm"
@@ -172,6 +173,47 @@ export async function getHistorySnapshot(conversationId: string): Promise<Histor
 			.orderBy(asc(message.createdAt), asc(message.id))
 		return { ...state, messages: messages.map(withText) }
 	})
+}
+
+export async function captureAnalysisSource(input: { agentId: string; from: Date | null; until: Date; limit: number }) {
+	return db.transaction(
+		async (tx) => {
+			const [clock] = await tx.execute<{ cutoff: string }>(sql`SELECT transaction_timestamp()::text AS cutoff`)
+			if (!clock) throw new Error("Source snapshot timestamp unavailable")
+			const selected = await tx
+				.select({ id: conversation.id, referenceId: conversation.referenceId })
+				.from(conversation)
+				.where(
+					and(
+						eq(conversation.agentId, input.agentId),
+						input.from ? gte(conversation.createdAt, input.from) : undefined,
+						lte(conversation.createdAt, input.until),
+					),
+				)
+				.orderBy(sql`random()`)
+				.limit(input.limit)
+			const messages = selected.length
+				? await tx
+						.select({
+							conversationId: message.conversationId,
+							id: message.id,
+							role: message.role,
+							text: textProjection,
+							outcome: message.outcome,
+						})
+						.from(message)
+						.where(
+							inArray(
+								message.conversationId,
+								selected.map(({ id }) => id),
+							),
+						)
+						.orderBy(asc(message.conversationId), asc(message.createdAt), asc(message.id))
+				: []
+			return { cutoff: new Date(clock.cutoff), conversations: selected, messages }
+		},
+		{ isolationLevel: "repeatable read", accessMode: "read only" },
+	)
 }
 
 async function interruptExpiredGenerationAttempts(

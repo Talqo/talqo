@@ -7,7 +7,7 @@
 import * as zod from 'zod';
 
 export const SetRoleAgentAccessBody = zod.object({
-  "permissions": zod.array(zod.enum(['stats:read', 'conversations:read', 'agents:read', 'agents:manage', 'agents:delete']))
+  "permissions": zod.array(zod.enum(['stats:read', 'conversations:read', 'analysis:run', 'agents:read', 'agents:manage', 'agents:delete']))
 })
 
 export type SetRoleAgentAccessBody = zod.input<typeof SetRoleAgentAccessBody>;
