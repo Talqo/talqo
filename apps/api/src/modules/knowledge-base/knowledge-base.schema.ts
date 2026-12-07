@@ -1,7 +1,6 @@
+import { embeddingVector } from "@/db/vector.ts"
 import { agent } from "@/modules/agent/agent.schema.ts"
-import { customType, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core"
-
-const embeddingVector = customType<{ data: string }>({ dataType: () => "vector" })
+import { index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core"
 
 export const agentFile = pgTable(
 	"agent_file",
