@@ -52,8 +52,8 @@ Suggested next steps may appear as concise read-only advice within a finding. Th
 
 Preserve this reading order:
 
-1. Page heading and compact agent/period controls.
-2. Run control and saved-report selector. Show the actual date range once, in the selector. Distinguish reports that display the same date range by run number.
+1. Page heading, then compact agent/period controls with **Run analysis** aligned to their right. On mobile, stack the run control after the filters.
+2. Saved-report selector on its own row. Show the actual date range once, in the selector. Distinguish reports that display the same date range by run number.
 3. Findings.
 4. Common questions.
 

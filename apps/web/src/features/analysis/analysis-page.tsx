@@ -131,26 +131,20 @@ function ReportNotice({
 function ReportHistory({
 	data,
 	report,
-	runButton,
 	search,
 	onSearchChange,
-}: SearchProps & { data?: GetAnalysisReports200; report?: Report; runButton: ReactNode }) {
+}: SearchProps & { data?: GetAnalysisReports200; report?: Report }) {
 	const { t } = useTranslation()
 	const heading = useRef<HTMLDivElement>(null)
 	if (!data?.total) return null
 	const pages = Math.max(1, Math.ceil(data.total / data.pageSize))
 	return (
 		<div className="space-y-3" ref={heading} tabIndex={-1}>
-			<div className="flex flex-wrap items-center gap-3">
-				{runButton}
-				<ReportPicker
-					report={report}
-					reports={data.reports}
-					onChange={(id) =>
-						onSearchChange({ ...search, report: id, findingsPage: undefined, questionsPage: undefined })
-					}
-				/>
-			</div>
+			<ReportPicker
+				report={report}
+				reports={data.reports}
+				onChange={(id) => onSearchChange({ ...search, report: id, findingsPage: undefined, questionsPage: undefined })}
+			/>
 			{pages > 1 && (
 				<PagePagination
 					page={search.historyPage ?? 1}
@@ -322,32 +316,35 @@ export function AnalysisPage({ search, onSearchChange }: SearchProps) {
 	const agent = search.agent ? agents.find((item) => item.id === search.agent) : agents[0]
 	const agentId = agent?.id
 	const canRun = agent?.permissions.includes("analysis:run") ?? false
+	const filters = (
+		<div className="flex flex-wrap items-center gap-4">
+			<Select
+				value={agentId ?? null}
+				onValueChange={(id) => {
+					if (id) onSearchChange({ agent: id, days: search.days })
+				}}
+			>
+				<SelectTrigger aria-label={t("analysis.agentLabel")} className="w-full sm:w-56">
+					<SelectValue>{agent?.name ?? t("analysis.chooseAgent")}</SelectValue>
+				</SelectTrigger>
+				<SelectContent>
+					{agents.map((item) => (
+						<SelectItem key={item.id} value={item.id}>
+							{item.name}
+						</SelectItem>
+					))}
+				</SelectContent>
+			</Select>
+			<RangeFilter
+				days={search.days ?? DEFAULT_STATS_DAYS}
+				onChange={(days) => onSearchChange({ agent: agentId, days })}
+			/>
+		</div>
+	)
 	return (
 		<div className="space-y-6">
 			<PageHeader title={t("analysis.heading")} />
-			<div className="flex flex-wrap items-center gap-4">
-				<Select
-					value={agentId ?? null}
-					onValueChange={(id) => {
-						if (id) onSearchChange({ agent: id, days: search.days })
-					}}
-				>
-					<SelectTrigger aria-label={t("analysis.agentLabel")} className="w-full sm:w-56">
-						<SelectValue>{agent?.name ?? t("analysis.chooseAgent")}</SelectValue>
-					</SelectTrigger>
-					<SelectContent>
-						{agents.map((item) => (
-							<SelectItem key={item.id} value={item.id}>
-								{item.name}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-				<RangeFilter
-					days={search.days ?? DEFAULT_STATS_DAYS}
-					onChange={(days) => onSearchChange({ agent: agentId, days })}
-				/>
-			</div>
+			{(agentQuery.isPending || !agentId) && filters}
 			<ProblemAlert error={agentQuery.error} onRetry={() => void agentQuery.refetch()} />
 			{agentQuery.isPending ? (
 				<Skeleton className="h-40 w-full" />
@@ -358,7 +355,13 @@ export function AnalysisPage({ search, onSearchChange }: SearchProps) {
 					description={t("analysis.chooseAgentDescription")}
 				/>
 			) : (
-				<AgentAnalysis agentId={agentId} canRun={canRun} search={search} onSearchChange={onSearchChange} />
+				<AgentAnalysis
+					agentId={agentId}
+					canRun={canRun}
+					filters={filters}
+					search={search}
+					onSearchChange={onSearchChange}
+				/>
 			)}
 		</div>
 	)
@@ -414,14 +417,36 @@ function useReportHistory(agentId: string, period: `${StatsDays}`, page: number)
 		{ query: { enabled: page > 1, refetchInterval: REFRESH_INTERVAL_MS } },
 	)
 	const latestAttempt = (page > 1 ? firstPage.data?.data : history.data?.data)?.reports[0]
-	return { history, firstPage, latestAttempt }
+	return { history, firstPage: page > 1 ? firstPage : undefined, latestAttempt }
+}
+function AnalysisToolbar({
+	filters,
+	runButton,
+	total,
+	pending,
+}: {
+	filters: ReactNode
+	runButton: ReactNode
+	total?: number
+	pending: boolean
+}) {
+	return (
+		<>
+			<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+				{filters}
+				{!!total && runButton}
+			</div>
+			{pending && <Skeleton className="h-40 w-full" />}
+		</>
+	)
 }
 function AgentAnalysis({
 	agentId,
 	canRun,
+	filters,
 	search,
 	onSearchChange,
-}: SearchProps & { agentId: string; canRun: boolean }) {
+}: SearchProps & { agentId: string; canRun: boolean; filters: ReactNode }) {
 	const { t } = useTranslation()
 	const { language } = useLanguage()
 	const period: `${StatsDays}` = `${search.days ?? DEFAULT_STATS_DAYS}`
@@ -451,19 +476,20 @@ function AgentAnalysis({
 			{t("analysis.run")}
 		</Button>
 	) : undefined
-	if (history.isPending) return <Skeleton className="h-40 w-full" />
+	const toolbar = (
+		<AnalysisToolbar filters={filters} runButton={runButton} total={data?.total} pending={history.isPending} />
+	)
+	if (history.isPending) return toolbar
 	return (
 		<>
+			{toolbar}
 			<ProblemAlert error={history.error} onRetry={() => void history.refetch()} />
-			{search.historyPage !== undefined && (
-				<ProblemAlert error={firstPage.error} onRetry={() => void firstPage.refetch()} />
-			)}
+			<ProblemAlert error={firstPage?.error} onRetry={() => void firstPage?.refetch()} />
 			<ProblemAlert error={actions.error} />
 			{canRun && <ProviderNoticeBanner />}
 			<ReportHistory
 				data={data}
 				report={matching ? report : undefined}
-				runButton={runButton}
 				search={{ ...search, agent: agentId }}
 				onSearchChange={onSearchChange}
 			/>
