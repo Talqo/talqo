@@ -12,6 +12,7 @@ import * as repository from "./analysis.repository.ts"
 import { compatibleModels, prepareAnalysisModels, processReport } from "./analysis.worker.ts"
 
 const ANALYSIS_PAGE_SIZE = 20
+const QUESTIONS_PAGE_SIZE = 5
 const POLL_INTERVAL_MS = 2000
 const MILLISECONDS_PER_DAY = 86_400_000
 class AnalysisNotFoundError extends ApiError {
@@ -134,7 +135,8 @@ export async function cancelReport(id: string, actorId: string): Promise<ReportV
 }
 export async function listItems(id: string, kind: ItemKind, page: number, actorId: string) {
 	const report = await requireRead(id, actorId)
-	return { ...(await repository.listItems(report, kind, page, ANALYSIS_PAGE_SIZE)), page, pageSize: ANALYSIS_PAGE_SIZE }
+	const pageSize = kind === "question" ? QUESTIONS_PAGE_SIZE : ANALYSIS_PAGE_SIZE
+	return { ...(await repository.listItems(report, kind, page, pageSize)), page, pageSize }
 }
 export async function itemEvidence(id: string, itemId: string, actorId: string) {
 	const report = await requireRead(id, actorId)
