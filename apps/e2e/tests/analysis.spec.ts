@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test"
 
 import { test } from "./chat-embed"
-import { ANALYSIS_QUESTIONS, FIRST_ANALYSIS_QUESTION } from "./fixtures/analysis"
+import { ANALYSIS_QUESTIONS, analysisChatAnswer, FIRST_ANALYSIS_QUESTION } from "./fixtures/analysis"
 import { web, widget } from "./i18n"
 import { ADMIN, openDashboard } from "./log-in"
 
@@ -17,7 +17,7 @@ test("operator runs, browses, and revisits a saved analysis without losing sourc
 	for (const text of [ANALYSIS_QUESTIONS.join(" "), ANALYSIS_QUESTIONS.join(" "), FIRST_ANALYSIS_QUESTION]) {
 		await dialog.getByRole("textbox", { name: widget("messageLabel") }).fill(text)
 		await dialog.getByRole("button", { name: widget("send") }).click()
-		await expect(dialog.getByText("Recorded answer.", { exact: true })).toBeVisible()
+		await expect(dialog.getByText(analysisChatAnswer(text), { exact: true })).toBeVisible()
 		await dialog.getByRole("button", { name: widget("newChat"), exact: true }).click()
 	}
 	await openDashboard(page, ADMIN, `/dashboard/analysis?agent=${chatEmbed.agentId}`)
@@ -36,6 +36,9 @@ test("operator runs, browses, and revisits a saved analysis without losing sourc
 		name: new RegExp(FIRST_ANALYSIS_QUESTION.replace("?", String.raw`\?`)),
 	})
 	await expect(first).toContainText(web("analysis.chatCount", { count: 3 }), { timeout: REPORT_READY_TIMEOUT_MS })
+	const findings = page.getByRole("region", { name: web("analysis.findings"), exact: true })
+	await expect(findings.getByRole("listitem")).toHaveCount(1)
+	await expect(findings.getByRole("listitem")).toContainText(web("analysis.chatCount", { count: 3 }))
 	await expect(questions.getByRole("listitem")).toHaveCount(5)
 	expect(createRequests).toHaveLength(1)
 	const reportUrl = page.url()
