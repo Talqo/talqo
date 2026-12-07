@@ -48,6 +48,28 @@ test("embed configuration waits for agent permissions before showing editable co
 	}
 })
 
+test("a late preview cannot take focus from an invalid embed field", async ({ page, agent }) => {
+	const embed = await createEmbed(page, agent.id)
+	const release = Promise.withResolvers<void>()
+	await page.route("**/widget-chat.js", async (route) => {
+		await release.promise
+		await route.continue()
+	})
+	try {
+		await page.goto(`/dashboard/embeds/${embed.id}`)
+		const name = page.getByLabel(web("embedSetup.nameLabel"), { exact: true })
+		await name.fill("")
+		await page.getByRole("button", { name: web("embedSetup.save") }).click()
+		await expect(name).toBeFocused()
+		release.resolve()
+		await expect(page.frameLocator("iframe").getByRole("dialog")).toBeVisible()
+		await expect(name).toBeFocused()
+	} finally {
+		release.resolve()
+		await page.unrouteAll({ behavior: "wait" })
+	}
+})
+
 test("operator creates, names, and permanently deletes an embed", async ({ page, agent }) => {
 	const agentId = agent.id
 	await page.goto(`/dashboard/agent/${agentId}?tab=embeds`)

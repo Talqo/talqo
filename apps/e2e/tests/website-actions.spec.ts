@@ -25,6 +25,7 @@ test("website-action instructions are prefilled, editable, and restored explicit
 	await expect(prompt).toHaveValue("An unsaved instruction draft.")
 	await prompt.fill(savedPrompt)
 	await page.getByRole("tab", { name: web("agentConfig.tabMcp") }).click()
+	await expect(page).toHaveURL(new RegExp(`/dashboard/agent/${chatEmbed.agentId}\\?tab=mcp$`))
 	await page.reload()
 	await expect(instructions).toHaveValue("Ask before submitting any form.")
 	await enabled.click()

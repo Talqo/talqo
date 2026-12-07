@@ -328,11 +328,17 @@ export function createPageTool(options: {
 			highlight.style.borderColor = getComputedStyle(panel).getPropertyValue("--talqo-primary-input")
 	}
 
-	function watchTheme(themeRoot: Element): void {
-		const sync = () => syncTheme(themeRoot)
-		sync()
+	function watchTheme(): void {
+		const sync = () => {
+			const themeRoot = options.themeRoot?.()
+			if (!themeRoot) return
+			themeObserver?.disconnect()
+			syncTheme(themeRoot)
+			themeObserver?.observe(themeRoot, { attributes: true, attributeFilter: ["style", "class", "data-scheme"] })
+		}
 		themeObserver = new MutationObserver(sync)
-		themeObserver.observe(themeRoot, { attributes: true, attributeFilter: ["style", "class", "data-scheme"] })
+		for (const root of options.exclude) themeObserver.observe(root, { childList: true, subtree: true })
+		sync()
 	}
 
 	async function setup(): Promise<PageController> {
@@ -347,8 +353,7 @@ export function createPageTool(options: {
 		style.textContent = pageToolStyles
 		shadow.append(style)
 		document.body.append(panel)
-		const themeRoot = options.themeRoot?.()
-		if (themeRoot) watchTheme(themeRoot)
+		if (options.themeRoot) watchTheme()
 		highlight = createHighlight(shadow)
 		const { PageController: Controller } = await import("@talqo/page-controller")
 		controller = new Controller({

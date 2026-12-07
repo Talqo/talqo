@@ -13,7 +13,9 @@ async function openShopChat(page: Page, widgetUrl: string, ui: "widget" | "sdk" 
 	if (ui === "sdk") url.searchParams.set("sdk", "true")
 	await page.goto(url.href)
 	if (ui === "widget") await page.getByRole("button", { name: widget("openChat") }).click()
-	return ui === "widget" ? page.getByRole("dialog") : page.getByRole("form", { name: "Custom chat" })
+	const chat = ui === "widget" ? page.getByRole("dialog") : page.getByRole("form", { name: "Custom chat" })
+	await expect(chat).toBeVisible()
+	return chat
 }
 
 async function startPurchase(page: Page, widgetUrl: string, ui: "widget" | "sdk" = "widget"): Promise<Locator> {
@@ -249,11 +251,24 @@ test("existing custom SDK UIs can keep eight tools without opting into website a
 	const url = new URL(chatEmbed.widgetUrl)
 	url.searchParams.set("sdk", "true")
 	url.searchParams.set("legacy", "true")
-	await page.goto(url.href)
-	const chat = page.getByRole("form", { name: "Custom chat" })
-	await chat.getByRole("textbox", { name: "Message" }).fill("Where is my order?")
-	await chat.getByRole("button", { name: "Send message" }).click()
-	await expect(page.getByRole("status", { name: "Reply" })).toHaveText("It ships **tomorrow**.")
+	const release = Promise.withResolvers<void>()
+	await page.route("**/api/embed-config/*", async (route) => {
+		await release.promise
+		await route.continue()
+	})
+	try {
+		await page.goto(url.href)
+		const chat = page.getByRole("form", { name: "Custom chat" })
+		const send = chat.getByRole("button", { name: "Send message" })
+		await chat.getByRole("textbox", { name: "Message" }).fill("Where is my order?")
+		await expect(send).toBeDisabled()
+		release.resolve()
+		await send.click()
+		await expect(page.getByRole("status", { name: "Reply" })).toHaveText("It ships **tomorrow**.")
+	} finally {
+		release.resolve()
+		await page.unrouteAll({ behavior: "wait" })
+	}
 })
 
 test("page approvals follow the widget palette, including theme changes", async ({ page, chatEmbed, adminRequest }) => {
@@ -262,13 +277,25 @@ test("page approvals follow the widget palette, including theme changes", async 
 			data: { agentId: chatEmbed.agentId, name: "Chat test", appearance: { ...WIDGET_APPEARANCE, themeToggle: true } },
 		}),
 	).toBeOK()
-	const approval = await startPurchase(page, chatEmbed.widgetUrl)
-	const approve = approval.getByRole("button", { name: "Approve", exact: true })
-	await expect(approve).toHaveCSS("background-color", "rgb(124, 58, 237)")
-	await page.getByRole("button", { name: widget("switchToDark") }).click()
-	await expect(approve).toHaveCSS("background-color", "rgb(52, 211, 153)")
-	await expect(approval).toHaveCSS("background-color", "rgb(10, 10, 10)")
-	await approval.getByRole("button", { name: "Cancel", exact: true }).click()
+	const release = Promise.withResolvers<void>()
+	let bundles = 0
+	await page.route("**/widget-chat.js", async (route) => {
+		if (bundles++ > 0) await release.promise
+		await route.continue()
+	})
+	try {
+		const approval = await startPurchase(page, chatEmbed.widgetUrl)
+		const approve = approval.getByRole("button", { name: "Approve", exact: true })
+		release.resolve()
+		await expect(approve).toHaveCSS("background-color", "rgb(124, 58, 237)")
+		await page.getByRole("button", { name: widget("switchToDark") }).click()
+		await expect(approve).toHaveCSS("background-color", "rgb(52, 211, 153)")
+		await expect(approval).toHaveCSS("background-color", "rgb(10, 10, 10)")
+		await approval.getByRole("button", { name: "Cancel", exact: true }).click()
+	} finally {
+		release.resolve()
+		await page.unrouteAll({ behavior: "wait" })
+	}
 })
 
 test("the visitor supplies missing details without repeating the purchase objective", async ({ page, chatEmbed }) => {

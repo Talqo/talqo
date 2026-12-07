@@ -7,7 +7,7 @@ const apiUrl = params.get("api")
 const embedToken = params.get("token")
 if (!apiUrl || !embedToken) throw new Error("SDK fixture needs an API and embed token")
 const root = document.createElement("div")
-root.innerHTML = `<form aria-label="Custom chat"><label>Message <input name="message" required></label><button>Send message</button></form><output aria-label="Reply"></output>`
+root.innerHTML = `<form aria-label="Custom chat"><label>Message <input name="message" required></label><button disabled>Send message</button></form><output aria-label="Reply"></output>`
 document.body.append(root)
 const client = createChatClient({
 	apiUrl,
@@ -36,3 +36,5 @@ root.querySelector("form")?.addEventListener("submit", (event) => {
 	if (typeof message !== "string") throw new Error("Missing message")
 	void client.sendMessage(message)
 })
+const send = root.querySelector("button")
+if (send) send.disabled = false
