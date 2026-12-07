@@ -1,12 +1,28 @@
 import { z } from "zod"
 
-export const FIRST_ANALYSIS_QUESTION = "Can product 01 be delivered abroad?"
-const QUESTION_COUNT = 21
-const PRODUCT_NUMBER_WIDTH = 2
-export const ANALYSIS_QUESTIONS = Array.from(
-	{ length: QUESTION_COUNT },
-	(_, index) => `Can product ${String(index + 1).padStart(PRODUCT_NUMBER_WIDTH, "0")} be delivered abroad?`,
-)
+export const FIRST_ANALYSIS_QUESTION = "Do you ship internationally?"
+const INTERNATIONAL_ANSWER = "International delivery information is not available."
+const answeredQuestions = [
+	{ question: "How much does delivery cost?", answer: "Delivery costs 5 euros." },
+	{ question: "How long does delivery take?", answer: "Delivery takes 2 to 3 business days." },
+	{ question: "How can I track my order?", answer: "The dispatch email contains your tracking link." },
+	{ question: "How long do I have to return an item?", answer: "You can return an item within 30 days of delivery." },
+	{ question: "When will my refund arrive?", answer: "Refunds arrive within 5 business days after return approval." },
+	{ question: "Can I collect my order?", answer: "You can collect your order at our shop." },
+	{ question: "Which payment methods do you accept?", answer: "We accept payment cards and bank transfers." },
+	{ question: "Is gift wrapping available?", answer: "Gift wrapping is available at checkout for 3 euros." },
+	{
+		question: "How do I make a warranty claim?",
+		answer: "Email support with your order number and a photo of the fault.",
+	},
+]
+export const ANALYSIS_QUESTIONS = [FIRST_ANALYSIS_QUESTION, ...answeredQuestions.map(({ question }) => question)]
+export function analysisChatAnswer(text: string): string {
+	return [
+		INTERNATIONAL_ANSWER,
+		...answeredQuestions.filter(({ question }) => text.includes(question)).map(({ answer }) => answer),
+	].join(" ")
+}
 const sources = z.array(z.object({ id: z.string(), role: z.string(), text: z.string(), outcome: z.string() }).strict())
 const groupInput = z.object({ items: z.array(z.object({ id: z.string(), text: z.string() })) })
 const groupTitle = z.object({ title: z.string() })
@@ -33,7 +49,9 @@ export function analysisResponse(messages: Array<{ role: string; content: unknow
 				: []
 		})
 		const first = needs.find((need) => need.text === FIRST_ANALYSIS_QUESTION)
-		const answer = snapshot.find((message) => message.role === "assistant" && message.text === "Recorded answer.")
+		const answer = snapshot.find(
+			(message) => message.role === "assistant" && message.text.includes(INTERNATIONAL_ANSWER),
+		)
 		return {
 			needs,
 			observations:
@@ -42,10 +60,10 @@ export function analysisResponse(messages: Array<{ role: string; content: unknow
 							{
 								id: "o1",
 								category: "no_answer",
-								text: "International delivery question unanswered",
+								text: "International delivery details unavailable",
 								advice: "Provide international delivery information.",
 								needIds: [first.id],
-								evidence: [...first.evidence, { messageId: answer.id, quote: answer.text }],
+								evidence: [...first.evidence, { messageId: answer.id, quote: INTERNATIONAL_ANSWER }],
 							},
 						]
 					: [],
@@ -56,7 +74,7 @@ export function analysisResponse(messages: Array<{ role: string; content: unknow
 		return {
 			groups: [...Map.groupBy(items, (item) => item.text)].map(([title, members]) => ({
 				title,
-				explanation: "Customers asked about this delivery option.",
+				explanation: "Customers asked about this policy or service.",
 				advice: "",
 				sourceIds: members.map((item) => item.id),
 			})),

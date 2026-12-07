@@ -1,6 +1,6 @@
 import path from "node:path"
 
-import { analysisResponse, FIRST_ANALYSIS_QUESTION } from "./fixtures/analysis"
+import { analysisChatAnswer, analysisResponse, FIRST_ANALYSIS_QUESTION } from "./fixtures/analysis"
 import { orderAction } from "./fixtures/page-order"
 
 type ChatMessage = { content: unknown; role: string }
@@ -91,7 +91,7 @@ function answerFor(messages: Array<ChatMessage>): { chunks: Array<string>; delay
 		return { chunks: ["Cancellation partial output remains visible"], delayed: true }
 	}
 	if (latest === "Record this turn") return { chunks: ["Recorded answer."], delayed: false }
-	if (latest.startsWith(FIRST_ANALYSIS_QUESTION)) return { chunks: ["Recorded answer."], delayed: false }
+	if (latest.startsWith(FIRST_ANALYSIS_QUESTION)) return { chunks: [analysisChatAnswer(latest)], delayed: false }
 	if (latest === "Prove you received the earlier turn") {
 		return { chunks: ["Second streamed answer."], delayed: false }
 	}
