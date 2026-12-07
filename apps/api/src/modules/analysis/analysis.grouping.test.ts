@@ -94,6 +94,74 @@ describe("analysis grouping", () => {
 		expect(findings.find((item) => item.category === "no_answer")?.sourceIds).toEqual(["one", "two"])
 		expect(findings.find((item) => item.category === "customer_request")?.sourceIds).toEqual(["request"])
 	})
+	it("merges equivalent findings across different question associations with bounded verification", async () => {
+		const observations = Array.from({ length: 81 }, (_, index) => ({
+			...need(
+				`observation-${index}`,
+				index === 0 || index === 80 ? "Accessible invoices requested" : `Request ${index}`,
+			),
+			category: "customer_request" as const,
+		}))
+		const pairsSchema = z.object({
+			pairs: z.array(
+				z.object({
+					first: z.string(),
+					second: z.string(),
+					a: z.object({ title: z.string() }),
+					b: z.object({ title: z.string() }),
+				}),
+			),
+		})
+		let comparisons = 0
+		const findings = await synthesizeFindings({
+			observations,
+			questions: ["invoices", "downloads", "email"].map((id) => ({
+				kind: "question",
+				category: null,
+				title: id,
+				explanation: id,
+				advice: "",
+				sourceIds: [id],
+			})),
+			relations: [
+				...observations.slice(0, 80).map(({ id }) => ({ observationId: id, needId: "invoices" })),
+				{ observationId: "observation-80", needId: "downloads" },
+				{ observationId: "observation-80", needId: "email" },
+			],
+			language: "en",
+			generate: async (prompt, input) => {
+				if (prompt.startsWith("Decide which")) {
+					const { pairs } = pairsSchema.parse(input)
+					expect(pairs.length).toBeLessThanOrEqual(20)
+					comparisons += pairs.length
+					return JSON.stringify({
+						equivalentPairs: pairs
+							.filter(({ a, b }) => a.title === b.title)
+							.map(({ first, second }) => ({ first, second })),
+					})
+				}
+				const { items } = itemInput.parse(input)
+				expect(items.length).toBeLessThanOrEqual(40)
+				return JSON.stringify({
+					groups: items.map(({ id, text }) => ({
+						title: text,
+						explanation: text,
+						advice: "",
+						sourceIds: [id],
+					})),
+				})
+			},
+		})
+		expect(findings.find(({ title }) => title === "Accessible invoices requested")?.sourceIds.toSorted()).toEqual([
+			"observation-0",
+			"observation-80",
+		])
+		expect(findings).toHaveLength(80)
+		expect(findings.flatMap(({ sourceIds }) => sourceIds).toSorted()).toEqual(
+			observations.map(({ id }) => id).toSorted(),
+		)
+		expect(comparisons).toBeLessThanOrEqual(observations.length * 2)
+	})
 	it("retains isolated needs and collapses identical embeddings without losing source membership", async () => {
 		const groups = await groupQuestions({
 			needs: [need("first"), need("second"), need("rare", "Rare customer need")],

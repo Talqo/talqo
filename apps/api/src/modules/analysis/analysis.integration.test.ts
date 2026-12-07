@@ -57,6 +57,7 @@ function controlledProvider() {
 	let peak = 0
 	let active = 0
 	let embeddingOverride: Array<number> | undefined
+	let observationQuotes: Array<string> | undefined
 	const server = Bun.serve({
 		port: 0,
 		async fetch(request) {
@@ -101,19 +102,20 @@ function controlledProvider() {
 						needs: [{ id: "n1", text, evidence }],
 						observations:
 							isRequest || unanswered
-								? [
-										{
-											id: "o1",
+								? (observationQuotes ?? [user.text]).map((quote, index) => {
+										const sourceEvidence = [{ messageId: user.id, quote }]
+										return {
+											id: `o${index + 1}`,
 											category: isRequest ? "customer_request" : "no_answer",
 											text: isRequest ? "Accessible invoices requested" : "Shipping price unanswered",
 											advice: "",
 											needIds: ["n1"],
 											evidence:
 												unanswered && assistant
-													? [...evidence, { messageId: assistant.id, quote: assistant.text }]
-													: evidence,
-										},
-									]
+													? [...sourceEvidence, { messageId: assistant.id, quote: assistant.text }]
+													: sourceEvidence,
+										}
+									})
 								: [],
 					}
 				} else if (system.startsWith("Group equivalent")) {
@@ -163,6 +165,9 @@ function controlledProvider() {
 		peak: () => peak,
 		setEmbedding: (value: Array<number> | undefined) => {
 			embeddingOverride = value
+		},
+		setObservationQuotes: (quotes: Array<string>) => {
+			observationQuotes = quotes
 		},
 	}
 }
@@ -235,6 +240,16 @@ async function setup() {
 	}
 	return { actorId, createdAgent, createdEmbed, external, chat, input, connection }
 }
+async function changeTextModel() {
+	const config = await provider.getConfiguration()
+	if (!config.text || !config.embedding) throw new Error("Missing test models")
+	await provider.saveConfiguration({
+		expectedRevision: config.revision,
+		text: { ...config.text, modelId: "changed" },
+		smallText: config.smallText,
+		embedding: { ...config.embedding, reasoningEffort: null },
+	})
+}
 
 describe("analysis reports", () => {
 	it("runs the real pipeline, counts distinct source chats, links evidence, and reuses completed extraction", async () => {
@@ -298,6 +313,46 @@ describe("analysis reports", () => {
 			active: null,
 			reports: [],
 		})
+	})
+	it("shows one supporting observation per example in source-message order", async () => {
+		const fixture = await setup()
+		const questions = [
+			"How much does shipping cost?",
+			"What is the shipping fee?",
+			"What will delivery cost?",
+			"How much must I pay for delivery?",
+		]
+		await fixture.chat(questions.join(" "), "Delivery takes 2 days.")
+		fixture.external.setObservationQuotes(questions)
+		const report = await service.createReport(fixture.input, fixture.actorId)
+		await service.processNextReportInternal()
+		const findings = await service.listItems(report.id, "finding", 1, fixture.actorId)
+		expect(findings.items).toHaveLength(1)
+		const finding = findings.items[0]
+		if (!finding) throw new Error("Missing answer gap")
+		expect(finding.chatCount).toBe(1)
+		const { examples } = await service.itemEvidence(report.id, finding.id, fixture.actorId)
+		expect(examples).toHaveLength(1)
+		expect(examples[0]?.messages).toHaveLength(2)
+		expect(examples[0]?.messages.map(({ role }) => role)).toEqual(["user", "assistant"])
+		const firstMessage = examples[0]?.messages[0]
+		if (!firstMessage) throw new Error("Missing supporting quotation")
+		expect(questions).toContain(firstMessage.quote)
+	})
+	it("acknowledges accepted submissions after the configured models change", async () => {
+		const fixture = await setup()
+		await fixture.chat("What is the shipping fee?")
+		fixture.external.setEmbedding([0, 0, 0])
+		const report = await service.createReport(fixture.input, fixture.actorId)
+		await service.processNextReportInternal()
+		const retryId = crypto.randomUUID()
+		await service.retryReport(report.id, retryId, fixture.actorId)
+		await changeTextModel()
+		expect((await service.createReport(fixture.input, fixture.actorId)).id).toBe(report.id)
+		expect((await service.retryReport(report.id, retryId, fixture.actorId)).id).toBe(report.id)
+		expect(
+			(await service.listReports({ agentId: fixture.createdAgent.id, period: "30", page: 1 }, fixture.actorId)).total,
+		).toBe(1)
 	})
 	it("does not publish ungrouped counts for invalid embeddings and can retry the failed work", async () => {
 		const fixture = await setup()
@@ -366,14 +421,7 @@ describe("analysis reports", () => {
 		expect((await service.getReport(report.id, fixture.actorId)).status).toBe("ready")
 		const next = await service.createReport({ ...fixture.input, requestId: crypto.randomUUID() }, fixture.actorId)
 		await service.cancelReport(next.id, fixture.actorId)
-		const config = await provider.getConfiguration()
-		if (!config.text || !config.embedding) throw new Error("Missing test models")
-		await provider.saveConfiguration({
-			expectedRevision: config.revision,
-			text: { ...config.text, modelId: "changed" },
-			smallText: config.smallText,
-			embedding: { ...config.embedding, reasoningEffort: null },
-		})
+		await changeTextModel()
 		await expect(service.retryReport(next.id, crypto.randomUUID(), fixture.actorId)).rejects.toMatchObject({
 			problemCode: "analysis-not-retryable",
 		})
@@ -403,6 +451,24 @@ describe("analysis reports", () => {
 			const rows = await sql.unsafe(`SELECT count(*)::int AS count FROM ${table}`)
 			expect(rows[0]?.count).toBe(0)
 		}
+	})
+	it("fences an interrupted worker and resumes its captured source with a new lease", async () => {
+		const fixture = await setup()
+		await fixture.chat("What is the shipping fee?")
+		fixture.external.setBlock(true)
+		const report = await service.createReport(fixture.input, fixture.actorId)
+		const running = service.processNextReportInternal()
+		await fixture.external.entered.promise
+		await sql`UPDATE analysis_report SET lease_token=${crypto.randomUUID()} WHERE id=${report.id}`
+		fixture.external.setBlock(false)
+		fixture.external.release.resolve()
+		await running
+		expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({ status: "running", revision: 0 })
+		expect((await service.listItems(report.id, "question", 1, fixture.actorId)).items).toEqual([])
+		await sql`UPDATE message SET parts=${JSON.stringify([{ type: "text", text: "Changed after interruption" }])}::jsonb WHERE role='user'`
+		await service.processNextReportInternal()
+		expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({ status: "ready", revision: 1 })
+		expect(fixture.external.extractions).toEqual(["What is the shipping fee?", "What is the shipping fee?"])
 	})
 	it("fails interrupted source capture rather than assembling a different snapshot", async () => {
 		const fixture = await setup()

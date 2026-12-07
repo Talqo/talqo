@@ -77,6 +77,8 @@ export async function createReport(
 	actorId: string,
 ): Promise<ReportView> {
 	await requireRun(input.agentId, actorId)
+	const submission = await repository.findSubmission(input.agentId, input.requestId)
+	if (submission?.action === "create") return getReport(submission.reportId, actorId)
 	let models: Awaited<ReturnType<typeof prepareAnalysisModels>>
 	try {
 		models = await prepareAnalysisModels()
@@ -114,6 +116,8 @@ export async function createReport(
 export async function retryReport(id: string, requestId: string, actorId: string): Promise<ReportView> {
 	const report = await requireRead(id, actorId)
 	await requireRun(report.agentId, actorId)
+	const submission = await repository.findSubmission(report.agentId, requestId)
+	if (submission?.action === "retry" && submission.reportId === id) return view(report)
 	try {
 		if (!compatibleModels(report, await prepareAnalysisModels())) throw new AnalysisNotRetryableError()
 	} catch {

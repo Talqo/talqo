@@ -242,6 +242,22 @@ export async function groupQuestions(input: {
 	}
 	return mergeGroups(groups, pairs(), byId, input.generate, input.language)
 }
+function findingGroupPairs(groups: Array<PublishedItem>, needsOf: Map<string, Array<number>>) {
+	const ordered = groups
+		.map((group, index) => ({ group, index, title: group.title.normalize("NFC").toLowerCase() }))
+		.toSorted((a, b) => a.title.localeCompare(b.title) || a.index - b.index)
+	const candidates = new Map<string, Array<number>>([["category", ordered.map(({ index }) => index)]])
+	for (const { group, index } of ordered) {
+		const questions = new Set(group.sourceIds.flatMap((id) => needsOf.get(id) ?? []))
+		for (const question of questions) {
+			const key = String(question)
+			const indexes = candidates.get(key) ?? []
+			indexes.push(index)
+			candidates.set(key, indexes)
+		}
+	}
+	return adjacentGroupPairs(candidates)
+}
 export async function synthesizeFindings(input: {
 	observations: Array<SourceItem>
 	questions: Array<PublishedItem>
@@ -260,20 +276,14 @@ export async function synthesizeFindings(input: {
 		needs.push(question)
 		needsOf.set(relation.observationId, needs)
 	}
-	const buckets = Map.groupBy(input.observations, (observation) => {
-		const questions = [...new Set(needsOf.get(observation.id) ?? [])].toSorted((a, b) => a - b)
-		return JSON.stringify([observation.category, questions])
-	})
+	const buckets = Map.groupBy(input.observations, (observation) => observation.category)
 	const result: Array<PublishedItem> = []
 	for (const items of buckets.values()) {
 		const groups = await refine(items, "finding", input.generate, input.language)
-		function* pairs(): Generator<[number, number]> {
-			for (let a = 0; a < groups.length; a += 1) for (let b = a + 1; b < groups.length; b += 1) yield [a, b]
-		}
 		result.push(
 			...(await mergeGroups(
 				groups,
-				pairs(),
+				findingGroupPairs(groups, needsOf),
 				new Map(items.map((item) => [item.id, item])),
 				input.generate,
 				input.language,
