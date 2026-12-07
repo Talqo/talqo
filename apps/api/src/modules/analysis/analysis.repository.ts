@@ -36,6 +36,13 @@ export async function findReport(id: string) {
 	const [report] = await db.select().from(schema.analysisReport).where(eq(schema.analysisReport.id, id))
 	return report
 }
+export async function findSubmission(agentId: string, requestId: string) {
+	const [submission] = await db
+		.select()
+		.from(schema.analysisSubmission)
+		.where(and(eq(schema.analysisSubmission.agentId, agentId), eq(schema.analysisSubmission.requestId, requestId)))
+	return submission
+}
 export async function listReports(agentId: string, period: AnalysisPeriod, page: number, pageSize: number) {
 	const reports = await db
 		.select()
@@ -189,26 +196,29 @@ export async function withWorkerLock(work: () => Promise<void>) {
 	}
 }
 export async function claimReport(): Promise<StoredReport | undefined> {
-	const [next] = await db
-		.select()
-		.from(schema.analysisReport)
-		.where(inArray(schema.analysisReport.status, ["queued", "running"]))
-		.orderBy(asc(schema.analysisReport.createdAt), asc(schema.analysisReport.id))
-		.limit(1)
-	if (!next) return undefined
-	if (next.status === "running" && !next.snapshotReady) {
-		await db
+	return db.transaction(async (tx) => {
+		const [next] = await tx
+			.select()
+			.from(schema.analysisReport)
+			.where(inArray(schema.analysisReport.status, ["queued", "running"]))
+			.orderBy(asc(schema.analysisReport.createdAt), asc(schema.analysisReport.id))
+			.limit(1)
+			.for("update")
+		if (!next) return undefined
+		if (next.status === "running" && !next.snapshotReady) {
+			await tx
+				.update(schema.analysisReport)
+				.set({ status: "failed", error: "snapshot_failed", retryable: false, leaseToken: null, finishedAt: new Date() })
+				.where(eq(schema.analysisReport.id, next.id))
+			return undefined
+		}
+		const [claimed] = await tx
 			.update(schema.analysisReport)
-			.set({ status: "failed", error: "snapshot_failed", retryable: false, leaseToken: null, finishedAt: new Date() })
+			.set({ status: "running", leaseToken: crypto.randomUUID(), error: null })
 			.where(eq(schema.analysisReport.id, next.id))
-		return undefined
-	}
-	const [claimed] = await db
-		.update(schema.analysisReport)
-		.set({ status: "running", leaseToken: crypto.randomUUID(), error: null })
-		.where(eq(schema.analysisReport.id, next.id))
-		.returning()
-	return claimed
+			.returning()
+		return claimed
+	})
 }
 export async function isOwned(job: Job) {
 	return (await db.select({ id: schema.analysisReport.id }).from(schema.analysisReport).where(owned(job))).length > 0
@@ -529,14 +539,19 @@ export async function listItems(report: StoredReport, kind: ItemKind, page: numb
 }
 export async function itemEvidence(report: StoredReport, itemId: string) {
 	return client<Array<{ conversationId: string; messages: Array<{ role: string; quote: string }> }>>`
-		SELECT source.reference_id AS "conversationId",
-			jsonb_agg(DISTINCT jsonb_build_object('role',message.role,'quote',evidence.quote)) AS messages
-		FROM analysis_report_item item JOIN analysis_report_item_source membership ON membership.item_id=item.id
-		JOIN analysis_extracted_item extracted ON extracted.id=membership.extracted_item_id
-		JOIN analysis_extraction extraction ON extraction.id=extracted.extraction_id
-		JOIN analysis_source source ON source.id=extraction.source_id
-		JOIN analysis_extracted_evidence evidence ON evidence.item_id=extracted.id
+		WITH examples AS (
+			SELECT DISTINCT ON (source.reference_id) source.reference_id, extracted.id
+			FROM analysis_report_item item JOIN analysis_report_item_source membership ON membership.item_id=item.id
+			JOIN analysis_extracted_item extracted ON extracted.id=membership.extracted_item_id
+			JOIN analysis_extraction extraction ON extraction.id=extracted.extraction_id
+			JOIN analysis_source source ON source.id=extraction.source_id
+			WHERE item.id=${itemId} AND item.report_id=${report.id} AND item.revision=${report.revision}
+				AND EXISTS(SELECT 1 FROM analysis_extracted_evidence evidence WHERE evidence.item_id=extracted.id)
+			ORDER BY source.reference_id, extracted.id LIMIT 3
+		)
+		SELECT examples.reference_id AS "conversationId",
+			jsonb_agg(jsonb_build_object('role',message.role,'quote',evidence.quote) ORDER BY message.position,evidence.id) AS messages
+		FROM examples JOIN analysis_extracted_evidence evidence ON evidence.item_id=examples.id
 		JOIN analysis_source_message message ON message.id=evidence.source_message_id
-		WHERE item.id=${itemId} AND item.report_id=${report.id} AND item.revision=${report.revision}
-		GROUP BY source.reference_id ORDER BY source.reference_id LIMIT 3`
+		GROUP BY examples.reference_id ORDER BY examples.reference_id`
 }

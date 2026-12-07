@@ -22,6 +22,7 @@ let reports: Array<Report>
 let permissions: Array<string>
 let requests: Array<RecordedRequest>
 let evidenceFails: boolean
+let historyPageSize: number
 let harness: ReturnType<typeof createTestHarness>
 
 function savedReport(overrides: Partial<Report> = {}): Report {
@@ -73,6 +74,7 @@ beforeEach(() => {
 	permissions = ["conversations:read", "analysis:run"]
 	requests = []
 	evidenceFails = false
+	historyPageSize = 20
 	harness = createTestHarness({
 		fetch: (async (input, init) => {
 			const request = recordRequest(requests, input, init)
@@ -92,11 +94,12 @@ beforeEach(() => {
 				return json({ report: reports[0] })
 			}
 			if (url.pathname.includes("/agents/")) {
+				const page = Number(url.searchParams.get("page") ?? 1)
 				return json({
-					reports,
+					reports: reports.slice((page - 1) * historyPageSize, page * historyPageSize),
 					total: reports.length,
-					page: 1,
-					pageSize: 20,
+					page,
+					pageSize: historyPageSize,
 					latest: reports.find((report) => report.revision > 0) ?? null,
 					active: reports.find((report) => report.status === "queued" || report.status === "running") ?? null,
 				})
@@ -112,6 +115,7 @@ beforeEach(() => {
 			}
 			if (url.pathname.endsWith("/items")) {
 				const kind = url.searchParams.get("kind")
+				const report = reports.find((item) => url.pathname.includes(item.id))
 				return json({
 					page: 1,
 					pageSize: 20,
@@ -124,7 +128,7 @@ beforeEach(() => {
 							category: kind === "finding" ? "no_answer" : null,
 							explanation: "The reply only gave delivery timing.",
 							advice: kind === "finding" ? "Check the published shipping prices." : "",
-							chatCount: 3,
+							chatCount: report && report.revision > 1 ? 5 : 3,
 						},
 					],
 				})
@@ -241,4 +245,59 @@ test("does not fetch reports for an agent the operator cannot read", async () =>
 	await renderPage({ agent: AGENT })
 	expect(harness.host.textContent).toContain(t("analysis.chooseAgent"))
 	expect(requests.filter((request) => request.url.startsWith("/api/analysis/"))).toHaveLength(0)
+})
+
+async function refreshHistory() {
+	await act(async () => {
+		await harness.queryClient.invalidateQueries({
+			predicate: ({ queryKey }) => typeof queryKey[0] === "string" && queryKey[0].startsWith("/api/analysis/agents/"),
+		})
+	})
+	await settled()
+}
+
+test("shows a newer failed attempt while keeping a saved report and older history page open", async () => {
+	historyPageSize = 1
+	const attempt = savedReport({
+		id: "33333333-3333-4333-8333-333333333333",
+		createdAt: "2026-12-07T13:00:00Z",
+		status: "running",
+		revision: 0,
+	})
+	reports = [attempt, savedReport()]
+	await renderPage({ agent: AGENT, report: REPORT, historyPage: 2 })
+	expect(harness.host.textContent).toContain(t("analysis.mayLeave"))
+	reports[0] = { ...attempt, status: "failed", error: "processing_failed", retryable: true }
+	await refreshHistory()
+	expect(harness.host.textContent).toContain(t("analysis.failed"))
+	expect(harness.host.textContent).toContain("Shipping price unanswered")
+	expect(harness.host.textContent).toContain(t("conversations.pageOf", { page: 2, pages: 2 }))
+	expect(requests.filter((request) => request.url.includes(`/${attempt.id}/items`))).toHaveLength(0)
+	await act(async () => button(t("common.retry")).click())
+	await settled()
+	expect(requests.find((request) => request.url.endsWith(`/${attempt.id}/retry`))).toBeDefined()
+})
+
+test("refreshes a selected report when another operator publishes its retried revision", async () => {
+	reports = [savedReport({ status: "incomplete", retryable: true })]
+	await renderPage({ agent: AGENT, report: REPORT })
+	expect(harness.host.textContent).toContain(t("analysis.incomplete"))
+	reports = [savedReport({ status: "running", stage: "extraction" })]
+	await refreshHistory()
+	expect(harness.host.textContent).toContain(t("analysis.stageExtraction"))
+	expect(harness.host.textContent).not.toContain(t("analysis.incomplete"))
+	reports = [savedReport({ revision: 2 })]
+	await refreshHistory()
+	await settled()
+	expect(harness.host.textContent).not.toContain(t("analysis.incomplete"))
+	expect(
+		[...harness.host.querySelectorAll("li button")].filter((item) =>
+			item.textContent?.includes(t("analysis.chatCount", { count: 5 })),
+		),
+	).toHaveLength(2)
+	expect(requests.filter((request) => request.method === "POST")).toHaveLength(0)
+	const detailRequests = () => requests.filter((request) => request.url === `/api/analysis/reports/${REPORT}`).length
+	const before = detailRequests()
+	await refreshHistory()
+	expect(detailRequests()).toBe(before)
 })

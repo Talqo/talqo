@@ -2,7 +2,11 @@ import type { GetAnalysisReport200 } from "@/api/generated/models/analysis/getAn
 import type { GetAnalysisReports200 } from "@/api/generated/models/analysis/getAnalysisReports200.zod"
 
 import { useListAgents } from "@/api/generated/agent/agent"
-import { useGetAnalysisReport, useGetAnalysisReports } from "@/api/generated/analysis/analysis"
+import {
+	getGetAnalysisReportQueryKey,
+	useGetAnalysisReport,
+	useGetAnalysisReports,
+} from "@/api/generated/analysis/analysis"
 import { PageHeader } from "@/components/page-header"
 import { PagePagination } from "@/components/page-pagination"
 import { ProblemAlert } from "@/components/problem-alert"
@@ -14,6 +18,7 @@ import { Button } from "@talqo/ui/components/button"
 import { EmptyState } from "@talqo/ui/components/empty-state"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@talqo/ui/components/select"
 import { Skeleton } from "@talqo/ui/components/skeleton"
+import { useQueryClient } from "@tanstack/react-query"
 import { ChartNoAxesCombined } from "lucide-react"
 import { type ReactNode, useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
@@ -24,7 +29,10 @@ import { AnalysisResults } from "./analysis-results"
 import { useAnalysisRun } from "./use-analysis-run"
 
 type Report = GetAnalysisReport200["report"]
-type SearchProps = { search: AnalysisSearch; onSearchChange: (search: AnalysisSearch) => void }
+type SearchProps = {
+	search: AnalysisSearch
+	onSearchChange: (search: AnalysisSearch, options?: { replace: boolean }) => void
+}
 type RunActions = ReturnType<typeof useAnalysisRun>
 const REFRESH_INTERVAL_MS = 2000
 const stageLabels = {
@@ -126,11 +134,11 @@ function ReportHistory({
 	runButton,
 	search,
 	onSearchChange,
-}: SearchProps & { data: GetAnalysisReports200; report?: Report; runButton: ReactNode }) {
+}: SearchProps & { data?: GetAnalysisReports200; report?: Report; runButton: ReactNode }) {
 	const { t } = useTranslation()
 	const heading = useRef<HTMLDivElement>(null)
+	if (!data?.total) return null
 	const pages = Math.max(1, Math.ceil(data.total / data.pageSize))
-	if (!data.total) return null
 	return (
 		<div className="space-y-3" ref={heading} tabIndex={-1}>
 			<div className="flex flex-wrap items-center gap-3">
@@ -196,6 +204,28 @@ function NewReportNotice({
 				{t("analysis.viewNew")}
 			</Button>
 		</AnalysisNotice>
+	)
+}
+function NewAttemptNotice({
+	attempt,
+	report,
+	canRun,
+	actions,
+}: {
+	attempt?: Report
+	report?: Report
+	canRun: boolean
+	actions: RunActions
+}) {
+	if (!attempt || !report || attempt.id === report.id || attempt.createdAt <= report.createdAt || attempt.revision > 0)
+		return null
+	return (
+		<ReportNotice
+			report={attempt}
+			canRun={canRun}
+			pending={actions.pending}
+			onRetry={() => actions.retry.mutate({ reportId: attempt.id, data: { requestId: crypto.randomUUID() } })}
+		/>
 	)
 }
 function ReportBody({
@@ -285,13 +315,7 @@ function SelectedReport({
 		/>
 	)
 }
-export function AnalysisPage({
-	search,
-	onSearchChange,
-}: {
-	search: AnalysisSearch
-	onSearchChange: (search: AnalysisSearch) => void
-}) {
+export function AnalysisPage({ search, onSearchChange }: SearchProps) {
 	const { t } = useTranslation()
 	const agentQuery = useListAgents()
 	const agents = agentQuery.data?.data.agents.filter((agent) => agent.permissions.includes("conversations:read")) ?? []
@@ -344,23 +368,53 @@ function useSelectedReport({
 	onSearchChange,
 	agentId,
 	data,
-}: SearchProps & { agentId: string; data?: GetAnalysisReports200 }) {
+	latestAttempt,
+}: SearchProps & { agentId: string; data?: GetAnalysisReports200; latestAttempt?: Report }) {
+	const client = useQueryClient()
 	const selectedId = search.report ?? data?.latest?.id ?? data?.active?.id ?? data?.reports[0]?.id
+	const knownReport = [data?.active, data?.latest, latestAttempt, ...(data?.reports ?? [])].find(
+		(item) => item?.id === selectedId,
+	)
 	const selectedQuery = useGetAnalysisReport(selectedId ?? "", {
 		query: {
 			enabled: !!selectedId,
 			refetchInterval: (query) => {
 				const status = query.state.data?.data.report.status
-				return status === "queued" || status === "running" ? REFRESH_INTERVAL_MS : false
+				return !knownReport || status === "queued" || status === "running" ? REFRESH_INTERVAL_MS : false
 			},
 		},
 	})
 	const report = selectedQuery.data?.data.report
+	const { refetch } = selectedQuery
+	useEffect(() => {
+		if (!knownReport || !selectedId) return
+		const current = client.getQueryData<{ data: GetAnalysisReport200 }>(getGetAnalysisReportQueryKey(selectedId))?.data
+			.report
+		if (
+			current &&
+			(current.status !== knownReport.status ||
+				current.stage !== knownReport.stage ||
+				current.revision !== knownReport.revision ||
+				current.error !== knownReport.error ||
+				current.retryable !== knownReport.retryable)
+		)
+			void refetch()
+	}, [client, knownReport, refetch, selectedId])
 	useEffect(() => {
 		if (!selectedId || search.report) return
-		onSearchChange({ ...search, agent: agentId, report: selectedId })
+		onSearchChange({ ...search, agent: agentId, report: selectedId }, { replace: true })
 	}, [agentId, onSearchChange, search, selectedId])
 	return { selectedId, selectedQuery, report }
+}
+function useReportHistory(agentId: string, period: `${StatsDays}`, page: number) {
+	const history = useGetAnalysisReports(agentId, { period, page }, { query: { refetchInterval: REFRESH_INTERVAL_MS } })
+	const firstPage = useGetAnalysisReports(
+		agentId,
+		{ period, page: 1 },
+		{ query: { enabled: page > 1, refetchInterval: REFRESH_INTERVAL_MS } },
+	)
+	const latestAttempt = (page > 1 ? firstPage.data?.data : history.data?.data)?.reports[0]
+	return { history, firstPage, latestAttempt }
 }
 function AgentAnalysis({
 	agentId,
@@ -371,13 +425,15 @@ function AgentAnalysis({
 	const { t } = useTranslation()
 	const { language } = useLanguage()
 	const period: `${StatsDays}` = `${search.days ?? DEFAULT_STATS_DAYS}`
-	const history = useGetAnalysisReports(
-		agentId,
-		{ period, page: search.historyPage ?? 1 },
-		{ query: { refetchInterval: REFRESH_INTERVAL_MS } },
-	)
+	const { history, firstPage, latestAttempt } = useReportHistory(agentId, period, search.historyPage ?? 1)
 	const data = history.data?.data
-	const { selectedId, selectedQuery, report } = useSelectedReport({ search, onSearchChange, agentId, data })
+	const { selectedId, selectedQuery, report } = useSelectedReport({
+		search,
+		onSearchChange,
+		agentId,
+		data,
+		latestAttempt,
+	})
 	const matching = report?.agentId === agentId && report?.period === period
 	const actions = useAnalysisRun()
 	function run() {
@@ -399,18 +455,20 @@ function AgentAnalysis({
 	return (
 		<>
 			<ProblemAlert error={history.error} onRetry={() => void history.refetch()} />
+			{search.historyPage !== undefined && (
+				<ProblemAlert error={firstPage.error} onRetry={() => void firstPage.refetch()} />
+			)}
 			<ProblemAlert error={actions.error} />
 			{canRun && <ProviderNoticeBanner />}
-			{data && (
-				<ReportHistory
-					data={data}
-					report={matching ? report : undefined}
-					runButton={runButton}
-					search={{ ...search, agent: agentId }}
-					onSearchChange={onSearchChange}
-				/>
-			)}
+			<ReportHistory
+				data={data}
+				report={matching ? report : undefined}
+				runButton={runButton}
+				search={{ ...search, agent: agentId }}
+				onSearchChange={onSearchChange}
+			/>
 			{data?.active && <ReportProgress report={data.active} canRun={canRun} actions={actions} />}
+			<NewAttemptNotice attempt={latestAttempt} report={report} canRun={canRun} actions={actions} />
 			<NewReportNotice
 				latest={data?.latest}
 				report={report}
