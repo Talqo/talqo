@@ -201,8 +201,16 @@ async function renameFile(agentId: string, oldName: string, newName: string): Pr
 		if (code === "ENOENT") throw new FileNotFoundError(`File ${oldName} not found`)
 		throw error
 	}
-	await unlink(source)
-	return buildFile(newName, await stat(target))
+	try {
+		const file = buildFile(newName, await stat(target))
+		await unlink(source)
+		return file
+	} catch (error) {
+		await unlink(target).catch((compensationError: unknown) =>
+			console.error("agent-file.rename.compensation_failed", { agentId, newName, compensationError }),
+		)
+		throw error
+	}
 }
 
 async function remove(agentId: string, name: string): Promise<void> {

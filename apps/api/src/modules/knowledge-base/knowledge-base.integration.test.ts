@@ -6,6 +6,7 @@ import * as aiProvider from "@/modules/ai-provider/ai-provider.service.ts"
 import * as identity from "@/modules/identity/identity.service.ts"
 import { createAdminSession, DEFAULT_PASSWORD, giveRole, login, uniqueUsername } from "@/test-helpers.ts"
 import { afterAll, beforeEach, describe, expect, it, spyOn } from "bun:test"
+import * as fs from "node:fs/promises"
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
@@ -69,6 +70,46 @@ async function createOwner(name: string) {
 }
 
 describe("knowledge embeddings", () => {
+	it("keeps the original path until the ingestion read finishes", async () => {
+		const owner = await createOwner("Concurrent rename")
+		await uploadFile(owner.id, "guide.md", new TextEncoder().encode("content").buffer)
+		const job = await repository.claim("rename-key")
+		if (!job) throw new Error("Expected an ingestion job")
+		const reading = Promise.withResolvers<void>()
+		const releaseRead = Promise.withResolvers<void>()
+		const snapshot = repository.readForIngestion(job, async (name) => {
+			reading.resolve()
+			await releaseRead.promise
+			return readFile(join(UPLOAD_ROOT, owner.id, name))
+		})
+		await reading.promise
+		let renameFinished = false
+		const renaming = renameUploadFile(owner.id, "guide.md", "renamed.md").finally(() => {
+			renameFinished = true
+		})
+		try {
+			const deadline = Date.now() + 2000
+			while (true) {
+				const [activity] = await sql<Array<{ blocked: boolean }>>`
+					SELECT EXISTS (
+						SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+						AND wait_event_type = 'Lock' AND query LIKE '%SELECT id FROM agent_file%'
+					) AS blocked`
+				if (activity?.blocked) break
+				if (renameFinished || Date.now() > deadline) throw new Error("Rename did not wait for the ingestion read")
+				await Bun.sleep(5)
+			}
+			expect(await readFile(join(UPLOAD_ROOT, owner.id, "guide.md"), "utf8")).toBe("content")
+		} finally {
+			releaseRead.resolve()
+			await Promise.allSettled([snapshot, renaming])
+		}
+		expect(await snapshot).toEqual({ name: "guide.md", data: Buffer.from("content") })
+		expect((await renaming).embeddingStatus).toBe("processing")
+		await repository.complete(job, "rename-key", [{ text: "content", embedding: [1, 0, 0] }])
+		expect((await repository.statuses(owner.id)).get("renamed.md")?.status).toBe("ready")
+	})
+
 	it("retains failed state and refuses to reclaim it without a retry", async () => {
 		const claimKey = `test-fail-${crypto.randomUUID()}`
 		const owner = await createOwner("Knowledge")
@@ -422,6 +463,24 @@ describe("ingestion worker", () => {
 })
 
 describe("agent knowledge files", () => {
+	it("keeps the original file and job when renamed-file metadata cannot be read", async () => {
+		const owner = await createOwner("Rename failure")
+		await uploadFile(owner.id, "guide.md", new TextEncoder().encode("content").buffer)
+		const job = await repository.claim("rename-key")
+		if (!job) throw new Error("Expected an ingestion job")
+		const failure = new Error("metadata read failed")
+		const statSpy = spyOn(fs, "stat").mockRejectedValueOnce(failure)
+		try {
+			await expect(renameUploadFile(owner.id, "guide.md", "renamed.md")).rejects.toBe(failure)
+		} finally {
+			statSpy.mockRestore()
+		}
+		expect(await readdir(join(UPLOAD_ROOT, owner.id))).toEqual(["guide.md"])
+		expect(await readFile(join(UPLOAD_ROOT, owner.id, "guide.md"), "utf8")).toBe("content")
+		await repository.complete(job, "rename-key", [{ text: "content", embedding: [1, 0, 0] }])
+		expect((await repository.statuses(owner.id)).get("guide.md")?.status).toBe("ready")
+	})
+
 	it("exposes pending ingestion and lets an operator retry only failed files", async () => {
 		const { cookie } = await createAdminSession()
 		const agentId = await createAgent(cookie, "Retry files")
