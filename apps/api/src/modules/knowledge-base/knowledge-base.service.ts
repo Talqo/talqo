@@ -183,32 +183,26 @@ async function requireFile(agentId: string, name: string): Promise<void> {
 async function renameFile(agentId: string, oldName: string, newName: string): Promise<StoredFile> {
 	const dir = agentDir(agentId)
 	const source = join(dir, oldName)
-	if (newName === oldName) {
-		// No-op rename answers 200; COPYFILE_EXCL would fail EEXIST on the same path.
-		try {
-			return buildFile(newName, await stat(source))
-		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new FileNotFoundError(`File ${oldName} not found`)
-			throw error
-		}
-	}
 	const target = join(dir, newName)
 	try {
+		if (newName === oldName) {
+			return buildFile(newName, await stat(source))
+		}
 		await copyFile(source, target, fsConstants.COPYFILE_EXCL)
+		try {
+			const file = buildFile(newName, await stat(target))
+			await unlink(source)
+			return file
+		} catch (error) {
+			await unlink(target).catch((compensationError: unknown) =>
+				console.error("agent-file.rename.compensation_failed", { agentId, newName, compensationError }),
+			)
+			throw error
+		}
 	} catch (error) {
 		const code = (error as NodeJS.ErrnoException).code
 		if (code === "EEXIST") throw new FileExistsError(`File ${newName} already exists`)
 		if (code === "ENOENT") throw new FileNotFoundError(`File ${oldName} not found`)
-		throw error
-	}
-	try {
-		const file = buildFile(newName, await stat(target))
-		await unlink(source)
-		return file
-	} catch (error) {
-		await unlink(target).catch((compensationError: unknown) =>
-			console.error("agent-file.rename.compensation_failed", { agentId, newName, compensationError }),
-		)
 		throw error
 	}
 }
