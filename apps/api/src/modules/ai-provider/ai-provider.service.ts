@@ -475,7 +475,6 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 			credentials,
 			modelId: selection.modelId,
 			role: "text",
-			sessionId: crypto.randomUUID(),
 		})
 		const releaseOperation = admission.retain(connection.id)
 		try {

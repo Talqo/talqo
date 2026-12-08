@@ -109,39 +109,46 @@ describe("createProviderModel", () => {
 		expect(() => build("openai-compatible", "text", { baseURL: "file:///etc/secrets" })).toThrow(/HTTP or HTTPS/)
 	})
 
-	it("identifies Talqo and sends the conversation session to OpenCode Go", async () => {
-		const seen: Array<Request> = []
-		const fetchMock = (async (input: string | URL | Request, init?: RequestInit) => {
-			if (input instanceof Request) seen.push(new Request(input, init))
-			else seen.push(new Request(String(input), init))
-			return Response.json({
-				id: "test",
-				object: "chat.completion",
-				created: 1,
-				model: "model-id",
-				choices: [{ index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
-				usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-			})
-		}) as typeof fetch
-		const model = createProviderModel(
-			{
-				providerId: "opencode-go",
-				modelId: "model-id",
-				authMode: "static",
-				settings: {},
-				credentials,
-				role: "text",
-				sessionId: "provider-session-id",
-			},
-			{ defaultAzureCredential: () => ({ getToken: async () => null }) as never, fetch: fetchMock },
-		)
+	it.each(["provider-session-id", undefined])(
+		"identifies Talqo and keeps OpenCode Go session affinity with supplied session %s",
+		async (sessionId) => {
+			const seen: Array<Request> = []
+			const fetchMock = (async (input: string | URL | Request, init?: RequestInit) => {
+				if (input instanceof Request) seen.push(new Request(input, init))
+				else seen.push(new Request(String(input), init))
+				return Response.json({
+					id: "test",
+					object: "chat.completion",
+					created: 1,
+					model: "model-id",
+					choices: [{ index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
+					usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+				})
+			}) as typeof fetch
+			const model = createProviderModel(
+				{
+					providerId: "opencode-go",
+					modelId: "model-id",
+					authMode: "static",
+					settings: {},
+					credentials,
+					role: "text",
+					sessionId,
+				},
+				{ defaultAzureCredential: () => ({ getToken: async () => null }) as never, fetch: fetchMock },
+			)
 
-		await model.doGenerate({ prompt: [{ role: "user", content: [{ type: "text", text: "Hi" }] }] })
+			await model.doGenerate({ prompt: [{ role: "user", content: [{ type: "text", text: "Hi" }] }] })
+			await model.doGenerate({ prompt: [{ role: "user", content: [{ type: "text", text: "Again" }] }] })
 
-		expect(seen[0]?.url).toBe("https://opencode.ai/inference/go/openai/v1/chat/completions")
-		expect(seen[0]?.headers.get("x-opencode-session")).toBe("provider-session-id")
-		expect(seen[0]?.headers.get("user-agent")).toBe("talqo")
-	})
+			expect(seen[0]?.url).toBe("https://opencode.ai/inference/go/openai/v1/chat/completions")
+			const sentSession = seen[0]?.headers.get("x-opencode-session")
+			if (sessionId) expect(sentSession).toBe(sessionId)
+			else expect(sentSession).toMatch(/^[a-f0-9-]{36}$/)
+			expect(seen[1]?.headers.get("x-opencode-session")).toBe(sentSession)
+			expect(seen[0]?.headers.get("user-agent")).toBe("talqo")
+		},
+	)
 
 	it.each(deploymentIdentityCases)(
 		"builds $providerId models from deployment identity without static credentials",
