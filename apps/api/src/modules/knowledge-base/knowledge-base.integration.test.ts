@@ -13,6 +13,7 @@ import * as repository from "./knowledge-base.repository.ts"
 import {
 	MAX_FILE_SIZE_BYTES,
 	reconcileDanglingRows,
+	rename as renameUploadFile,
 	runIngestion,
 	searchKnowledge,
 	upload as uploadFile,
@@ -270,61 +271,89 @@ async function runOneIngestionBatch(): Promise<void> {
 }
 
 describe("ingestion worker", () => {
-	it("recovers uploads and embeds a pending file before the next poll", async () => {
-		const doclingUrl = new URL(env.TALQO_DOCLING_URL)
-		const stub = Bun.serve({
-			hostname: "127.0.0.1",
-			port: 0,
-			fetch(request) {
-				const { pathname } = new URL(request.url)
-				if (pathname === "/v1/chunk/hybrid/file/async") return Response.json({ task_id: "task-1" })
-				if (pathname === "/v1/status/poll/task-1") return Response.json({ task_status: "success" })
-				if (pathname === "/v1/result/task-1") return Response.json({ chunks: [{ text: "Worker ingested content" }] })
-				if (pathname === "/v1/embeddings") {
-					return Response.json({ data: [{ embedding: [1, 0, 0] }] })
-				}
-				return new Response("not found", { status: 404 })
-			},
-		})
-		const fetchSpy = redirectDoclingFetch(doclingUrl, stub.url)
-		const owner = await createOwner("Worker")
-		const orphanAgentId = crypto.randomUUID()
-		await mkdir(join(UPLOAD_ROOT, orphanAgentId), { recursive: true })
-		await writeFile(join(UPLOAD_ROOT, orphanAgentId, "orphan.md"), "orphan")
-		const textConnection = await aiProvider.createConnection({
-			name: "Text",
-			providerId: "openai",
-			authMode: "static",
-			settings: {},
-			credentials: { apiKey: "sk-text" },
-			concurrencyLimit: 10,
-		})
-		const embeddingConnection = await aiProvider.createConnection({
-			name: "Embedding",
-			providerId: "openai-compatible",
-			authMode: "static",
-			settings: { baseURL: `${stub.url.origin}/v1` },
-			credentials: { apiKey: "sk-embedding" },
-			concurrencyLimit: 10,
-		})
-		await aiProvider.saveConfiguration({
-			expectedRevision: 0,
-			...providerConfiguration(textConnection.id, embeddingConnection.id, "test-embedding"),
-		})
-		await uploadFile(owner.id, "guide.md", new TextEncoder().encode("content").buffer)
+	it.each(["none", "before-read", "embedding"] as const)(
+		"recovers uploads and embeds once with rename at %s",
+		async (renameAt) => {
+			const doclingUrl = new URL(env.TALQO_DOCLING_URL)
+			const owner = await createOwner("Worker")
+			let chunkRequests = 0
+			let embeddingRequests = 0
+			let renamedStatus: string | undefined
+			const renameUpload = async () => {
+				renamedStatus = (await renameUploadFile(owner.id, "guide.md", "renamed.md")).embeddingStatus
+			}
+			const originalClaim = repository.claim
+			const claimSpy = spyOn(repository, "claim").mockImplementation(async (key) => {
+				const job = await originalClaim(key)
+				if (job?.name === "guide.md" && renameAt === "before-read") await renameUpload()
+				return job
+			})
+			const stub = Bun.serve({
+				hostname: "127.0.0.1",
+				port: 0,
+				async fetch(request) {
+					const { pathname } = new URL(request.url)
+					if (pathname === "/v1/chunk/hybrid/file/async") {
+						chunkRequests += 1
+						return Response.json({ task_id: "task-1" })
+					}
+					if (pathname === "/v1/status/poll/task-1") return Response.json({ task_status: "success" })
+					if (pathname === "/v1/result/task-1") return Response.json({ chunks: [{ text: "Worker ingested content" }] })
+					if (pathname === "/v1/embeddings") {
+						embeddingRequests += 1
+						if (renameAt === "embedding" && embeddingRequests === 1) await renameUpload()
+						return Response.json({ data: [{ embedding: [1, 0, 0] }] })
+					}
+					return new Response("not found", { status: 404 })
+				},
+			})
+			const fetchSpy = redirectDoclingFetch(doclingUrl, stub.url)
+			const orphanAgentId = crypto.randomUUID()
+			await mkdir(join(UPLOAD_ROOT, orphanAgentId), { recursive: true })
+			await writeFile(join(UPLOAD_ROOT, orphanAgentId, "orphan.md"), "orphan")
+			const textConnection = await aiProvider.createConnection({
+				name: "Text",
+				providerId: "openai",
+				authMode: "static",
+				settings: {},
+				credentials: { apiKey: "sk-text" },
+				concurrencyLimit: 10,
+			})
+			const embeddingConnection = await aiProvider.createConnection({
+				name: "Embedding",
+				providerId: "openai-compatible",
+				authMode: "static",
+				settings: { baseURL: `${stub.url.origin}/v1` },
+				credentials: { apiKey: "sk-embedding" },
+				concurrencyLimit: 10,
+			})
+			await aiProvider.saveConfiguration({
+				expectedRevision: 0,
+				...providerConfiguration(textConnection.id, embeddingConnection.id, "test-embedding"),
+			})
+			await uploadFile(owner.id, "guide.md", new TextEncoder().encode("content").buffer)
 
-		try {
-			await runOneIngestionBatch()
-			expect((await repository.statuses(owner.id)).get("guide.md")?.status).toBe("ready")
-			expect(await searchKnowledge(owner.id, "content")).toEqual(["Worker ingested content"])
-		} finally {
-			fetchSpy.mockRestore()
-			await stub.stop(true)
-			await sql`TRUNCATE ai_provider_selections, ai_provider_settings, ai_provider_connections`
-			await agent.deleteAgent(owner.id)
-			await rm(join(UPLOAD_ROOT, orphanAgentId), { recursive: true, force: true })
-		}
-	})
+			try {
+				await runOneIngestionBatch()
+				const name = renameAt === "none" ? "guide.md" : "renamed.md"
+				expect((await repository.statuses(owner.id)).get(name)?.status).toBe("ready")
+				expect(chunkRequests).toBe(1)
+				expect(embeddingRequests).toBe(1)
+				if (renameAt !== "none") {
+					expect(renamedStatus).toBe("processing")
+					expect(await readFile(join(UPLOAD_ROOT, owner.id, name), "utf8")).toBe("content")
+				}
+				expect(await searchKnowledge(owner.id, "content")).toEqual(["Worker ingested content"])
+			} finally {
+				claimSpy.mockRestore()
+				fetchSpy.mockRestore()
+				await stub.stop(true)
+				await sql`TRUNCATE ai_provider_selections, ai_provider_settings, ai_provider_connections`
+				await agent.deleteAgent(owner.id)
+				await rm(join(UPLOAD_ROOT, orphanAgentId), { recursive: true, force: true })
+			}
+		},
+	)
 	it("stops the batch when the embedding model changes before completion", async () => {
 		const doclingUrl = new URL(env.TALQO_DOCLING_URL)
 		let chunkRequests = 0

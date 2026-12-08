@@ -29,11 +29,29 @@ export async function retry(agentId: string, name: string): Promise<boolean> {
 	return rows.length > 0
 }
 
-export async function rename(agentId: string, oldName: string, newName: string): Promise<void> {
-	if (oldName === newName) return
-	await sql`UPDATE agent_file SET name = ${newName}, generation = generation + 1,
-		status = CASE WHEN status = 'processing' THEN 'pending' ELSE status END
-		WHERE agent_id = ${agentId} AND name = ${oldName}`
+export async function rename<T>(agentId: string, oldName: string, newName: string, moveFile: () => Promise<T>) {
+	return sql.begin(async (tx) => {
+		await tx`SELECT id FROM agent_file WHERE agent_id = ${agentId} AND name = ${oldName} FOR UPDATE`
+		const file = await moveFile()
+		if (oldName !== newName) {
+			await tx`UPDATE agent_file SET name = ${newName} WHERE agent_id = ${agentId} AND name = ${oldName}`
+		}
+		return file
+	})
+}
+
+export async function readForIngestion(
+	job: Job,
+	read: (name: string) => Promise<Uint8Array>,
+): Promise<{ name: string; data: Uint8Array } | undefined> {
+	return sql.begin(async (tx) => {
+		const [file] = await tx<Array<{ name: string }>>`
+			SELECT name FROM agent_file WHERE id = ${job.id} AND generation = ${job.generation}
+			AND status = 'processing' FOR SHARE`
+		if (!file) return undefined
+		// Hold the row lock only while reading bytes, not during conversion or embedding.
+		return { name: file.name, data: await read(file.name) }
+	})
 }
 
 export async function remove(agentId: string, name: string): Promise<void> {

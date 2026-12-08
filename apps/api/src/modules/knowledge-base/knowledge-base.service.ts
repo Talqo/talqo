@@ -256,13 +256,20 @@ export async function listWithStatus(agentId: string): Promise<Array<IndexedFile
 }
 
 export async function rename(agentId: string, oldName: string, newName: string): Promise<IndexedFile> {
-	const file = await renameFile(agentId, oldName, newName)
+	let moved = false
+	let file: StoredFile
 	try {
-		await repository.rename(agentId, oldName, newName)
+		file = await repository.rename(agentId, oldName, newName, async () => {
+			const renamed = await renameFile(agentId, oldName, newName)
+			moved = true
+			return renamed
+		})
 	} catch (error) {
-		await renameFile(agentId, newName, oldName).catch((compensationError: unknown) =>
-			console.error("agent-file.rename.compensation_failed", { agentId, newName, compensationError }),
-		)
+		if (moved) {
+			await renameFile(agentId, newName, oldName).catch((compensationError: unknown) =>
+				console.error("agent-file.rename.compensation_failed", { agentId, newName, compensationError }),
+			)
+		}
 		throw error
 	}
 	const status = (await repository.statuses(agentId)).get(newName)
@@ -335,7 +342,9 @@ export async function reconcileDanglingRows(): Promise<void> {
 
 async function convert(job: repository.Job): Promise<Array<string>> {
 	try {
-		return await chunkFile(job.name, await get(job.agentId, job.name), env.TALQO_DOCLING_URL)
+		const file = await repository.readForIngestion(job, (name) => get(job.agentId, name))
+		if (!file) return []
+		return await chunkFile(file.name, file.data, env.TALQO_DOCLING_URL)
 	} catch (error) {
 		throw new IngestionError("conversion-failed", { cause: error })
 	}
