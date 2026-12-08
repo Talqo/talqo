@@ -92,8 +92,9 @@ describe("knowledge embeddings", () => {
 			while (true) {
 				const [activity] = await sql<Array<{ blocked: boolean }>>`
 					SELECT EXISTS (
-						SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
-						AND wait_event_type = 'Lock' AND query LIKE '%SELECT id FROM agent_file%'
+						SELECT 1 FROM pg_stat_activity AS activity JOIN pg_locks AS locks USING (pid)
+						WHERE activity.datname = current_database() AND activity.wait_event_type = 'Lock'
+						AND locks.relation = 'agent_file'::regclass
 					) AS blocked`
 				if (activity?.blocked) break
 				if (renameFinished || Date.now() > deadline) throw new Error("Rename did not wait for the ingestion read")
@@ -472,6 +473,7 @@ describe("agent knowledge files", () => {
 		const statSpy = spyOn(fs, "stat").mockRejectedValueOnce(failure)
 		try {
 			await expect(renameUploadFile(owner.id, "guide.md", "renamed.md")).rejects.toBe(failure)
+			expect(statSpy).toHaveBeenCalledWith(join(UPLOAD_ROOT, owner.id, "renamed.md"))
 		} finally {
 			statSpy.mockRestore()
 		}
