@@ -85,7 +85,16 @@ beforeEach(() => {
 			if (url.pathname === "/api/me/permissions") return json({ permissions: [], agentPermissions: [] })
 			if (request.method === "POST") {
 				if (url.pathname.endsWith("/reports")) {
-					reports = [savedReport({ status: "queued", stage: "snapshot", revision: 0 })]
+					reports = [
+						savedReport({
+							id: crypto.randomUUID(),
+							createdAt: "2026-12-07T14:00:00Z",
+							status: "queued",
+							stage: "snapshot",
+							revision: 0,
+						}),
+						...reports,
+					]
 				} else if (url.pathname.endsWith("/cancel")) {
 					reports = reports.map((report) =>
 						report.status === "running" ? { ...report, status: "cancelled", retryable: true } : report,
@@ -264,6 +273,38 @@ test("starts an empty agent only on explicit request and displays queued progres
 	expect(sent).toMatchObject({ period: "30", language: "en" })
 	expect(harness.host.textContent).toContain(t("analysis.queued"))
 	expect(button(t("analysis.run")).disabled).toBe(true)
+})
+test("replaces a failed report with a new run and shows only the new failure", async () => {
+	reports = [savedReport({ status: "failed", error: "provider_failed", revision: 0 })]
+	await renderPage({ agent: AGENT, report: REPORT })
+	expect(harness.host.textContent).toContain(t("analysis.failed"))
+	await act(async () => button(t("analysis.run")).click())
+	await settled()
+	expect(harness.host.textContent).toContain(t("analysis.queued"))
+	expect(harness.host.textContent).not.toContain(t("analysis.failed"))
+	const attempt = reports[0]
+	if (!attempt) throw new Error("Missing new report")
+	expect(attempt.id).not.toBe(REPORT)
+	reports[0] = { ...attempt, status: "failed", error: "provider_failed" }
+	await refreshHistory()
+	expect(harness.host.textContent?.split(t("analysis.failed"))).toHaveLength(2)
+})
+
+test("does not stack a newer failure onto an older failed report", async () => {
+	const attempt = savedReport({
+		id: "33333333-3333-4333-8333-333333333333",
+		createdAt: "2026-12-07T13:00:00Z",
+		status: "failed",
+		error: "provider_failed",
+		revision: 0,
+	})
+	reports = [attempt, savedReport({ status: "failed", error: "processing_failed", revision: 0 })]
+	await renderPage({ agent: AGENT, report: REPORT })
+	expect(harness.host.textContent?.split(t("analysis.failed"))).toHaveLength(2)
+	reports[0] = { ...attempt, status: "running", stage: "extraction" }
+	await refreshHistory()
+	expect(harness.host.textContent).toContain(t("analysis.stageExtraction"))
+	expect(harness.host.textContent).not.toContain(t("analysis.failed"))
 })
 test("does not fetch reports for an agent the operator cannot read", async () => {
 	permissions = []

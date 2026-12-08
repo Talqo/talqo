@@ -27,6 +27,7 @@ async function expectRunPlacement(page: Page, mobile = false) {
 test("operator runs, browses, and revisits a saved analysis without losing source context", async ({
 	page,
 	chatEmbed,
+	agent,
 }) => {
 	await page.goto(chatEmbed.widgetUrl)
 	await page.getByRole("button", { name: widget("openChat") }).click()
@@ -38,6 +39,16 @@ test("operator runs, browses, and revisits a saved analysis without losing sourc
 		await dialog.getByRole("button", { name: widget("newChat"), exact: true }).click()
 	}
 	await openDashboard(page, ADMIN, `/dashboard/analysis?agent=${chatEmbed.agentId}`)
+	const agents = page.getByRole("combobox", { name: web("dashboard.agentsLabel"), exact: true })
+	await agents.click()
+	await page.getByRole("option", { name: agent.name, exact: true }).click()
+	await expect.poll(() => new URL(page.url()).searchParams.get("agent")).toBe(agent.id)
+	await expect(agents).toContainText(agent.name)
+	await expect(page.getByRole("listbox")).toBeHidden()
+	await agents.click()
+	await expect(page.getByRole("option", { selected: true })).toHaveText(agent.name)
+	await page.getByRole("option", { name: chatEmbed.agentName, exact: true }).click()
+	await expect.poll(() => new URL(page.url()).searchParams.get("agent")).toBe(chatEmbed.agentId)
 	const createRequests: Array<string> = []
 	page.on("request", (request) => {
 		if (request.method() === "POST" && request.url().endsWith("/reports")) createRequests.push(request.url())
@@ -110,7 +121,7 @@ test("operator runs, browses, and revisits a saved analysis without losing sourc
 	await expectRunPlacement(page, true)
 })
 
-test("analysis readers cannot run reports and operators without read access see access denied", async ({
+test("analysis readers cannot run reports and operators without readable pages return to account", async ({
 	page,
 	adminRequest,
 	agent,
@@ -149,7 +160,9 @@ test("analysis readers cannot run reports and operators without read access see 
 	await expect(denied.json()).resolves.toMatchObject({ code: "permission-denied" })
 	await expect(await adminRequest.delete(`/api/roles/${role.id}/agents/${agent.id}`)).toBeOK()
 	await page.reload()
-	await expect(page.getByRole("heading", { name: web("permissions.accessDeniedTitle") })).toBeVisible()
+	await expect(page).toHaveURL(/\/dashboard\/account$/)
+	await expect(page.getByRole("heading", { name: web("account.heading"), exact: true })).toBeVisible()
+	await expect(page.getByRole("link", { name: web("nav.analysis"), exact: true })).toHaveCount(0)
 	await expect(page.getByRole("button", { name: web("analysis.run"), exact: true })).toHaveCount(0)
 	expect(createRequests).toHaveLength(0)
 	await expect(await adminRequest.delete(`/api/users/${user.id}`)).toBeOK()

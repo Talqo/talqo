@@ -11,7 +11,9 @@ import { PageHeader } from "@/components/page-header"
 import { PagePagination } from "@/components/page-pagination"
 import { ProblemAlert } from "@/components/problem-alert"
 import { ProviderNoticeBanner } from "@/features/ai-configuration/provider-notice-banner"
+import { AgentFilter } from "@/features/statistics/components/agent-filter"
 import { RangeFilter } from "@/features/statistics/components/range-filter"
+import { agentLineColor } from "@/features/statistics/components/stats-charts"
 import { DEFAULT_STATS_DAYS, type StatsDays } from "@/features/statistics/ranges"
 import { useLanguage } from "@/lib/use-language"
 import { Button } from "@talqo/ui/components/button"
@@ -211,7 +213,14 @@ function NewAttemptNotice({
 	canRun: boolean
 	actions: RunActions
 }) {
-	if (!attempt || !report || attempt.id === report.id || attempt.createdAt <= report.createdAt || attempt.revision > 0)
+	if (
+		!attempt ||
+		!report ||
+		report.revision === 0 ||
+		attempt.id === report.id ||
+		attempt.createdAt <= report.createdAt ||
+		attempt.revision > 0
+	)
 		return null
 	return (
 		<ReportNotice
@@ -293,6 +302,7 @@ function SelectedReport({
 	actions: RunActions
 }) {
 	const { t } = useTranslation()
+	if (active && report?.revision === 0) return null
 	if (selectedId && query.isPending) return <Skeleton className="h-40 w-full" />
 	if (query.isError) return <ProblemAlert error={query.error} onRetry={() => void query.refetch()} />
 	if (report && matching)
@@ -318,23 +328,14 @@ export function AnalysisPage({ search, onSearchChange }: SearchProps) {
 	const canRun = agent?.permissions.includes("analysis:run") ?? false
 	const filters = (
 		<div className="flex flex-wrap items-center gap-4">
-			<Select
-				value={agentId ?? null}
-				onValueChange={(id) => {
+			<AgentFilter
+				agentLines={agents.map((item, index) => ({ id: item.id, name: item.name, color: agentLineColor(index) }))}
+				selectedIds={agentId ? [agentId] : []}
+				multiple={false}
+				onChange={([id]) => {
 					if (id) onSearchChange({ agent: id, days: search.days })
 				}}
-			>
-				<SelectTrigger aria-label={t("analysis.agentLabel")} className="w-full sm:w-56">
-					<SelectValue>{agent?.name ?? t("analysis.chooseAgent")}</SelectValue>
-				</SelectTrigger>
-				<SelectContent>
-					{agents.map((item) => (
-						<SelectItem key={item.id} value={item.id}>
-							{item.name}
-						</SelectItem>
-					))}
-				</SelectContent>
-			</Select>
+			/>
 			<RangeFilter
 				days={search.days ?? DEFAULT_STATS_DAYS}
 				onChange={(days) => onSearchChange({ agent: agentId, days })}
@@ -464,7 +465,8 @@ function AgentAnalysis({
 			{ agentId, data: { period, language, requestId: crypto.randomUUID() } },
 			{
 				onSuccess: (result) => {
-					if (!selectedId) onSearchChange({ ...search, agent: agentId, report: result.data.report.id })
+					if (!report || report.revision === 0)
+						onSearchChange({ ...search, agent: agentId, report: result.data.report.id, historyPage: undefined })
 				},
 			},
 		)
