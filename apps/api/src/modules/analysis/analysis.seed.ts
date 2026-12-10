@@ -1,6 +1,7 @@
 import type { AnalysisSourceBatch } from "@/modules/conversation/conversation.service.ts"
 
 import { db } from "@/db/client.ts"
+import { SEED_AGENT_ID as AGENT_ID } from "@/modules/agent/agent.seed.ts"
 import { eq } from "drizzle-orm"
 
 import type { FindingCategory } from "./analysis.types.ts"
@@ -9,7 +10,6 @@ import { snapshotFingerprint } from "./analysis.extraction.ts"
 import * as schema from "./analysis.schema.ts"
 
 const REPORT_ID = "dddddddd-0000-4000-8000-000000000001"
-const AGENT_ID = "11111111-1111-4111-8111-111111111111"
 const MILLISECONDS_PER_DAY = 86_400_000
 const PERIOD_DAYS = 30
 const CUSTOMER_COUNT = 2
@@ -128,7 +128,8 @@ export async function clear(): Promise<void> {
 	await db.delete(schema.analysisReport).where(eq(schema.analysisReport.id, REPORT_ID))
 }
 
-export async function seed(captured: AnalysisSourceBatch, now = new Date()): Promise<void> {
+export async function seed(captured: AnalysisSourceBatch): Promise<void> {
+	const now = new Date()
 	const sources = captured.conversations.filter((source) =>
 		source.messages.some((message) => ITEMS.some((item) => item.questions.includes(message.text))),
 	)
