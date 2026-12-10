@@ -9,12 +9,13 @@ import * as zod from 'zod';
 export const listConversationsParamsAgentIdMax = 100;
 
 export const listConversationsParamsPageDefault = 1;
+export const listConversationsParamsPageMin = 1;
 export const listConversationsParamsPageMax = 10000;
 
 
 export const ListConversationsParams = zod.object({
   "agentId": zod.array(zod.uuid()).max(listConversationsParamsAgentIdMax).optional(),
-  "page": zod.int().min(1).max(listConversationsParamsPageMax).default(listConversationsParamsPageDefault)
+  "page": zod.int().min(listConversationsParamsPageMin).max(listConversationsParamsPageMax).default(listConversationsParamsPageDefault)
 })
 
 export type ListConversationsParams = zod.input<typeof ListConversationsParams>;

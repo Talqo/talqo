@@ -9,6 +9,10 @@ import type { MountOptions, MountTarget } from "./widget"
 // Import paused: with a parsed document the module auto-mounts at import, outside any test,
 // so a broken mount surfaces as an unhandled error between tests instead of a failed test.
 const { mount, unmount } = await import("./test-setup").then(async () => {
+	// Earlier test files in the same process can leave snippets that the widget captures at import.
+	document
+		.querySelectorAll("script[data-talqo-embed-token], script[data-talqo-preview]")
+		.forEach((element) => element.remove())
 	const parsedState = Object.getOwnPropertyDescriptor(document, "readyState")
 	Object.defineProperty(document, "readyState", { configurable: true, value: "loading" })
 	try {
@@ -240,7 +244,12 @@ describe("embed snippet discovery", () => {
 		})
 		using fetchSpy = spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected fetch"))
 		using warning = spyOn(console, "warn").mockImplementation(() => {})
-		const calls: Array<{ apiUrl: string; embedToken: string; getSiteContext?: () => string | undefined }> = []
+		const calls: Array<{
+			apiUrl: string
+			embedToken: string
+			getSiteContext?: () => string | undefined
+			pageControl?: { exclude?: ReadonlyArray<Element> }
+		}> = []
 		const client = fakeClient()
 		const chat = fakeChat()
 		replaceChat(chat.module)
@@ -278,6 +287,7 @@ describe("embed snippet discovery", () => {
 		} finally {
 			history.replaceState({}, "", "/")
 		}
+		expect(calls[0]?.pageControl?.exclude).toHaveLength(1)
 		expect(target.querySelector(".talqo-widget-loader")).not.toBeNull()
 		expect(chat.mounts).toHaveLength(0)
 		expect(warning).not.toHaveBeenCalled()

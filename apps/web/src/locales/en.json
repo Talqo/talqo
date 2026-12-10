@@ -221,7 +221,8 @@
 			"google": "Google Gemini",
 			"mistral": "Mistral",
 			"openai": "OpenAI",
-			"openaiCompatible": "OpenAI-compatible"
+			"openaiCompatible": "OpenAI-compatible",
+			"opencodeGo": "OpenCode Go"
 		},
 		"providersDescription": "Manage connections and credentials in one place.",
 		"providersEmptyDescription": "Add a provider to choose models.",
@@ -335,6 +336,7 @@
 	},
 	"conversations": {
 		"agent": "Agent",
+		"backendTool": "Backend tool",
 		"backToConversations": "Back to conversations",
 		"emptyDescription": "They appear here after visitors chat with an agent.",
 		"emptyFilteredDescription": "Try a different agent filter.",
@@ -361,10 +363,18 @@
 		"pagination": "Pages",
 		"previousPage": "Previous",
 		"startedAt": "Started {{date}} with {{agent}}",
+		"toolCancelled": "Cancelled",
+		"toolCompleted": "Completed",
+		"toolFailed": "Failed",
+		"toolInterrupted": "Interrupted",
+		"toolRunning": "Running",
+		"toolsCalled_one": "{{count}} tool called",
+		"toolsCalled_other": "{{count}} tools called",
 		"total_one": "{{count}} conversation",
 		"total_other": "{{count}} conversations",
 		"unknownAgent": "Deleted agent",
-		"visitor": "Visitor"
+		"visitor": "Visitor",
+		"websiteTool": "Website tool"
 	},
 	"dashboard": {
 		"activeConversations": "Active conversations",
@@ -575,6 +585,14 @@
 		"conversations": "Conversations",
 		"dashboard": "Dashboard",
 		"team": "Team"
+	},
+	"pageControl": {
+		"connectedTools": "Connected tools",
+		"description": "Let the agent browse pages, fill forms, and complete tasks on your website.",
+		"instructions": "When to ask for approval",
+		"instructionsRequired": "Enter approval instructions, up to {{max}} characters.",
+		"restoreDefaults": "Restore defaults",
+		"title": "Website actions"
 	},
 	"permissions": {
 		"accessDeniedBody": "An admin can grant you access; ask them if you need this page.",

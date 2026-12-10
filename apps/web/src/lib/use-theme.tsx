@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react"
 
-export type Theme = "light" | "dark"
+type Theme = "light" | "dark"
 
 const STORAGE_KEY = "talqo-theme"
 

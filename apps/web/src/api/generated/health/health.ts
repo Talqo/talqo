@@ -88,9 +88,12 @@ export const getHealth = async ( options?: RequestInit): Promise<getHealthRespon
   if (!res.ok) {
 
     const err: globalThis.Error & {info?: getHealthResponseError['data'], status?: number} = new globalThis.Error();
-    const data : getHealthResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
     throw err;
   }
   const data: getHealthResponseSuccess['data'] = body ? JSON.parse(body) : {}

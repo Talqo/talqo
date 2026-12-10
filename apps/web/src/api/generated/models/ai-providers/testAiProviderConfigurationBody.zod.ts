@@ -6,40 +6,48 @@
  */
 import * as zod from 'zod';
 
+export const testAiProviderConfigurationBodyTextConnectionIdMin = 1;
 export const testAiProviderConfigurationBodyTextConnectionIdMax = 100;
 
+export const testAiProviderConfigurationBodyTextModelIdMin = 1;
 export const testAiProviderConfigurationBodyTextModelIdMax = 256;
 
 export const testAiProviderConfigurationBodyTextReasoningEffortDefault = null;
+export const testAiProviderConfigurationBodyTextReasoningEffortMin = 1;
 export const testAiProviderConfigurationBodyTextReasoningEffortMax = 100;
 
+export const testAiProviderConfigurationBodyEmbeddingConnectionIdMin = 1;
 export const testAiProviderConfigurationBodyEmbeddingConnectionIdMax = 100;
 
+export const testAiProviderConfigurationBodyEmbeddingModelIdMin = 1;
 export const testAiProviderConfigurationBodyEmbeddingModelIdMax = 256;
 
+export const testAiProviderConfigurationBodySmallTextConnectionIdMin = 1;
 export const testAiProviderConfigurationBodySmallTextConnectionIdMax = 100;
 
+export const testAiProviderConfigurationBodySmallTextModelIdMin = 1;
 export const testAiProviderConfigurationBodySmallTextModelIdMax = 256;
 
 export const testAiProviderConfigurationBodySmallTextReasoningEffortDefault = null;
+export const testAiProviderConfigurationBodySmallTextReasoningEffortMin = 1;
 export const testAiProviderConfigurationBodySmallTextReasoningEffortMax = 100;
 
 
 export const TestAiProviderConfigurationBody = zod.object({
   "text": zod.object({
-  "connectionId": zod.string().min(1).max(testAiProviderConfigurationBodyTextConnectionIdMax),
-  "modelId": zod.string().min(1).max(testAiProviderConfigurationBodyTextModelIdMax),
-  "reasoningEffort": zod.string().min(1).max(testAiProviderConfigurationBodyTextReasoningEffortMax).nullish().default(testAiProviderConfigurationBodyTextReasoningEffortDefault)
+  "connectionId": zod.string().min(testAiProviderConfigurationBodyTextConnectionIdMin).max(testAiProviderConfigurationBodyTextConnectionIdMax),
+  "modelId": zod.string().min(testAiProviderConfigurationBodyTextModelIdMin).max(testAiProviderConfigurationBodyTextModelIdMax),
+  "reasoningEffort": zod.string().min(testAiProviderConfigurationBodyTextReasoningEffortMin).max(testAiProviderConfigurationBodyTextReasoningEffortMax).nullish().default(testAiProviderConfigurationBodyTextReasoningEffortDefault)
 }),
   "embedding": zod.object({
-  "connectionId": zod.string().min(1).max(testAiProviderConfigurationBodyEmbeddingConnectionIdMax),
-  "modelId": zod.string().min(1).max(testAiProviderConfigurationBodyEmbeddingModelIdMax),
+  "connectionId": zod.string().min(testAiProviderConfigurationBodyEmbeddingConnectionIdMin).max(testAiProviderConfigurationBodyEmbeddingConnectionIdMax),
+  "modelId": zod.string().min(testAiProviderConfigurationBodyEmbeddingModelIdMin).max(testAiProviderConfigurationBodyEmbeddingModelIdMax),
   "reasoningEffort": zod.null().optional()
 }),
   "smallText": zod.object({
-  "connectionId": zod.string().min(1).max(testAiProviderConfigurationBodySmallTextConnectionIdMax),
-  "modelId": zod.string().min(1).max(testAiProviderConfigurationBodySmallTextModelIdMax),
-  "reasoningEffort": zod.string().min(1).max(testAiProviderConfigurationBodySmallTextReasoningEffortMax).nullish().default(testAiProviderConfigurationBodySmallTextReasoningEffortDefault)
+  "connectionId": zod.string().min(testAiProviderConfigurationBodySmallTextConnectionIdMin).max(testAiProviderConfigurationBodySmallTextConnectionIdMax),
+  "modelId": zod.string().min(testAiProviderConfigurationBodySmallTextModelIdMin).max(testAiProviderConfigurationBodySmallTextModelIdMax),
+  "reasoningEffort": zod.string().min(testAiProviderConfigurationBodySmallTextReasoningEffortMin).max(testAiProviderConfigurationBodySmallTextReasoningEffortMax).nullish().default(testAiProviderConfigurationBodySmallTextReasoningEffortDefault)
 }).nullable()
 })
 

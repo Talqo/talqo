@@ -3,6 +3,7 @@ import { PROBLEM_CODES, problemResponse } from "@/http/problem.ts"
 import { HTTP_STATUS } from "@/http/status.ts"
 import { OpenAPIHono } from "@hono/zod-openapi"
 import { describe, expect, it, spyOn } from "bun:test"
+import { Context } from "hono"
 
 import { annotate, createWideEvents, deferWideEvent, REQUEST_ID_HEADER, type WideEvent } from "./wide-event.ts"
 
@@ -161,7 +162,9 @@ describe("wide events", () => {
 	})
 
 	it("ignores annotation and deferral outside a wide-event request", async () => {
-		expect(() => annotate({} as Parameters<typeof annotate>[0], { "user.id": "operator" })).not.toThrow()
-		expect(() => deferWideEvent({} as Parameters<typeof deferWideEvent>[0], Promise.resolve())).not.toThrow()
+		const context = new Context(new Request("http://localhost/"), { env: {} })
+
+		expect(() => annotate(context, { "user.id": "operator" })).not.toThrow()
+		expect(() => deferWideEvent(context, Promise.resolve())).not.toThrow()
 	})
 })

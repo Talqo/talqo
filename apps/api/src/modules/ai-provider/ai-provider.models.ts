@@ -11,7 +11,7 @@ import { DefaultAzureCredential } from "@azure/identity"
 
 import type { AiProviderId, AiProviderRole, AuthMode } from "./ai-provider.registry.ts"
 
-import { getProviderDefinition } from "./ai-provider.registry.ts"
+import { getProviderDefinition, OPENCODE_GO_BASE_URL } from "./ai-provider.registry.ts"
 import { assertHttpBaseUrl } from "./base-url.ts"
 
 type ModelConfiguration = {
@@ -20,16 +20,19 @@ type ModelConfiguration = {
 	modelId: string
 	providerId: AiProviderId
 	role: AiProviderRole
+	sessionId?: string
 	settings: Record<string, string>
 }
 
-type ModelDependencies = { defaultAzureCredential: () => DefaultAzureCredential }
+type ModelDependencies = { defaultAzureCredential: () => DefaultAzureCredential; fetch?: typeof fetch }
 
 type ModelBuilderContext = {
 	baseUrl?: string
 	configuration: ModelConfiguration
 	credentials: Record<string, string>
 	defaultAzureCredential: () => DefaultAzureCredential
+	fetch?: typeof fetch
+	sessionId?: string
 }
 
 let defaultAzureCredential: DefaultAzureCredential | undefined
@@ -129,18 +132,44 @@ function openAiCompatibleModel({
 	configuration,
 	credentials,
 	baseUrl,
-}: ModelBuilderContext): LanguageModelV4 | EmbeddingModelV4 {
+	fetch,
+	headers,
+	name = "openai-compatible",
+}: ModelBuilderContext & { headers?: Record<string, string>; name?: string }): LanguageModelV4 | EmbeddingModelV4 {
 	if (!baseUrl) throw new Error("OpenAI-compatible base URL is required")
 	const provider = createOpenAICompatible({
-		name: "openai-compatible",
+		name,
 		baseURL: baseUrl,
 		apiKey: credentials.apiKey,
+		...(fetch ? { fetch } : {}),
+		...(headers ? { headers } : {}),
 	})
 	return selectModel(
 		configuration,
 		() => provider(configuration.modelId),
 		() => provider.embeddingModel(configuration.modelId),
 	)
+}
+
+const OPENCODE_GO_USER_AGENT = "talqo"
+
+function openCodeGoFetch(fetchImpl: typeof fetch = fetch): typeof fetch {
+	const wrapped = (input: string | URL | Request, init?: RequestInit) => {
+		const request = input instanceof Request ? new Request(input, init) : new Request(String(input), init)
+		request.headers.set("user-agent", OPENCODE_GO_USER_AGENT)
+		return fetchImpl(request)
+	}
+	return Object.assign(wrapped, { preconnect: fetchImpl.preconnect })
+}
+
+function openCodeGoModel(context: ModelBuilderContext): LanguageModelV4 | EmbeddingModelV4 {
+	return openAiCompatibleModel({
+		...context,
+		baseUrl: OPENCODE_GO_BASE_URL,
+		fetch: openCodeGoFetch(context.fetch),
+		headers: context.sessionId ? { "x-opencode-session": context.sessionId } : undefined,
+		name: "opencode-go",
+	})
 }
 
 const MODEL_BUILDERS: Record<AiProviderId, (context: ModelBuilderContext) => LanguageModelV4 | EmbeddingModelV4> = {
@@ -151,6 +180,7 @@ const MODEL_BUILDERS: Record<AiProviderId, (context: ModelBuilderContext) => Lan
 	azure: azureModel,
 	"amazon-bedrock": bedrockModel,
 	"openai-compatible": openAiCompatibleModel,
+	"opencode-go": openCodeGoModel,
 }
 
 export function createProviderModel(
@@ -178,5 +208,7 @@ export function createProviderModel(
 		credentials: configuration.credentials ?? {},
 		baseUrl: configuredBaseUrl ? assertHttpBaseUrl(configuredBaseUrl).toString() : undefined,
 		defaultAzureCredential: dependencies.defaultAzureCredential,
+		fetch: dependencies.fetch,
+		sessionId: configuration.sessionId,
 	})
 }

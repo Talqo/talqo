@@ -1,5 +1,4 @@
 import type {
-	ActiveTool,
 	ChatClient,
 	ChatClientOptions,
 	ChatConfiguration,
@@ -10,7 +9,9 @@ import type {
 	SessionState,
 } from "./types.ts"
 
-import { ChatTransportError, createFetchChatTransport } from "./fetch-transport.ts"
+import { captureClientTools, CLIENT_TOOL_LIMIT } from "./client-tools.ts"
+import { ChatTransportError } from "./http-client.ts"
+import { createPageTool, PAGE_TOOL_NAME } from "./page-tool/page-tool.ts"
 import {
 	CHAT_STORAGE_VERSION,
 	type ChatStorageRecord,
@@ -19,6 +20,13 @@ import {
 	createResilientStorage,
 	readChatStorageRecord,
 } from "./storage.ts"
+import {
+	canStorePageContinuation,
+	createWebSocketChatTransport,
+	type PageContinuation,
+	readPageContinuation,
+	removePageContinuation,
+} from "./websocket-transport.ts"
 
 const ONE_SECOND_MS = 1000
 const TWO_SECONDS_MS = 2000
@@ -45,6 +53,8 @@ type ActiveSend = {
 	dispatched: boolean
 	newSession: boolean
 	persisted: Promise<void>
+	// A definite send rejection settles before a cancellation failure is handled.
+	rejected: boolean
 }
 
 type SendState = {
@@ -55,6 +65,7 @@ type SendState = {
 	assistantId?: string
 	terminalReceived: boolean
 	accepted: boolean
+	pageSession?: string
 }
 
 type PendingRecoveryAttempt = {
@@ -154,6 +165,54 @@ function visibleUserText(text: string): string {
 	return separatorIndex === -1 ? text : text.slice(separatorIndex + SITE_CONTEXT_SEPARATOR.length)
 }
 
+function hasClientToolAction(message: ChatMessage | undefined): boolean {
+	return message?.parts.some((part) => part.type === "dynamic-tool" && part.toolMetadata.source === "client") === true
+}
+
+function hasUncertainWebsiteAction(message: ChatMessage | undefined): boolean {
+	if (message?.role !== "assistant") return false
+	if (message.outcome === "completed" || message.outcome === "streaming") return false
+	return message.parts.some(
+		(part) =>
+			part.type === "dynamic-tool" &&
+			part.toolMetadata.source === "client" &&
+			(part.state === "input-available" ||
+				part.toolMetadata.outcome === "interrupted" ||
+				part.toolMetadata.outcome === "cancelled"),
+	)
+}
+
+function sendWasDefinitelyRejected(state: SendState, cause: unknown): boolean {
+	if (state.accepted) return false
+	return isDefiniteRejection(cause) || (!state.send.dispatched && !state.send.cancellationRequested)
+}
+
+function withOutcome(message: ChatMessage, outcome: ChatMessage["outcome"]): ChatMessage {
+	const toolOutcome = outcome === "cancelled" || outcome === "interrupted" ? outcome : "failed"
+	return {
+		...message,
+		outcome,
+		parts: message.parts.map((part) =>
+			part.type === "dynamic-tool" && part.state === "input-available"
+				? {
+						...part,
+						state: "output-error",
+						errorText: "Tool execution did not finish",
+						toolMetadata: { ...part.toolMetadata, outcome: toolOutcome },
+					}
+				: part,
+		),
+	}
+}
+
+function pageLanguage(configuration: ChatConfiguration): string {
+	return typeof configuration.appearance.language === "string" ? configuration.appearance.language : "en"
+}
+
+function cloneCustomTools(tools: ChatClientOptions["tools"]): NonNullable<ChatClientOptions["tools"]> {
+	return Object.fromEntries(Object.entries(tools ?? {}).map(([name, definition]) => [name, { ...definition }]))
+}
+
 export function createChatClient(options: ChatClientOptions): ChatClient {
 	let configuration: ChatConfiguration | undefined
 	let messages: ReadonlyArray<ChatMessage> = []
@@ -165,7 +224,6 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	let credential: string | undefined
 	let pendingMessage: ChatStorageRecord["pending"]
 	let activeGenerationId: string | undefined
-	let activeTools: Array<ActiveTool> = []
 	let disposed = false
 	let initializePromise: Promise<void> | undefined
 	let activeSend: ActiveSend | undefined
@@ -177,7 +235,17 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	const storageKey = createChatStorageKey(options.apiUrl, options.embedToken)
 	const randomUUID = options.randomUUID ?? defaultRandomUUID
 	const now = options.now ?? (() => new Date())
-	const transport = options.transport ?? createFetchChatTransport()
+	const customTools = cloneCustomTools(options.tools)
+	let tools = captureClientTools(customTools)
+	let pageTool: ReturnType<typeof createPageTool> | undefined
+	let pageStorageUnavailable = false
+	if (options.transport && tools.size) throw new Error("Client tools require the WebSocket transport")
+	const transport =
+		options.transport ??
+		createWebSocketChatTransport({
+			manifest: () => tools.manifest(),
+			execute: (request, signal) => tools.execute(request, signal),
+		})
 
 	const storage = createResilientStorage(
 		options.storage ?? {
@@ -206,7 +274,11 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		if (cached !== undefined) return cached
 		const text = visibleUserText(message.text)
 		if (text === message.text) return message
-		const projected = { ...message, text }
+		const projected = {
+			...message,
+			text,
+			parts: message.parts.map((part) => (part.type === "text" ? { ...part, text: visibleUserText(part.text) } : part)),
+		}
 		publicMessageCache.set(message, projected)
 		return projected
 	}
@@ -222,6 +294,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 
 	function canRetry(): boolean {
 		const lastMessage = messages.at(-1)
+		if (hasClientToolAction(lastMessage)) return false
 		return Boolean(error?.retriable && lastMessage?.role === "assistant" && lastMessage.outcome === "failed")
 	}
 
@@ -248,24 +321,47 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 
 	function snapshotNotices(): ChatSnapshot["notices"] {
 		const notices: Array<ChatSnapshot["notices"][number]> = []
-		if (storage.isFallback() && error?.code !== "storage-unavailable") notices.push("storage-unavailable")
+		if ((storage.isFallback() || pageStorageUnavailable) && error?.code !== "storage-unavailable")
+			notices.push("storage-unavailable")
 		if (generation === "recovery-exhausted") notices.push("recovery-unavailable")
 		return notices
+	}
+
+	function activeTools(): ChatSnapshot["activeTools"] {
+		// Only the newest answer can hold a running call, so avoid rescanning all history for every token.
+		const latest = messages.findLast((message) => message.role === "assistant")
+		if (latest === undefined) return []
+		return latest.parts.flatMap((part) =>
+			part.type === "dynamic-tool" && part.state === "input-available"
+				? [
+						{
+							toolCallId: part.toolCallId,
+							serverName: part.toolMetadata.serverName ?? "",
+							toolName: part.toolMetadata.displayName,
+							source: part.toolMetadata.source,
+						},
+					]
+				: [],
+		)
 	}
 
 	function createSnapshot(): ChatSnapshot {
 		const isAvailable = configuration?.isAvailable === true
 		const availableAfterError = newChatAvailable()
+		const latest = messages.at(-1)
+		const visibleError: ChatError | undefined = hasUncertainWebsiteAction(latest)
+			? { ...error, code: "website-action-uncertain", retriable: false }
+			: error
 		return {
 			isAvailable,
 			configuration,
-			activeTools,
+			activeTools: activeTools(),
 			messages: messages.map(toPublicMessage),
 			activity: currentActivity(),
 			actions: snapshotActions(isAvailable, availableAfterError),
 			notices: snapshotNotices(),
 			acceptedMessageId,
-			error: error && { ...error, newChatAvailable: availableAfterError },
+			error: visibleError && { ...visibleError, newChatAvailable: availableAfterError },
 		}
 	}
 
@@ -310,6 +406,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 			credential: attempt.credential,
 			requestId: attempt.requestId,
 			text: attempt.text,
+			tools: [],
 		})
 		// Obtaining a successful response proves the idempotent request was accepted.
 		const iterator = events[Symbol.asyncIterator]()
@@ -332,20 +429,55 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		publish()
 	}
 
+	function pendingReplayCandidate(sessionCredential: string): PendingRecoveryAttempt | undefined {
+		if (pendingMessage === undefined || pendingMessage.clientTools) return undefined
+		return { ...pendingMessage, credential: sessionCredential }
+	}
+
+	async function replayPendingIfPresent(
+		attempted: PendingRecoveryAttempt | undefined,
+		controller: AbortController,
+	): Promise<void> {
+		if (attempted === undefined) return
+		await replayPending(attempted, controller.signal)
+	}
+
+	function missingClientToolRequest(session: SessionState): boolean {
+		return (
+			pendingMessage?.clientTools === true &&
+			!session.messages.some((message) => message.requestId === pendingMessage?.requestId)
+		)
+	}
+
+	function clientToolRecoveryDenied(cause: unknown): boolean {
+		return (
+			pendingMessage?.clientTools === true &&
+			cause instanceof ChatTransportError &&
+			cause.detail.status === HTTP_UNAUTHORIZED
+		)
+	}
+
+	async function clearPendingMessage(sessionCredential: string): Promise<void> {
+		if (pendingMessage === undefined) return
+		pendingMessage = undefined
+		await persist({ version: CHAT_STORAGE_VERSION, credential: sessionCredential })
+	}
+
 	async function recoverSession(controller: AbortController, delay: number): Promise<boolean> {
 		let attempted: PendingRecoveryAttempt | undefined
 		try {
 			await wait(delay, controller.signal)
 			if (credential === undefined) return true
-			if (pendingMessage !== undefined) {
-				attempted = { ...pendingMessage, credential }
-				await replayPending(attempted, controller.signal)
-			}
+			attempted = pendingReplayCandidate(credential)
+			await replayPendingIfPresent(attempted, controller)
 			const session = await transport.loadSession({ ...context(controller.signal), credential })
+			if (missingClientToolRequest(session)) return false
 			applySession(session)
+			await clearPendingMessage(credential)
 			return session.activeGeneration === undefined
 		} catch (cause) {
 			if (controller.signal.aborted) return true
+			if (clientToolRecoveryDenied(cause)) return false
 			if (isDefiniteRejection(cause)) {
 				await rejectRecoveryAttempt(attempted, cause.detail)
 				return true
@@ -354,13 +486,20 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		}
 	}
 
-	function exhaustRecovery(): void {
-		if (!disposed && generation === "recovery") {
-			generation = "recovery-exhausted"
-			messages = messages.map((message) =>
-				message.outcome === "streaming" ? { ...message, outcome: "interrupted" as const } : message,
-			)
-			publish()
+	async function exhaustRecovery(): Promise<void> {
+		if (disposed || generation !== "recovery") return
+		generation = "recovery-exhausted"
+		messages = messages.map((message) =>
+			message.outcome === "streaming" ? withOutcome(message, "interrupted") : message,
+		)
+		publish()
+		// A client-tool send the server never recorded cannot be replayed, so stop restoring it on every reload.
+		if (pendingMessage?.clientTools === true && credential !== undefined) {
+			try {
+				await clearPendingMessage(credential)
+			} catch {
+				// The usable in-memory state is already published; a failed write must not undo it.
+			}
 		}
 	}
 
@@ -371,7 +510,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 			const delay = delays[Math.min(poll, delays.length - 1)] ?? FIVE_SECONDS_MS
 			return (await recoverSession(controller, delay)) || attempt(poll + 1)
 		}
-		if (!(await attempt(0))) exhaustRecovery()
+		if (!(await attempt(0))) await exhaustRecovery()
 	}
 
 	function beginSessionRecoveryPolling(): void {
@@ -394,6 +533,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 					id: `pending:${pendingMessage.requestId}`,
 					role: "user",
 					text: pendingMessage.text,
+					parts: [{ type: "text", text: pendingMessage.text }],
 					createdAt: now().toISOString(),
 					outcome: "interrupted",
 				},
@@ -402,15 +542,70 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		}
 	}
 
+	function pageControlRequested(loaded: ChatConfiguration): boolean {
+		return (
+			!options.transport &&
+			!!options.pageControl &&
+			loaded.pageControl?.enabled === true &&
+			typeof document !== "undefined"
+		)
+	}
+
+	function pageExclude(): ReadonlyArray<Element> {
+		const exclude = options.pageControl?.exclude
+		if (!exclude?.length) throw new Error("Page control requires the chat root in pageControl.exclude")
+		return exclude
+	}
+
+	function hasPageToolSlot(): boolean {
+		if (Object.hasOwn(customTools, PAGE_TOOL_NAME)) throw new Error("Reserved client tool name: talqo_page")
+		if (tools.size < CLIENT_TOOL_LIMIT) return true
+		console.warn("TalqoSDK: website actions unavailable because all 8 client tool slots are in use")
+		return false
+	}
+
+	function installPageTool(loaded: ChatConfiguration): void {
+		if (pageStorageUnavailable || !hasPageToolSlot()) return
+		pageTool = createPageTool({
+			exclude: pageExclude(),
+			themeRoot: options.pageControl?.themeRoot,
+			language: pageLanguage(loaded),
+		})
+		tools = captureClientTools({ ...customTools, [PAGE_TOOL_NAME]: pageTool.definition })
+	}
+
+	function readPageTurn(): PageContinuation | undefined {
+		return pageTool ? readPageContinuation(options.apiUrl, options.embedToken) : undefined
+	}
+
+	function matchesCurrentSession(continuation: PageContinuation | undefined): continuation is PageContinuation {
+		return !!continuation && continuation.credential === credential && continuation.generationId === activeGenerationId
+	}
+
+	function resumePageTurn(): boolean {
+		const continuation = readPageTurn()
+		if (!matchesCurrentSession(continuation)) return false
+		generation = "idle"
+		activeGenerationId = undefined
+		void sendText(continuation.text, continuation).catch(() => {
+			if (!disposed) removePageContinuation(options.apiUrl, options.embedToken)
+		})
+		return true
+	}
+
 	async function loadInitialState(controller: AbortController): Promise<void> {
 		const [loadedConfiguration, serialized] = await Promise.all([
 			transport.loadConfiguration(context(controller.signal)),
 			storage.getItem(storageKey),
 		])
 		configuration = loadedConfiguration
+		const wantsPageTool = pageControlRequested(loadedConfiguration)
+		pageStorageUnavailable = wantsPageTool && !canStorePageContinuation()
 		if (loadedConfiguration.isAvailable) await restoreStoredSession(serialized, controller.signal)
+		if (wantsPageTool) installPageTool(loadedConfiguration)
 		initialization = "ready"
 		publish()
+		if (resumePageTurn()) return
 		if (activeGenerationId !== undefined || pendingMessage !== undefined) beginSessionRecoveryPolling()
 	}
 
@@ -460,13 +655,22 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		if (generation !== "idle") throw new Error("A chat response is already active")
 	}
 
-	function beginSend(text: string): SendState {
+	function newPageSession(): string | undefined {
+		return pageTool ? randomUUID() : undefined
+	}
+
+	function pageSessionFor(continuation: PageContinuation | undefined): string | undefined {
+		return continuation?.pageSession ?? newPageSession()
+	}
+
+	function beginSend(text: string, continuation?: PageContinuation): SendState {
 		const newSession = credential === undefined
 		credential ??= randomUUID()
 		const sendCredential = credential
-		const requestId = randomUUID()
+		const requestId = continuation?.requestId ?? randomUUID()
+		const pageSession = pageSessionFor(continuation)
 		const controller = new AbortController()
-		pendingMessage = { requestId, text }
+		if (!continuation) pendingMessage = { requestId, text, ...(tools.size ? { clientTools: true } : {}) }
 		generation = "sending"
 		const record: ChatStorageRecord = {
 			version: CHAT_STORAGE_VERSION,
@@ -479,7 +683,8 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 			cancellationRequested: false,
 			dispatched: false,
 			newSession,
-			persisted: Promise.resolve().then(() => persist(record)),
+			persisted: continuation ? Promise.resolve() : Promise.resolve().then(() => persist(record)),
+			rejected: false,
 		}
 		activeSend = send
 		publish()
@@ -490,6 +695,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 			localUserId: `pending:${requestId}`,
 			accepted: false,
 			terminalReceived: false,
+			pageSession,
 		}
 	}
 
@@ -497,46 +703,33 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		state.accepted = true
 		acceptedMessageId = event.userMessage.id
 		activeGenerationId = event.generationId
-		messages = messages.map((message) =>
-			message.id === state.localUserId
-				? { ...message, id: event.userMessage.id, createdAt: event.userMessage.createdAt, outcome: "completed" }
-				: message,
-		)
-		state.assistantId = event.assistantMessage.id
-		messages = [
-			...messages,
-			{
-				id: state.assistantId,
-				role: "assistant",
-				text: "",
-				createdAt: event.assistantMessage.createdAt,
-				outcome: "streaming",
-			},
-		]
+		const assistant: ChatMessage = {
+			id: event.assistantMessage.id,
+			role: "assistant",
+			text: "",
+			parts: [],
+			createdAt: event.assistantMessage.createdAt,
+			outcome: "streaming",
+		}
+		const replaying = messages.some((message) => message.id === assistant.id)
+		// Resume replays every part and delta from the start of the turn.
+		messages = messages.map((message) => {
+			if (message.id === state.localUserId)
+				return { ...message, id: event.userMessage.id, createdAt: event.userMessage.createdAt, outcome: "completed" }
+			return message.id === assistant.id ? assistant : message
+		})
+		state.assistantId = assistant.id
+		if (!replaying) messages = [...messages, assistant]
 		generation = "streaming"
 		pendingMessage = undefined
 		await persist({ version: CHAT_STORAGE_VERSION, credential: state.credential })
 		publish()
 	}
 
-	function applyToolEvent(event: Extract<ChatEvent, { type: "tool-start" | "tool-end" }>): void {
-		if (event.type === "tool-start") {
-			const { serverName, toolName } = event
-			if (!activeTools.some((tool) => tool.toolName === toolName && tool.serverName === serverName)) {
-				activeTools.push({ serverName, toolName })
-			}
-		} else {
-			activeTools = activeTools.filter(
-				(tool) => tool.toolName !== event.toolName || tool.serverName !== event.serverName,
-			)
-		}
-		publish()
-	}
-
 	function completeSend(state: SendState, event: Extract<ChatEvent, { type: "terminal" | "error" }>): void {
 		state.terminalReceived = true
 		if (state.assistantId !== undefined) {
-			replaceMessage(state.assistantId, (message) => ({ ...message, outcome: event.outcome }))
+			replaceMessage(state.assistantId, (message) => withOutcome(message, event.outcome))
 		}
 		if (event.type === "error") error = event.error
 		generation = "idle"
@@ -549,12 +742,32 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		switch (event.type) {
 			case "delta":
 				state.assistantId = event.assistantMessageId
-				replaceMessage(state.assistantId, (message) => ({ ...message, text: message.text + event.text }))
+				replaceMessage(state.assistantId, (message) => {
+					const parts = [...message.parts]
+					const part = parts[event.index]
+					if (part?.type !== "text") throw new Error("Text delta targets a non-text part")
+					parts[event.index] = { ...part, text: part.text + event.text }
+					// Re-derive text from parts: `part` frames can carry text, and a delta can target
+					// an earlier part after a later one exists. Server output is batched per KiB.
+					return {
+						...message,
+						text: parts
+							.filter((item) => item.type === "text")
+							.map((item) => item.text)
+							.join(""),
+						parts,
+					}
+				})
 				publish()
 				return
-			case "tool-start":
-			case "tool-end":
-				applyToolEvent(event)
+			case "part":
+				replaceMessage(event.assistantMessageId, (message) => {
+					if (event.index > message.parts.length) throw new Error("Out-of-order message part")
+					const parts = [...message.parts]
+					parts[event.index] = event.part
+					return { ...message, parts }
+				})
+				publish()
 				return
 			case "terminal":
 			case "error":
@@ -562,12 +775,33 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		}
 	}
 
+	function observeDuplicateSend(state: SendState): void {
+		// A Stop can settle while `acceptSend` awaits storage; never restart a settled turn.
+		if (generation === "idle") {
+			if (state.assistantId !== undefined) {
+				replaceMessage(state.assistantId, (message) => withOutcome(message, "cancelled"))
+			}
+			publish()
+			return
+		}
+		// The server owns this generation on whichever connection started it; observe it.
+		generation = "recovery"
+		beginSessionRecoveryPolling()
+	}
+
 	async function consumeSendEvents(state: SendState, events: AsyncIterable<ChatEvent>): Promise<void> {
 		for await (const event of events) {
 			if (disposed) return
 			requireEventOrder(state, event)
-			if (event.type === "accepted") await acceptSend(state, event)
-			else applyActiveSendEvent(state, event)
+			if (event.type !== "accepted") {
+				applyActiveSendEvent(state, event)
+				continue
+			}
+			await acceptSend(state, event)
+			if (event.duplicate) {
+				observeDuplicateSend(state)
+				return
+			}
 		}
 		if (!state.terminalReceived) throw new Error("Chat stream closed without a terminal event")
 	}
@@ -592,7 +826,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	function recoverSend(state: SendState, cause: unknown): void {
 		if (!state.accepted) replaceMessage(state.localUserId, (message) => ({ ...message, outcome: "interrupted" }))
 		if (state.assistantId !== undefined) {
-			replaceMessage(state.assistantId, (message) => ({ ...message, outcome: "interrupted" }))
+			replaceMessage(state.assistantId, (message) => withOutcome(message, "interrupted"))
 		}
 		generation = "recovery"
 		error = transportError(cause)
@@ -602,25 +836,34 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	function handleStreamFailure(state: SendState, cause: unknown): void {
 		if (state.send.cancellationRequested) {
 			if (state.assistantId !== undefined) {
-				replaceMessage(state.assistantId, (message) => ({ ...message, outcome: "cancelled" }))
+				replaceMessage(state.assistantId, (message) => withOutcome(message, "cancelled"))
 			}
 		} else if (!(cause instanceof ChatClientError)) {
 			recoverSend(state, cause)
 		}
 	}
 
-	async function sendText(text: string): Promise<void> {
+	async function sendText(text: string, continuation?: PageContinuation): Promise<void> {
 		requireReadyToSend()
 		requireIdleSend()
 		if (text.length === 0) throw new Error("Message text must not be empty")
-		const state = beginSend(text)
+		const state = beginSend(text, continuation)
 		try {
 			await state.send.persisted
+			const manifest = await tools.manifest()
 			state.send.controller.signal.throwIfAborted()
-			messages = [
-				...messages,
-				{ id: state.localUserId, role: "user", text, createdAt: now().toISOString(), outcome: "pending" },
-			]
+			if (!continuation)
+				messages = [
+					...messages,
+					{
+						id: state.localUserId,
+						role: "user",
+						text,
+						parts: [{ type: "text", text }],
+						createdAt: now().toISOString(),
+						outcome: "pending",
+					},
+				]
 			error = undefined
 			publish()
 			state.send.dispatched = true
@@ -629,11 +872,16 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 				text,
 				requestId: state.requestId,
 				credential: state.credential,
+				tools: manifest,
+				pageSession: state.pageSession,
+				resume: continuation !== undefined,
 			})
 			await consumeSendEvents(state, events)
 		} catch (cause) {
-			if (!state.accepted && isDefiniteRejection(cause)) await rejectPendingSend(state, cause)
-			else handleStreamFailure(state, cause)
+			if (!continuation && sendWasDefinitelyRejected(state, cause)) {
+				state.send.rejected = true
+				await rejectPendingSend(state, cause)
+			} else handleStreamFailure(state, cause)
 			publish()
 			throw cause
 		} finally {
@@ -684,7 +932,8 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 
 	async function handleCancellationFailure(state: CancellationState, cause: unknown): Promise<void> {
 		if (state.preAcceptance) {
-			await recoverCancelledPending(cause)
+			// A rejected send already removed its pending message, so there is nothing left to observe.
+			if (!state.send?.rejected) await recoverCancelledPending(cause)
 		} else if (generation === "cancelling") {
 			// No concurrent transition settled: restore the pre-cancel state.
 			generation = state.previousGeneration
@@ -731,39 +980,53 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		await sendText(composedText)
 	}
 
-	function cancelResponse(): Promise<void> {
-		requireUsable()
-		if (cancellationPromise !== undefined) return cancellationPromise
-		if (generation === "idle") return Promise.resolve()
-		const state: CancellationState = {
+	function createCancellationState(): CancellationState {
+		return {
 			previousGeneration: generation,
 			controller: new AbortController(),
 			preAcceptance: activeSend !== undefined && activeGenerationId === undefined,
 			send: activeSend,
 		}
+	}
+
+	function preparePreAcceptanceCancellation(state: CancellationState): void {
+		if (!state.preAcceptance || activeSend === undefined) return
+		activeSend.cancellationRequested = true
+		if (options.transport || !activeSend.dispatched) activeSend.controller.abort(new Error("Chat response cancelled"))
+	}
+
+	function settleCancellation(state: CancellationState, cancellation: Promise<void>): void {
+		if (cancellationController === state.controller) cancellationController = undefined
+		if (cancellationPromise === cancellation) cancellationPromise = undefined
+	}
+
+	function cancelResponse(): Promise<void> {
+		requireUsable()
+		if (cancellationPromise !== undefined) return cancellationPromise
+		if (generation === "idle") return Promise.resolve()
+		const state = createCancellationState()
 		cancellationController = state.controller
-		if (state.preAcceptance && activeSend !== undefined) {
-			activeSend.cancellationRequested = true
-			activeSend.controller.abort(new Error("Chat response cancelled"))
-		}
+		preparePreAcceptanceCancellation(state)
 		generation = "cancelling"
 		publish()
-		const cancellation = performCancellation(state).finally(() => {
-			if (cancellationController === state.controller) cancellationController = undefined
-			if (cancellationPromise === cancellation) cancellationPromise = undefined
-		})
+		const cancellation = performCancellation(state).finally(() => settleCancellation(state, cancellation))
 		cancellationPromise = cancellation
 		return cancellation
+	}
+
+	function lastFailedAssistantIndex(): number {
+		const index = messages.length - 1
+		const message = messages[index]
+		if (message?.role !== "assistant" || message.outcome !== "failed")
+			throw new Error("No failed response is available to retry")
+		return index
 	}
 
 	async function retryLastMessage(): Promise<void> {
 		requireUsable()
 		if (error?.retriable !== true) throw new Error("The latest chat error is not retriable")
-		const failedAssistantIndex = messages.length - 1
-		const failedAssistant = messages[failedAssistantIndex]
-		if (failedAssistant?.role !== "assistant" || failedAssistant.outcome !== "failed") {
-			throw new Error("No failed response is available to retry")
-		}
+		if (hasClientToolAction(messages.at(-1))) throw new Error("A website action cannot be safely retried")
+		const failedAssistantIndex = lastFailedAssistantIndex()
 		const failedUserMessage = messages
 			.slice(0, failedAssistantIndex)
 			.findLast((message) => message.role === "user" && message.outcome === "completed")
@@ -818,6 +1081,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		dispose() {
 			if (disposed) return
 			disposed = true
+			pageTool?.dispose()
 			initializationController?.abort(new Error("Chat client disposed"))
 			activeSend?.controller.abort(new Error("Chat client disposed"))
 			cancellationController?.abort(new Error("Chat client disposed"))

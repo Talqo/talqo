@@ -1,13 +1,17 @@
 services:
   docling:
-    image: quay.io/docling-project/docling-serve-cpu:v1.35.0
+    image: quay.io/docling-project/docling-serve-cpu:v1.41.0
+    environment:
+      DOCLING_SERVE_ALLOWED_PIPELINES: standard
+      DOCLING_SERVE_ENABLE_CALLBACKS: "false"
+      DOCLING_SERVE_IDLE_UNLOAD_SECONDS: "300"
     ports:
       - target: 5001
         host_ip: 127.0.0.1
         published: "${TALQO_DOCLING_PORT:-5001}"
 
   postgres:
-    image: pgvector/pgvector:0.8.6-pg18-trixie
+    image: pgvector/pgvector:0.8.7-pg18-trixie
     environment:
       POSTGRES_DB: talqo
       POSTGRES_PASSWORD: talqo
@@ -28,7 +32,7 @@ services:
       - postgres-data:/var/lib/postgresql
 
   postgres-test:
-    image: pgvector/pgvector:0.8.6-pg18-trixie
+    image: pgvector/pgvector:0.8.7-pg18-trixie
     command: ["postgres", "-c", "max_connections=200"]
     network_mode: bridge
     profiles: [test]

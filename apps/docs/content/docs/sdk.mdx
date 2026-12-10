@@ -43,7 +43,9 @@ chat.dispose()
 
 ## State and controls
 
-`getSnapshot()` returns messages, configuration, activity, available actions, notices, active tool calls, and any error. Use `isAvailable` to hide an unavailable chat and `actions` to enable `send`, `stop`, `retry`, and `new-chat` controls. The SDK owns lifecycle and recovery decisions. `acceptedMessageId` identifies the latest accepted user message, so a UI can clear its submitted draft without inspecting transcript changes. Message text belongs to the message's `text` field. Render it as text or sanitized Markdown, never as unchecked HTML.
+`getSnapshot()` returns messages, configuration, activity, available actions, notices, active tool calls, and any error. Use `isAvailable` to hide an unavailable chat and `actions` to enable `send`, `stop`, `retry`, and `new-chat` controls. The SDK owns lifecycle and recovery decisions. `acceptedMessageId` identifies the latest accepted user message, so a UI can clear its submitted draft without inspecting transcript changes.
+
+Render each message's `parts` in order. Text parts contain `text`. A `dynamic-tool` part contains the call, result, state, and `toolMetadata`. The metadata records the display name, source, server name when applicable, and outcome. `step-start` parts separate model steps and need no visible row. The message's `text` field concatenates text parts for previews. Render text as text or sanitized Markdown, never as unchecked HTML.
 
 Use `cancelResponse()` to stop a reply, `retryLastMessage()` to retry after a failed response, and `startNewChat()` to clear the current conversation and begin another. `error.newChatAvailable` includes SDK recovery defaults when the server omits guidance. An explicit server value, including `false`, takes precedence.
 
@@ -62,3 +64,59 @@ Context cannot contain the reserved boundary `\n\n---`; the SDK rejects it befor
 The hook accepts arbitrary site information, not only paths. Its value is ordinary untrusted model input, not a privileged system instruction. Never return secrets or personal data that the configured AI provider may not receive.
 
 For page context, validate `window.location.pathname` before returning `Current page path: ${pathname}`. Require a leading `/` and at most 2,048 characters, with no literal or percent-encoded whitespace, control characters, `?`, or `#`; return `undefined` for any other value. Decode percent escapes while validating so values such as `%0A` cannot bypass the check. Query strings and fragments are excluded by `pathname`. Enable this only when your paths contain no personal data, customer identifiers, reset tokens, or other secrets.
+
+## Browser tools
+
+The agent's website-action setting enables the SDK's page tool, which observes and operates website controls. The agent uses the operator's saved instructions to decide when to request approval. The SDK highlights targets and displays on-page approval controls, waiting for the visitor's decision before executing the proposed action.
+
+Custom interfaces opt in by passing their chat's root element through `pageControl: { exclude: [chatElement] }` in `createChatClient()`. The tool cannot read or operate those roots. Without this option, ordinary chat and custom tools are unchanged. The pre-built widget supplies its root automatically. If browser tab storage is unavailable, website actions are disabled but chat remains usable.
+
+To match the page controls to a custom UI, supply `pageControl.themeRoot: () => themedElement`. The controls follow that element's `--talqo-primary-input`, `--talqo-text-on-primary-input`, `--talqo-background-input`, `--talqo-surface-input`, and `--talqo-text-input` CSS properties, including style and class changes. The pre-built widget supplies its active palette automatically and remembers its open/closed state per embed across page loads when local storage is available.
+
+The page tool continues across same-origin page loads in the same tab. Talqo must be installed on each destination page, and browser tab storage must be available. Reconnect within 20 seconds and before the original reply deadline; approval waits do not extend either limit. An API restart interrupts the task. Other origins, new tabs, and visitor-only payment steps require visitor participation. An interrupted action is inspected, never automatically repeated.
+
+You can also pass ordinary AI SDK function tools when creating the client:
+
+```ts
+import { createChatClient } from "@talqo/sdk"
+import { tool } from "ai"
+import { z } from "zod"
+
+const tools = {
+	readPageTitle: tool({
+		description: "Read the current page title",
+		inputSchema: z.object({}),
+		execute: async () => ({ title: document.title }),
+	}),
+}
+
+const chat = createChatClient({
+	apiUrl: "https://talqo.example.com",
+	embedToken: "YOUR_EMBED_TOKEN",
+	tools,
+})
+```
+
+Install `ai` and your schema library alongside the SDK. Tools support `type: "function"`, a static `description`, `inputSchema`, `outputSchema`, `strict`, static `inputExamples`, and `execute`.
+
+Talqo rejects other Tool API features, including AI SDK approval fields, provider-defined tools, callbacks, custom context, and streaming outputs. `execute` receives the AI SDK call ID, public conversation messages, and abort signal. Its `messages` exclude private instructions and retrieved knowledge-base context.
+
+Register at most 8 tools in total. The page tool takes one slot when enabled. If all 8 slots are in use, chat keeps the registered tools and skips website actions. `talqo_page` is reserved for the page tool. Turns with the page tool allow 64 browser-tool calls; other turns allow 16, including failures. Provider steps retain the ordinary limit until the model actually calls the page tool. Inputs and outputs must be JSON values of at most 256 KiB each. The tool manifest is limited to 128 KiB. The SDK validates inputs and declared outputs locally.
+
+Talqo stores browser and MCP tool results in conversation history and sends them to the model on later completed turns. Do not return secrets or unnecessary personal data.
+
+The page tool sends visible page content and form values to your configured AI provider and saves them in conversation history. You are responsible for excluding sensitive content. Use `data-talqo-hidden` to exclude an element and its descendants from observations and actions:
+
+```html
+<section data-talqo-hidden>
+	<p>Private account details</p>
+</section>
+```
+
+For programmatic exclusions, pass elements through `pageControl.exclude`.
+
+Reported page URLs omit query strings and fragments. Approval summaries are model-written proposals, not verified transaction receipts; the website remains the source of order details.
+
+Browser tools run with your page's permissions. Register only actions you intend the agent to perform, validate application permissions inside `execute`, and honor its abort signal. Stopping or disconnecting cannot undo an action already performed. Interrupted calls are never replayed automatically. When `website-action-uncertain` is reported, tell the visitor to check the page before repeating an instruction.
+
+Live turns require WebSocket access to the Talqo origin. See [Deployment](/deployment) for proxy requirements.

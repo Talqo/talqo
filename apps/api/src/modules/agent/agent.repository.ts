@@ -4,7 +4,7 @@ import { eq, inArray, sql } from "drizzle-orm"
 import { agent, blacklistWord } from "./agent.schema.ts"
 
 type AgentRow = typeof agent.$inferSelect
-export type NewAgent = typeof agent.$inferInsert
+type NewAgent = typeof agent.$inferInsert
 type BlacklistWordRow = typeof blacklistWord.$inferSelect
 
 export type AgentWithWords = {
@@ -69,7 +69,7 @@ export async function insertWithWords(values: NewAgent, words: Array<string>): P
 
 export async function updateWithWords(
 	id: string,
-	values: Pick<NewAgent, "name" | "systemPrompt">,
+	values: Pick<NewAgent, "name" | "systemPrompt" | "pageControlEnabled" | "pageApprovalInstructions">,
 	words: Array<string>,
 ): Promise<AgentWithWords | undefined> {
 	return db.transaction(async (tx) => {

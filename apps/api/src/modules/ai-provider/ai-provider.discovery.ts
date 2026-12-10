@@ -4,6 +4,7 @@ import { z } from "zod"
 
 import type { AiProviderId, AuthMode } from "./ai-provider.registry.ts"
 
+import { OPENCODE_GO_BASE_URL } from "./ai-provider.registry.ts"
 import { assertHttpBaseUrl } from "./base-url.ts"
 
 export type DiscoveryRequest = {
@@ -19,7 +20,7 @@ const DISCOVERY_TIMEOUT_MS = 10_000
 
 export type ModelDiscoveryFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 
-export type ModelDiscoveryErrorCode = "unauthorized" | "unreachable" | "rate-limited" | "unsupported" | "provider-error"
+type ModelDiscoveryErrorCode = "unauthorized" | "unreachable" | "rate-limited" | "unsupported" | "provider-error"
 
 export class ModelDiscoveryError extends ApiError {
 	readonly code: ModelDiscoveryErrorCode
@@ -130,6 +131,7 @@ const PROVIDER_BASE_URLS: Record<AiProviderId, { defaultUrl?: string; overridabl
 	azure: { overridable: true },
 	"amazon-bedrock": { overridable: true },
 	"openai-compatible": { overridable: true },
+	"opencode-go": { defaultUrl: OPENCODE_GO_BASE_URL, overridable: false },
 }
 
 function providerBaseUrl(providerId: AiProviderId, settings: Record<string, string>): string | undefined {

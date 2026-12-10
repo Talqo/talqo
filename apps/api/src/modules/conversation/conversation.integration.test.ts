@@ -1,13 +1,10 @@
 import type { Annotation } from "@/http/wide-event.ts"
+import type { ModelMessage, ToolExecutionOptions } from "ai"
 
 import { app } from "@/app.ts"
 import { sql } from "@/db/client.ts"
 import * as agent from "@/modules/agent/agent.service.ts"
-import {
-	type AiProviderId,
-	ProviderContextLimitError,
-	type TextMessage,
-} from "@/modules/ai-provider/ai-provider.service.ts"
+import { type AiProviderId, ProviderContextLimitError } from "@/modules/ai-provider/ai-provider.service.ts"
 import * as embed from "@/modules/embed/embed.service.ts"
 import * as identity from "@/modules/identity/identity.service.ts"
 import * as knowledgeRepository from "@/modules/knowledge-base/knowledge-base.repository.ts"
@@ -18,6 +15,7 @@ import { DEFAULT_PASSWORD, expectConcealedResource, giveRole, testAdminId, uniqu
 import { DEFAULT_WIDGET_APPEARANCE } from "@talqo/shared/widget-appearance"
 import { afterEach, beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test"
 
+import { type ClientToolRequest, createClientToolChannel } from "./conversation.client-tools.ts"
 import {
 	ConcurrentGenerationLimitError,
 	ConversationNotFoundError,
@@ -84,31 +82,36 @@ async function expectSafeTail(instance: ReturnType<typeof customService>, assist
 
 function service(outputs: Array<string> = ["answer"], policy: { dailyLimit?: number; concurrencyLimit?: number } = {}) {
 	let call = 0
-	const prompts: Array<Array<TextMessage>> = []
+	const prompts: Array<Array<ModelMessage>> = []
+	const sessions: Array<string> = []
 	return {
 		prompts,
+		sessions,
 		service: createConversationService({
 			dailyLimit: policy.dailyLimit ?? 100,
 			concurrencyLimit: policy.concurrencyLimit ?? 2,
 			maxInputCharacters: 400_000,
 			maxOutputTokens: 100,
 			timeoutMs: 10_000,
-			prepare: async (input) => ({
-				provider: "openai-compatible",
-				model: "fake-model",
-				async *invoke() {
-					prompts.push(input.messages)
-					yield { type: "text", text: outputs[call] ?? "answer" } as const
-					call += 1
-					yield {
-						type: "finish",
-						outcome: "completed",
-						provider: "openai-compatible",
-						model: "fake-model",
-						usage: { inputTokens: 8, outputTokens: 2 },
-					} as const
-				},
-			}),
+			prepare: async (input) => {
+				sessions.push(input.sessionId)
+				return {
+					provider: "openai-compatible",
+					model: "fake-model",
+					async *invoke() {
+						prompts.push(input.messages)
+						yield { type: "text", text: outputs[call] ?? "answer" } as const
+						call += 1
+						yield {
+							type: "finish",
+							outcome: "completed",
+							provider: "openai-compatible",
+							model: "fake-model",
+							usage: { inputTokens: 8, outputTokens: 2 },
+						} as const
+					},
+				}
+			},
 		}),
 	}
 }
@@ -116,7 +119,7 @@ function service(outputs: Array<string> = ["answer"], policy: { dailyLimit?: num
 function customService(
 	generate: (input: {
 		maxOutputTokens: number
-		messages: Array<TextMessage>
+		messages: Array<ModelMessage>
 		signal: AbortSignal
 		timeoutMs: number
 	}) => AsyncIterable<
@@ -194,6 +197,345 @@ beforeEach(async () => {
 
 afterEach(() => {
 	setSystemTime()
+})
+
+describe("structured tool history", () => {
+	it.each([true, false])("enforces saved page-control enablement against stale manifests (%s)", async (enabled) => {
+		const { createdAgent, createdEmbed } = await fixture()
+		await agent.updateAgent(createdAgent.id, {
+			...createdAgent,
+			pageControl: { enabled, approvalInstructions: "Ask before every form submission." },
+		})
+		const channel = createClientToolChannel(
+			[
+				{ name: "talqo_page", description: "Page-supplied approval rules", inputSchema: {} },
+				{ name: "custom_lookup", inputSchema: {} },
+			],
+			() => {},
+			400_000,
+		)
+		const instance = service()
+		const turn = await instance.service.send({
+			embedToken: createdEmbed.embedToken,
+			credential: CREDENTIAL_1,
+			networkHash: "network",
+			requestId: REQUEST_1,
+			text: "Use this website",
+			clientTools: channel,
+		})
+		await turn.done
+		expect([...channel.binding.names.values()].map((tool) => tool.toolName)).toEqual(
+			enabled ? ["talqo_page", "custom_lookup"] : ["custom_lookup"],
+		)
+		const instructions = instance.prompts[0]?.find((message) => message.role === "system")?.content
+		expect(instructions).toBeDefined()
+		expect(instructions?.includes("Ask before every form submission.")).toBe(enabled)
+		expect(instructions).not.toContain("Page-supplied approval rules")
+		if (enabled)
+			await expect(instance.service.authorizePageResume(CREDENTIAL_1, createdEmbed.embedToken)).resolves.toBeUndefined()
+		else
+			await expect(instance.service.authorizePageResume(CREDENTIAL_1, createdEmbed.embedToken)).rejects.toBeInstanceOf(
+				EmbedDisabledError,
+			)
+		const other = await fixture()
+		await expect(
+			instance.service.authorizePageResume(CREDENTIAL_1, other.createdEmbed.embedToken),
+		).rejects.toBeInstanceOf(SessionUnauthorizedError)
+		await embed.rotateEmbedToken(createdEmbed.id, await testAdminId())
+		await expect(instance.service.authorizePageResume(CREDENTIAL_1, createdEmbed.embedToken)).rejects.toBeInstanceOf(
+			SessionUnauthorizedError,
+		)
+	})
+	it("migrates existing text without changing message identity or losing empty messages", async () => {
+		const migration = await Bun.file(new URL("../../../drizzle/0017_rich_rawhide_kid.sql", import.meta.url)).text()
+		await sql.begin(async (tx) => {
+			await tx`CREATE TEMP TABLE message (id text, text text NOT NULL) ON COMMIT DROP`
+			await tx`CREATE TEMP TABLE generation_attempt (id text) ON COMMIT DROP`
+			await tx`INSERT INTO message VALUES ('old', 'Original 😀'), ('empty', '')`
+			await tx.unsafe(migration)
+			expect(Array.from(await tx`SELECT id, parts FROM message ORDER BY id`)).toEqual([
+				{ id: "empty", parts: [] },
+				{ id: "old", parts: [{ type: "text", text: "Original 😀" }] },
+			])
+		})
+	})
+
+	it.each([
+		{
+			outcome: "completed",
+			output: { stock: 7 },
+			errorText: undefined,
+			state: "output-available",
+			history: '"stock":7',
+			failures: undefined,
+		},
+		{
+			outcome: "failed",
+			output: undefined,
+			errorText: "Stock unavailable",
+			state: "output-error",
+			history: "Stock unavailable",
+			failures: 1,
+		},
+	] as const)(
+		"persists parallel browser calls and retains $outcome MCP results in the next model turn",
+		async (mcpResult) => {
+			const { createdEmbed, createdAgent } = await fixture()
+			await agent.updateAgent(createdAgent.id, {
+				name: createdAgent.name,
+				systemPrompt: "System",
+				wordBlacklist: ["forbidden"],
+			})
+			const requests: Array<ClientToolRequest> = []
+			using _ = spyOn(knowledge, "searchKnowledge").mockResolvedValue(["Private retrieval chunk"])
+			const dispatched = Promise.withResolvers<void>()
+			const channel = createClientToolChannel(
+				[{ name: "readPage", inputSchema: { type: "object" } }],
+				(request) => {
+					requests.push(request)
+					if (requests.length === 2) dispatched.resolve()
+				},
+				400_000,
+			)
+			let invocation = 0
+			const prompts: Array<Array<ModelMessage>> = []
+			const instance = createConversationService({
+				dailyLimit: 100,
+				concurrencyLimit: 2,
+				maxInputCharacters: 400_000,
+				maxOutputTokens: 100,
+				timeoutMs: 10_000,
+				prepare: async ({ messages }) => ({
+					provider: "openai-compatible",
+					model: "fake-model",
+					async *invoke(_signal, binding, onToolEvent) {
+						prompts.push(messages)
+						if (invocation++ === 0) {
+							yield { type: "step-start" }
+							yield { type: "text", text: "Checking. " }
+							const toolIdentity = { serverName: "Shop", toolName: "stock" }
+							await onToolEvent?.({
+								type: "tool-start",
+								toolCallId: "mcp-call",
+								toolName: "shop_stock",
+								identity: toolIdentity,
+								input: { sku: "shirt" },
+							})
+							await onToolEvent?.({
+								type: "tool-end",
+								toolCallId: "mcp-call",
+								identity: toolIdentity,
+								output: mcpResult.output,
+								errorText: mcpResult.errorText,
+								outcome: mcpResult.outcome,
+							})
+							if (!binding) throw new Error("Expected client tools")
+							const [name, definition] = Object.entries(binding.tools)[0] ?? []
+							const clientIdentity = name ? binding.names.get(name) : undefined
+							if (!name || !definition?.execute || !clientIdentity) throw new Error("Expected a client proxy")
+							const execute = definition.execute as (
+								input: unknown,
+								options: ToolExecutionOptions<unknown>,
+							) => Promise<unknown>
+							await Promise.all(
+								["first", "second"].map(async (toolCallId) => {
+									await onToolEvent?.({
+										type: "tool-start",
+										toolCallId,
+										toolName: name,
+										identity: clientIdentity,
+										input: { section: toolCallId },
+									})
+									const output = await execute({ section: toolCallId }, { toolCallId, messages, context: undefined })
+									await onToolEvent?.({
+										type: "tool-end",
+										toolCallId,
+										identity: clientIdentity,
+										output,
+										outcome: "completed",
+									})
+								}),
+							)
+							yield { type: "step-start" }
+						}
+						yield { type: "text", text: "Done." }
+						yield {
+							type: "finish",
+							outcome: "completed",
+							provider: "openai-compatible",
+							model: "fake-model",
+							usage: {},
+						}
+					},
+				}),
+			})
+			const input = {
+				embedToken: createdEmbed.embedToken,
+				credential: CREDENTIAL_1,
+				networkHash: "network",
+				requestId: REQUEST_1,
+				text: "Check this page",
+			}
+			const fields: Annotation = {}
+			const sent = await instance.send(
+				{ ...input, clientTools: channel, clientManifestFingerprint: "manifest-one" },
+				undefined,
+				(annotation) => Object.assign(fields, annotation),
+			)
+			await dispatched.promise
+			const pending = (await instance.getSession(CREDENTIAL_1)).messages.at(-1)?.parts
+			expect(pending?.map((part) => part.type)).toEqual([
+				"step-start",
+				"text",
+				"dynamic-tool",
+				"dynamic-tool",
+				"dynamic-tool",
+			])
+			expect(pending?.filter((part) => part.type === "dynamic-tool").map((part) => part.state)).toEqual([
+				mcpResult.state,
+				"input-available",
+				"input-available",
+			])
+			channel.accept({ toolCallId: "second", output: { page: "blue" } })
+			channel.accept({ toolCallId: "first", output: { page: "green" } })
+			await sent.done
+			expect(fields["chat.tool_calls"]).toBe(3)
+			expect(fields["chat.tool_failures"]).toBe(mcpResult.failures)
+			const parts = (await instance.getSession(CREDENTIAL_1)).messages.at(-1)?.parts
+			expect(parts?.filter((part) => part.type === "text").map((part) => part.text)).toEqual(["Checking. ", "Done."])
+			expect(
+				parts
+					?.filter((part) => part.type === "dynamic-tool")
+					.map((part) => [part.toolCallId, part.state === "output-available" ? part.output : undefined]),
+			).toEqual([
+				["mcp-call", mcpResult.output],
+				["first", { page: "green" }],
+				["second", { page: "blue" }],
+			])
+			const next = await instance.send({ ...input, requestId: REQUEST_2, text: "Remember the results" })
+			await next.done
+			const history = JSON.stringify(prompts[1])
+			expect(history).toContain(mcpResult.history)
+			expect(history).toContain('"page":"green"')
+			expect(history).toContain('"page":"blue"')
+			expect(prompts[1]?.some((message) => message.role === "tool")).toBe(true)
+			expect(requests).toHaveLength(2)
+			expect(JSON.stringify(prompts[0])).toContain("Private retrieval chunk")
+			expect(requests[0]?.messages).toEqual([{ role: "user", content: "Check this page" }])
+			await expect(instance.send({ ...input, clientManifestFingerprint: "manifest-two" })).rejects.toBeInstanceOf(
+				RequestConflictError,
+			)
+		},
+	)
+
+	it.each([
+		{ cancelled: true, interrupted: false, outcome: "cancelled" },
+		{ cancelled: false, interrupted: true, outcome: "interrupted" },
+		{ cancelled: true, interrupted: true, outcome: "cancelled" },
+	] as const)("finalizes an already-aborted start as $outcome ($cancelled, $interrupted)", async (scenario) => {
+		const { createdEmbed } = await fixture()
+		const instance = customService(failingGeneration)
+		const cancellation = new AbortController()
+		const channel = createClientToolChannel([], () => {}, 400_000)
+		if (scenario.cancelled) cancellation.abort()
+		if (scenario.interrupted) channel.interrupt()
+		const sent = await instance.send({
+			embedToken: createdEmbed.embedToken,
+			credential: CREDENTIAL_1,
+			networkHash: "network",
+			requestId: REQUEST_1,
+			text: "Stop before generation",
+			clientTools: channel,
+			cancellationSignal: cancellation.signal,
+		})
+		await sent.done
+		expect((await instance.getSession(CREDENTIAL_1)).messages.at(-1)?.outcome).toBe(scenario.outcome)
+	})
+
+	it("marks an in-flight browser tool interrupted when the connection drops", async () => {
+		const { createdEmbed } = await fixture()
+		const started = deferred()
+		const channel = createClientToolChannel([{ name: "readPage", inputSchema: { type: "object" } }], () => {}, 400_000)
+		const instance = createConversationService({
+			dailyLimit: 100,
+			concurrencyLimit: 2,
+			maxInputCharacters: 400_000,
+			maxOutputTokens: 100,
+			timeoutMs: 10_000,
+			prepare: async () => ({
+				provider: "openai-compatible",
+				model: "fake-model",
+				async *invoke(_signal, binding, onToolEvent) {
+					const name = Object.keys(binding?.tools ?? {})[0]
+					const toolIdentity = name ? binding?.names.get(name) : undefined
+					if (!name || !toolIdentity) throw new Error("Expected a client tool")
+					const toolCallId = "read-1"
+					await onToolEvent?.({ type: "tool-start", toolCallId, toolName: name, identity: toolIdentity, input: {} })
+					started.resolve()
+					await new Promise<void>((resolve) => {
+						channel.signal.addEventListener("abort", () => resolve(), { once: true })
+					})
+					await onToolEvent?.({
+						type: "tool-end",
+						toolCallId,
+						identity: toolIdentity,
+						outcome: "failed",
+						errorText: "disconnected",
+					})
+					yield { type: "finish", outcome: "cancelled", provider: "openai-compatible", model: "fake-model", usage: {} }
+				},
+			}),
+		})
+		const sent = await instance.send({
+			embedToken: createdEmbed.embedToken,
+			credential: CREDENTIAL_1,
+			networkHash: "network",
+			requestId: REQUEST_1,
+			text: "Run the browser tool",
+			clientTools: channel,
+		})
+		await started.promise
+		channel.interrupt()
+		await sent.done
+		const assistant = (await instance.getSession(CREDENTIAL_1)).messages.at(-1)
+		expect(assistant?.outcome).toBe("interrupted")
+		const toolPart = assistant?.parts.find((part) => part.type === "dynamic-tool")
+		expect(toolPart).toMatchObject({
+			type: "dynamic-tool",
+			toolCallId: "read-1",
+			state: "output-error",
+			toolMetadata: { outcome: "interrupted" },
+		})
+	})
+
+	it.each([false, true])("keeps HTTP cancellation after disconnect (cross-instance: %s)", async (crossInstance) => {
+		const { createdEmbed } = await fixture()
+		const channel = createClientToolChannel([], () => {}, 400_000)
+		const started = Promise.withResolvers<void>()
+		const instance = customService(async function* ({ signal }) {
+			const aborted = new Promise<void>((resolve) => {
+				signal.addEventListener("abort", () => resolve(), { once: true })
+			})
+			started.resolve()
+			await aborted
+			channel.interrupt()
+			yield { type: "finish", outcome: "cancelled", provider: "openai-compatible", model: "fake-model", usage: {} }
+		})
+		const sent = await instance.send({
+			embedToken: createdEmbed.embedToken,
+			credential: CREDENTIAL_1,
+			networkHash: "network",
+			requestId: REQUEST_1,
+			text: "Cancel",
+			clientTools: channel,
+			cancellationSignal: new AbortController().signal,
+		})
+		await started.promise
+		const cancellingService = crossInstance ? customService(cancellationGeneration) : instance
+		await cancellingService.cancel(CREDENTIAL_1, sent.generationId)
+		await sent.done
+		expect((await instance.getSession(CREDENTIAL_1)).messages.at(-1)?.outcome).toBe("cancelled")
+	})
 })
 
 describe("conversation lifecycle", () => {
@@ -364,6 +706,24 @@ describe("conversation lifecycle", () => {
 		}
 	})
 
+	it("gives providers a stable opaque session id instead of the chat credential", async () => {
+		const { createdEmbed } = await fixture()
+		const instance = service()
+		await sendAndCollectEvents(instance.service, createdEmbed.embedToken)
+		const second = await instance.service.send({
+			embedToken: createdEmbed.embedToken,
+			credential: CREDENTIAL_1,
+			requestId: REQUEST_2,
+			text: "again",
+			networkHash: "network-a",
+		})
+		await second.done
+
+		expect(instance.sessions).toHaveLength(2)
+		expect(instance.sessions[0]).not.toBe(CREDENTIAL_1)
+		expect(instance.sessions[1]).toBe(instance.sessions[0])
+	})
+
 	it("deduplicates identical requests, rejects conflicting text, and sends complete history", async () => {
 		const { createdEmbed } = await fixture()
 		const instance = service(["one", "two"])
@@ -410,8 +770,8 @@ describe("conversation lifecycle", () => {
 		expect(systemPrompt).toMatchObject({ role: "system" })
 		expect(systemPrompt?.content).toMatch(/\S\nSystem$/)
 		expect(instance.prompts[1]?.slice(1)).toEqual([
-			{ role: "user", content: "first" },
-			{ role: "assistant", content: "one" },
+			{ role: "user", content: [{ type: "text", text: "first" }] },
+			{ role: "assistant", content: [{ type: "text", text: "one" }] },
 			{ role: "user", content: "second" },
 		])
 	})
@@ -932,7 +1292,7 @@ describe("conversation lifecycle", () => {
 		})
 		expect(typeof usageRows[0]?.usage_output_tokens).toBe("number")
 		expect(typeof usageRows[0]?.output_tokens).toBe("number")
-		expect(await repository.appendOutput(sent.generationId, "stale-lease", "overwrite")).toBe(false)
+		expect(await repository.appendOutput(sent.generationId, "stale-lease", "overwrite", 0)).toBe(false)
 		const next = await service().service.send({
 			embedToken: createdEmbed.embedToken,
 			credential: CREDENTIAL_2,
@@ -1148,7 +1508,7 @@ describe("conversation lifecycle", () => {
 
 		expect(await repository.pollRunningAttempts([{ id: sent.generationId, leaseToken }], true)).toEqual([])
 		expect(await repository.setAttribution(sent.generationId, leaseToken, "late", "late")).toBe(false)
-		expect(await repository.appendOutput(sent.generationId, leaseToken, "late")).toBe(false)
+		expect(await repository.appendOutput(sent.generationId, leaseToken, "late", 0)).toBe(false)
 		expect(await repository.pollRunningAttempts([{ id: sent.generationId, leaseToken }], false)).toEqual([])
 		expect(
 			await repository.stageFinalization({
@@ -1287,7 +1647,9 @@ describe("conversation lifecycle", () => {
 			},
 		)
 		await observed.promise
-		expect((await sql`SELECT text FROM message WHERE id = ${sent.assistantMessage.id}`)[0]?.text).toBe("hello")
+		expect((await sql`SELECT parts FROM message WHERE id = ${sent.assistantMessage.id}`)[0]?.parts).toEqual([
+			{ type: "text", text: "hello" },
+		])
 		await instance.cancel(CREDENTIAL_1, sent.generationId)
 		await sent.done
 	})
@@ -1456,7 +1818,7 @@ describe("conversation lifecycle", () => {
 		})
 		await initial.done
 		const rival = service(["raced"]).service
-		const prompts: Array<Array<TextMessage>> = []
+		const prompts: Array<Array<ModelMessage>> = []
 		const main = customService(
 			async function* (input) {
 				prompts.push(input.messages)
@@ -1494,10 +1856,10 @@ describe("conversation lifecycle", () => {
 		expect(prompts).toHaveLength(1)
 		expect(prompts[0]?.[0]?.content).toMatch(/\S\nSystem$/)
 		expect(prompts[0]?.slice(1)).toEqual([
-			{ role: "user", content: "first" },
-			{ role: "assistant", content: "initial" },
-			{ role: "user", content: "racing turn" },
-			{ role: "assistant", content: "raced" },
+			{ role: "user", content: [{ type: "text", text: "first" }] },
+			{ role: "assistant", content: [{ type: "text", text: "initial" }] },
+			{ role: "user", content: [{ type: "text", text: "racing turn" }] },
+			{ role: "assistant", content: [{ type: "text", text: "raced" }] },
 			{ role: "user", content: "after race" },
 		])
 		expect((await sql`SELECT count FROM conversation_daily_counter`)[0]?.count).toBe(3)
@@ -1546,7 +1908,7 @@ describe("conversation lifecycle", () => {
 			await testAdminId(),
 		)
 		const outputs = ["fine", "lost", "poison", "afterwards", "again"]
-		const calls: Array<Array<TextMessage>> = []
+		const calls: Array<Array<ModelMessage>> = []
 		let call = 0
 		const svc = customService(async function* (input) {
 			calls.push(input.messages)
@@ -1569,16 +1931,16 @@ describe("conversation lifecycle", () => {
 		}
 
 		expect(calls[3]?.slice(1)).toEqual([
-			{ role: "user", content: "first" },
-			{ role: "assistant", content: "fine" },
+			{ role: "user", content: [{ type: "text", text: "first" }] },
+			{ role: "assistant", content: [{ type: "text", text: "fine" }] },
 			{ role: "user", content: "follow up" },
 		])
 		expect(calls[4]?.slice(1).filter((message) => message.content === "repeat me")).toHaveLength(1)
 		expect(calls[4]?.slice(1)).toEqual([
-			{ role: "user", content: "first" },
-			{ role: "assistant", content: "fine" },
-			{ role: "user", content: "follow up" },
-			{ role: "assistant", content: "afterwards" },
+			{ role: "user", content: [{ type: "text", text: "first" }] },
+			{ role: "assistant", content: [{ type: "text", text: "fine" }] },
+			{ role: "user", content: [{ type: "text", text: "follow up" }] },
+			{ role: "assistant", content: [{ type: "text", text: "afterwards" }] },
 			{ role: "user", content: "repeat me" },
 		])
 	})
@@ -1808,7 +2170,7 @@ describe("chat retrieval", () => {
 		)
 		await sent.done
 
-		expect(events.map((event) => event.type)).toEqual(["accepted", "delta", "error"])
+		expect(events.map((event) => event.type)).toEqual(["accepted", "part", "delta", "error"])
 	})
 })
 

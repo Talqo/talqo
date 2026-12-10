@@ -58,26 +58,35 @@ function memoryService() {
 
 const requests: Array<Record<string, unknown>> = []
 let failures = 0
+let inFlight = 0
+let peakInFlight = 0
 const server = Bun.serve({
 	port: 0,
 	async fetch(request) {
-		const body = (await request.json()) as Record<string, unknown>
-		requests.push(body)
-		if (failures-- > 0)
-			return Response.json({ error: { message: "temporary" } }, { status: 429, headers: { "retry-after-ms": "1" } })
-		if (request.url.endsWith("/embeddings"))
+		inFlight += 1
+		peakInFlight = Math.max(peakInFlight, inFlight)
+		try {
+			await Bun.sleep(5)
+			const body = (await request.json()) as Record<string, unknown>
+			requests.push(body)
+			if (failures-- > 0)
+				return Response.json({ error: { message: "temporary" } }, { status: 429, headers: { "retry-after-ms": "1" } })
+			if (request.url.endsWith("/embeddings"))
+				return Response.json({
+					data: [{ embedding: [0.1, 0.2], index: 0 }],
+					usage: { prompt_tokens: 2, total_tokens: 2 },
+				})
 			return Response.json({
-				data: [{ embedding: [0.1, 0.2], index: 0 }],
-				usage: { prompt_tokens: 2, total_tokens: 2 },
+				id: "test",
+				object: "chat.completion",
+				created: 1,
+				model: "test-model",
+				choices: [{ index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
+				usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
 			})
-		return Response.json({
-			id: "test",
-			object: "chat.completion",
-			created: 1,
-			model: "test-model",
-			choices: [{ index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
-			usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-		})
+		} finally {
+			inFlight -= 1
+		}
 	},
 })
 afterAll(() => server.stop(true))
@@ -107,6 +116,47 @@ async function textOperationAt(baseURL: string) {
 	return service.prepareTextOperation({
 		messages: [{ role: "user", content: "Hello" }],
 		maxOutputTokens: 20,
+		sessionId: "conversation-id",
+		timeoutMs: 2000,
+	})
+}
+
+function toolServer(options: { embeddings?: boolean; failSecond?: boolean } = {}) {
+	let generationCalls = 0
+	const provider = Bun.serve({
+		port: 0,
+		async fetch(request) {
+			const body = (await request.json()) as { messages?: Array<{ role: string }> }
+			if (options.embeddings && request.url.endsWith("/embeddings"))
+				return Response.json({ data: [{ embedding: [1, 2], index: 0 }] })
+			generationCalls++
+			if (options.failSecond && generationCalls === 2)
+				return Response.json({ error: { message: "temporary" } }, { status: 429, headers: { "retry-after-ms": "1" } })
+			const afterTool = body.messages?.some(({ role }) => role === "tool")
+			const delta = afterTool
+				? { content: "Done" }
+				: {
+						tool_calls: [{ index: 0, id: "call-one", type: "function", function: { name: "lookup", arguments: "{}" } }],
+					}
+			return new Response(chunk(delta, null) + chunk({}, afterTool ? "stop" : "tool_calls") + "data: [DONE]\n\n", {
+				headers: { "content-type": "text/event-stream" },
+			})
+		},
+	})
+	return { generationCalls: () => generationCalls, provider }
+}
+
+async function toolOperation(
+	service: ReturnType<typeof memoryService>["service"],
+	baseURL: string,
+	concurrencyLimit = connectionInput.concurrencyLimit,
+) {
+	const connection = await service.createConnection({ ...connectionInput, settings: { baseURL }, concurrencyLimit })
+	await service.saveConfiguration({ ...draft(connection.id), expectedRevision: 0 })
+	return service.prepareTextOperation({
+		messages: [{ role: "user", content: "Look up" }],
+		maxOutputTokens: 50,
+		sessionId: "conversation-id",
 		timeoutMs: 2000,
 	})
 }
@@ -193,43 +243,13 @@ describe("AI provider service", () => {
 	it("releases capacity before tools and retries only the later model call", async () => {
 		const { service } = memoryService()
 		let toolExecutions = 0
-		let generationCalls = 0
-		const provider = Bun.serve({
-			port: 0,
-			async fetch(request) {
-				const body = (await request.json()) as { stream?: boolean; messages?: Array<{ role: string }> }
-				if (request.url.endsWith("/embeddings")) return Response.json({ data: [{ embedding: [1, 2], index: 0 }] })
-				generationCalls++
-				if (generationCalls === 2)
-					return Response.json({ error: { message: "temporary" } }, { status: 429, headers: { "retry-after-ms": "1" } })
-				const afterTool = body.messages?.some(({ role }) => role === "tool")
-				const delta = afterTool
-					? { content: "Done" }
-					: {
-							tool_calls: [
-								{ index: 0, id: "call-one", type: "function", function: { name: "lookup", arguments: "{}" } },
-							],
-						}
-				return new Response(chunk(delta, null) + chunk({}, afterTool ? "stop" : "tool_calls") + "data: [DONE]\n\n", {
-					headers: { "content-type": "text/event-stream" },
-				})
-			},
-		})
+		const { generationCalls, provider } = toolServer({ embeddings: true, failSecond: true })
 		try {
-			const connection = await service.createConnection({
-				...connectionInput,
-				settings: { baseURL: `${provider.url.origin}/v1` },
-				concurrencyLimit: 1,
-			})
-			await service.saveConfiguration({ ...draft(connection.id), expectedRevision: 0 })
+			const operation = await toolOperation(service, `${provider.url.origin}/v1`, 1)
 			const embedding = await service.prepareEmbeddingOperation({ timeoutMs: 2000 })
-			const operation = await service.prepareTextOperation({
-				messages: [{ role: "user", content: "Look up" }],
-				maxOutputTokens: 50,
-				timeoutMs: 2000,
-			})
 			const events: Array<ToolEvent> = []
 			const output: Array<string> = []
+			const order: Array<string> = []
 			for await (const event of operation.invoke(
 				new AbortController().signal,
 				{
@@ -239,21 +259,133 @@ describe("AI provider service", () => {
 							inputSchema: z.object({}),
 							execute: async () => {
 								toolExecutions++
+								order.push("execute")
 								return embedding.embed("retrieval")
 							},
 						}),
 					},
 				},
-				(toolEvent) => events.push(toolEvent),
+				(toolEvent) => {
+					order.push(toolEvent.type)
+					events.push(toolEvent)
+				},
 			)) {
-				if (event.type === "text") output.push(event.text)
+				if (event.type === "text") {
+					output.push(event.text)
+					order.push("text")
+				} else if (event.type === "step-start") order.push("step-start")
 			}
 			expect(output.join("")).toBe("Done")
 			expect(toolExecutions).toBe(1)
-			expect(generationCalls).toBe(3)
-			expect(events.map(({ type }) => type)).toEqual(["tool-start", "tool-end"])
+			expect(generationCalls()).toBe(3)
+			expect(order).toEqual(["step-start", "tool-start", "execute", "tool-end", "step-start", "text"])
+			expect(events).toEqual([
+				{
+					type: "tool-start",
+					identity: { serverName: "Shop", toolName: "lookup" },
+					toolCallId: "call-one",
+					toolName: "lookup",
+					input: {},
+				},
+				{
+					type: "tool-end",
+					identity: { serverName: "Shop", toolName: "lookup" },
+					toolCallId: "call-one",
+					outcome: "completed",
+					output: [1, 2],
+				},
+			])
 		} finally {
 			await provider.stop(true)
+		}
+	})
+	it("reports one failed end when the tool execution throws", async () => {
+		const { service } = memoryService()
+		const { provider } = toolServer()
+		try {
+			const operation = await toolOperation(service, `${provider.url.origin}/v1`)
+			const events: Array<ToolEvent> = []
+			await Array.fromAsync(
+				operation.invoke(
+					new AbortController().signal,
+					{
+						names: new Map([["lookup", { serverName: "Shop", toolName: "lookup" }]]),
+						tools: {
+							lookup: tool({
+								inputSchema: z.object({}),
+								execute: async (): Promise<unknown> => {
+									throw new Error("boom")
+								},
+							}),
+						},
+					},
+					(toolEvent) => {
+						events.push(toolEvent)
+					},
+				),
+			)
+			expect(events).toEqual([
+				{
+					type: "tool-start",
+					identity: { serverName: "Shop", toolName: "lookup" },
+					toolCallId: "call-one",
+					toolName: "lookup",
+					input: {},
+				},
+				{
+					type: "tool-end",
+					identity: { serverName: "Shop", toolName: "lookup" },
+					toolCallId: "call-one",
+					outcome: "failed",
+					errorText: "Tool execution failed",
+				},
+			])
+		} finally {
+			await provider.stop(true)
+		}
+	})
+	it("stops the tool loop at 64 steps only after the page tool runs", async () => {
+		for (const { limit, toolName } of [
+			{ limit: 64, toolName: "talqo_page" },
+			{ limit: 5, toolName: "lookup" },
+		]) {
+			let calls = 0
+			const provider = Bun.serve({
+				port: 0,
+				async fetch(request) {
+					await request.json()
+					calls++
+					const toolCalls = [
+						{ index: 0, id: `call-${calls}`, type: "function", function: { name: toolName, arguments: "{}" } },
+					]
+					return new Response(chunk({ tool_calls: toolCalls }, "tool_calls") + "data: [DONE]\n\n", {
+						headers: { "content-type": "text/event-stream" },
+					})
+				},
+			})
+			try {
+				const { service } = memoryService()
+				const connection = await service.createConnection({
+					...connectionInput,
+					settings: { baseURL: `${provider.url.origin}/v1` },
+				})
+				await service.saveConfiguration({ ...draft(connection.id), expectedRevision: 0 })
+				const operation = await service.prepareTextOperation({
+					messages: [{ role: "user", content: "Go" }],
+					maxOutputTokens: 10,
+					sessionId: "conversation-id",
+					timeoutMs: 30_000,
+				})
+				await Array.fromAsync(
+					operation.invoke(new AbortController().signal, {
+						names: new Map([[toolName, { source: "client", serverName: "", toolName }]]),
+						tools: { [toolName]: tool({ inputSchema: z.object({}), execute: async () => ({ ok: true }) }) },
+					}),
+				)
+				expect(calls).toBe(limit)
+			} finally {
+				await provider.stop(true)
+			}
 		}
 	})
 	it("saves connections independently, redacts secrets, and protects independent revisions", async () => {
@@ -348,6 +480,63 @@ describe("AI provider service", () => {
 		expect(requests.filter((request) => request.reasoning_effort === "custom-effort").length).toBeGreaterThanOrEqual(1)
 		expect(requests).toHaveLength(3)
 		expect((await service.getConfiguration()).revision).toBe(0)
+	})
+
+	it("tests every role in sequence so one provider burst cannot reject the rest", async () => {
+		const { service } = memoryService()
+		const connection = await service.createConnection(connectionInput)
+		const input = draft(connection.id)
+		input.smallText = { ...input.text, modelId: "small" }
+		inFlight = 0
+		peakInFlight = 0
+		const result = await service.testConfiguration(input)
+		expect(result.results).toEqual([
+			{ role: "text", outcome: "success" },
+			{ role: "embedding", outcome: "success" },
+			{ role: "smallText", outcome: "success" },
+		])
+		expect(peakInFlight).toBe(1)
+	})
+
+	it("shares one timeout across draft probes and skips calls after it expires", async () => {
+		const { service } = memoryService()
+		const connection = await service.createConnection(connectionInput)
+		const input = draft(connection.id)
+		input.smallText = { ...input.text, modelId: "small" }
+		requests.length = 0
+		const timeout = AbortSignal.timeout
+		let calls = 0
+		AbortSignal.timeout = () => {
+			calls++
+			return AbortSignal.abort(new DOMException("Timed out", "TimeoutError"))
+		}
+		try {
+			const result = await service.testConfiguration(input)
+			expect(result.results).toEqual([
+				{ role: "text", outcome: "timeout" },
+				{ role: "embedding", outcome: "timeout" },
+				{ role: "smallText", outcome: "timeout" },
+			])
+			expect(calls).toBe(1)
+			expect(requests).toHaveLength(0)
+		} finally {
+			AbortSignal.timeout = timeout
+		}
+	})
+
+	it("skips draft probes when the caller has already cancelled", async () => {
+		const { service } = memoryService()
+		const connection = await service.createConnection(connectionInput)
+		const input = draft(connection.id)
+		input.smallText = { ...input.text, modelId: "small" }
+		requests.length = 0
+		const result = await service.testConfiguration(input, AbortSignal.abort())
+		expect(result.results).toEqual([
+			{ role: "text", outcome: "cancelled" },
+			{ role: "embedding", outcome: "cancelled" },
+			{ role: "smallText", outcome: "cancelled" },
+		])
+		expect(requests).toHaveLength(0)
 	})
 
 	it("tests an explicit small model and reports safe failures without returning provider data", async () => {

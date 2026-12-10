@@ -12,12 +12,12 @@ import {
 	userRole,
 } from "./roles.schema.ts"
 
-export type Invitation = typeof invitation.$inferSelect
-export type NewInvitation = typeof invitation.$inferInsert
-export type PermissionGrant = typeof permissionGrant.$inferSelect
-export type NewPermissionGrant = typeof permissionGrant.$inferInsert
+type Invitation = typeof invitation.$inferSelect
+type NewInvitation = typeof invitation.$inferInsert
+type PermissionGrant = typeof permissionGrant.$inferSelect
+type NewPermissionGrant = typeof permissionGrant.$inferInsert
 export type Role = typeof role.$inferSelect
-export type RolePermission = typeof rolePermission.$inferSelect
+type RolePermission = typeof rolePermission.$inferSelect
 
 export async function findAgentPermissionsForUsers(
 	userIds: Array<string>,
