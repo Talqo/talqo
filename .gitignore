@@ -23,8 +23,9 @@ dist/
 # VS Code settings
 .vscode/
 
-# Claude private configs
+# Claude local files
 .claude/settings.local.json
+.claude/skills/.trash/
 
 # Turbo
 .turbo/
