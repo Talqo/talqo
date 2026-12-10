@@ -59,8 +59,8 @@ export function ResizeHandle({
 			className={cn(
 				"tw:absolute tw:z-10 tw:size-6 tw:rounded-control tw:transition-opacity tw:focus-visible:ring-2 tw:focus-visible:ring-ring/50 tw:focus-visible:outline-none",
 				position === "bottom-left"
-					? "tw:-top-1.5 tw:-right-1.5 tw:cursor-nesw-resize"
-					: "tw:-top-1.5 tw:-left-1.5 tw:cursor-nwse-resize",
+					? "tw:-top-1.5 tw:-right-1.5 tw:cursor-nesw-resize!"
+					: "tw:-top-1.5 tw:-left-1.5 tw:cursor-nwse-resize!",
 				resizing ? "tw:opacity-100" : "tw:opacity-0 tw:group-hover:opacity-100 tw:focus-visible:opacity-100",
 			)}
 		>

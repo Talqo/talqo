@@ -446,6 +446,15 @@ describe("EmbeddedWidget resize", () => {
 		expect(host.querySelector('[data-testid="resize-corner"]')).not.toBeNull()
 	})
 
+	test("uses the diagonal resize cursor for either panel position", async () => {
+		await openChat()
+		const handle = host.querySelector('[data-testid="resize-corner"]')
+		expect(handle?.className).toContain("tw:cursor-nwse-resize!")
+
+		await act(async () => root.render(<EmbeddedWidget appearance={{ position: "bottom-left" }} />))
+		expect(handle?.className).toContain("tw:cursor-nesw-resize!")
+	})
+
 	test("hides resize handles when the pointer is coarse", async () => {
 		stubMatchMedia(false)
 
