@@ -4605,21 +4605,6 @@
           },
           {
             "schema": {
-              "type": "string",
-              "enum": [
-                "7",
-                "30",
-                "183",
-                "365",
-                "all"
-              ]
-            },
-            "required": true,
-            "name": "period",
-            "in": "query"
-          },
-          {
-            "schema": {
               "type": "integer",
               "minimum": 1,
               "maximum": 9007199254740991,
@@ -4714,9 +4699,6 @@
                               "null"
                             ]
                           },
-                          "runNumber": {
-                            "type": "integer"
-                          },
                           "empty": {
                             "type": "boolean"
                           }
@@ -4734,7 +4716,6 @@
                           "revision",
                           "retryable",
                           "error",
-                          "runNumber",
                           "empty"
                         ]
                       }
@@ -4816,9 +4797,6 @@
                             "null"
                           ]
                         },
-                        "runNumber": {
-                          "type": "integer"
-                        },
                         "empty": {
                           "type": "boolean"
                         }
@@ -4836,7 +4814,6 @@
                         "revision",
                         "retryable",
                         "error",
-                        "runNumber",
                         "empty"
                       ]
                     },
@@ -4917,9 +4894,6 @@
                             "null"
                           ]
                         },
-                        "runNumber": {
-                          "type": "integer"
-                        },
                         "empty": {
                           "type": "boolean"
                         }
@@ -4937,7 +4911,6 @@
                         "revision",
                         "retryable",
                         "error",
-                        "runNumber",
                         "empty"
                       ]
                     },
@@ -5167,9 +5140,6 @@
                             "null"
                           ]
                         },
-                        "runNumber": {
-                          "type": "integer"
-                        },
                         "empty": {
                           "type": "boolean"
                         }
@@ -5187,7 +5157,6 @@
                         "revision",
                         "retryable",
                         "error",
-                        "runNumber",
                         "empty"
                       ]
                     }
@@ -5366,9 +5335,6 @@
                             "null"
                           ]
                         },
-                        "runNumber": {
-                          "type": "integer"
-                        },
                         "empty": {
                           "type": "boolean"
                         }
@@ -5386,7 +5352,6 @@
                         "revision",
                         "retryable",
                         "error",
-                        "runNumber",
                         "empty"
                       ]
                     }
@@ -5911,9 +5876,6 @@
                             "null"
                           ]
                         },
-                        "runNumber": {
-                          "type": "integer"
-                        },
                         "empty": {
                           "type": "boolean"
                         }
@@ -5931,7 +5893,6 @@
                         "revision",
                         "retryable",
                         "error",
-                        "runNumber",
                         "empty"
                       ]
                     }
@@ -6110,9 +6071,6 @@
                             "null"
                           ]
                         },
-                        "runNumber": {
-                          "type": "integer"
-                        },
                         "empty": {
                           "type": "boolean"
                         }
@@ -6130,7 +6088,6 @@
                         "revision",
                         "retryable",
                         "error",
-                        "runNumber",
                         "empty"
                       ]
                     }
