@@ -427,6 +427,7 @@
 	"dashboard": {
 		"activeConversations": "Active conversations",
 		"agentColumn": "Agent",
+		"agentLabel": "Agent",
 		"agentsLabel": "Agents",
 		"agentsSelected_one": "{{selected}} of {{total}} agent",
 		"agentsSelected_other": "{{selected}} of {{total}} agents",
