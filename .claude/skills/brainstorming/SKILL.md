@@ -32,13 +32,13 @@ After settling the approach, say whether the work calls for a short design or a 
 Record the intent, goals, exclusions, outcomes to avoid, constraints, approaches and tradeoffs, the chosen approach, agreed behavior, and decisions left to the builder.
 
 - For a small change, cover the relevant points briefly and take the short design straight to the user. The approved conversation is sufficient unless the user or project requires a spec file.
-- For a new project or a substantial architectural change, write a full design that someone familiar with the domain can work from. Include acceptance criteria, affected interfaces, data flow, compatibility, failure behavior, and verification where relevant. Follow Talqo’s architecture guide and keep module ownership and consumer contracts explicit.
+- For a new project or a substantial architectural change, write a full design that someone familiar with the domain can work from. Include acceptance criteria, affected interfaces, data flow, compatibility, failure behavior, and verification where relevant. Follow the project’s architecture guide and keep module ownership and consumer contracts explicit where applicable.
 
 Before either design is ready, resolve known blockers and decisions that would require further clarification or approval. Check access, configuration, paid-call authorization, dependencies, and feasibility. Use research or an approved spike where feasible.
 
 If a necessary check cannot be completed, name the blocker, ask the user how to handle it, and record their decision and any remaining condition. Do not hide blockers in later steps or call a conditional design ready without qualification. Leave routine implementation choices to the builder. Do not require a coding plan or try to predict every discovery.
 
-When creating a spec file, follow the user's or project's convention. Talqo’s default is `docs/specs/YYYY-MM-DD-<topic>-design.md`. Commit only with authorization.
+When creating a spec file, follow the user's or project's convention. The default in a software repository is `docs/specs/YYYY-MM-DD-<topic>-design.md`. Commit only with authorization.
 
 ## Builder check for a full design
 
