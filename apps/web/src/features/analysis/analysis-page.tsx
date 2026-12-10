@@ -2,11 +2,7 @@ import type { GetAnalysisReport200 } from "@/api/generated/models/analysis/getAn
 import type { GetAnalysisReports200 } from "@/api/generated/models/analysis/getAnalysisReports200.zod"
 
 import { useListAgents } from "@/api/generated/agent/agent"
-import {
-	getGetAnalysisReportQueryKey,
-	useGetAnalysisReport,
-	useGetAnalysisReports,
-} from "@/api/generated/analysis/analysis"
+import { useGetAnalysisReport, useGetAnalysisReports } from "@/api/generated/analysis/analysis"
 import { PageHeader } from "@/components/page-header"
 import { PagePagination } from "@/components/page-pagination"
 import { ProblemAlert } from "@/components/problem-alert"
@@ -20,7 +16,6 @@ import { Button } from "@talqo/ui/components/button"
 import { EmptyState } from "@talqo/ui/components/empty-state"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@talqo/ui/components/select"
 import { Skeleton } from "@talqo/ui/components/skeleton"
-import { useQueryClient } from "@tanstack/react-query"
 import { ChartNoAxesCombined } from "lucide-react"
 import { type ReactNode, useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
@@ -133,27 +128,30 @@ function ReportNotice({
 function ReportHistory({
 	data,
 	report,
-	search,
-	onSearchChange,
-}: SearchProps & { data?: GetAnalysisReports200; report?: Report }) {
+	page,
+	onSelect,
+	onPageChange,
+}: {
+	data?: GetAnalysisReports200
+	report?: Report
+	page: number
+	onSelect: (id: string) => void
+	onPageChange: (page: number) => void
+}) {
 	const { t } = useTranslation()
 	const heading = useRef<HTMLDivElement>(null)
 	if (!data?.total) return null
 	const pages = Math.max(1, Math.ceil(data.total / data.pageSize))
 	return (
 		<div className="space-y-3" ref={heading} tabIndex={-1}>
-			<ReportPicker
-				report={report}
-				reports={data.reports}
-				onChange={(id) => onSearchChange({ ...search, report: id, findingsPage: undefined, questionsPage: undefined })}
-			/>
+			<ReportPicker report={report} reports={data.reports} onChange={onSelect} />
 			{pages > 1 && (
 				<PagePagination
-					page={search.historyPage ?? 1}
+					page={page}
 					pageCount={pages}
 					label={t("analysis.savedReports")}
-					onPageChange={(page) => {
-						onSearchChange({ ...search, historyPage: page > 1 ? page : undefined })
+					onPageChange={(next) => {
+						onPageChange(next)
 						heading.current?.focus()
 					}}
 				/>
@@ -250,7 +248,6 @@ function ReportBody({
 		) : (
 			<>
 				<AnalysisResults
-					key={`${report.id}:${report.revision}:finding`}
 					reportId={report.id}
 					revision={report.revision}
 					kind="finding"
@@ -258,7 +255,6 @@ function ReportBody({
 					onPageChange={(page) => onSearchChange({ ...search, findingsPage: page > 1 ? page : undefined })}
 				/>
 				<AnalysisResults
-					key={`${report.id}:${report.revision}:question`}
 					reportId={report.id}
 					revision={report.revision}
 					kind="question"
@@ -374,7 +370,6 @@ function useSelectedReport({
 	data,
 	latestAttempt,
 }: SearchProps & { agentId: string; data?: GetAnalysisReports200; latestAttempt?: Report }) {
-	const client = useQueryClient()
 	const selectedId = search.report ?? data?.latest?.id ?? data?.active?.id ?? data?.reports[0]?.id
 	const knownReport = [data?.active, data?.latest, latestAttempt, ...(data?.reports ?? [])].find(
 		(item) => item?.id === selectedId,
@@ -391,19 +386,16 @@ function useSelectedReport({
 	const report = selectedQuery.data?.data.report
 	const { refetch } = selectedQuery
 	useEffect(() => {
-		if (!knownReport || !selectedId) return
-		const current = client.getQueryData<{ data: GetAnalysisReport200 }>(getGetAnalysisReportQueryKey(selectedId))?.data
-			.report
+		if (!knownReport || !report) return
 		if (
-			current &&
-			(current.status !== knownReport.status ||
-				current.stage !== knownReport.stage ||
-				current.revision !== knownReport.revision ||
-				current.error !== knownReport.error ||
-				current.retryable !== knownReport.retryable)
+			report.status !== knownReport.status ||
+			report.stage !== knownReport.stage ||
+			report.revision !== knownReport.revision ||
+			report.error !== knownReport.error ||
+			report.retryable !== knownReport.retryable
 		)
 			void refetch()
-	}, [client, knownReport, refetch, selectedId])
+	}, [knownReport, refetch, report])
 	useEffect(() => {
 		if (!selectedId || search.report) return
 		onSearchChange({ ...search, agent: agentId, report: selectedId }, { replace: true })
@@ -460,6 +452,12 @@ function AgentAnalysis({
 	})
 	const matching = report?.agentId === agentId && report?.period === period
 	const actions = useAnalysisRun()
+	function selectReport(id: string) {
+		onSearchChange({ ...search, agent: agentId, report: id, findingsPage: undefined, questionsPage: undefined })
+	}
+	function selectHistoryPage(page: number) {
+		onSearchChange({ ...search, agent: agentId, historyPage: page > 1 ? page : undefined })
+	}
 	function run() {
 		actions.create.mutate(
 			{ agentId, data: { period, language, requestId: crypto.randomUUID() } },
@@ -488,16 +486,13 @@ function AgentAnalysis({
 			<ReportHistory
 				data={data}
 				report={matching ? report : undefined}
-				search={{ ...search, agent: agentId }}
-				onSearchChange={onSearchChange}
+				page={search.historyPage ?? 1}
+				onSelect={selectReport}
+				onPageChange={selectHistoryPage}
 			/>
 			{data?.active && <ReportProgress report={data.active} canRun={canRun} actions={actions} />}
 			<NewAttemptNotice attempt={latestAttempt} report={report} canRun={canRun} actions={actions} />
-			<NewReportNotice
-				latest={data?.latest}
-				report={report}
-				onSelect={(id) => onSearchChange({ ...search, report: id, findingsPage: undefined, questionsPage: undefined })}
-			/>
+			<NewReportNotice latest={data?.latest} report={report} onSelect={selectReport} />
 			<SelectedReport
 				query={selectedQuery}
 				report={report}

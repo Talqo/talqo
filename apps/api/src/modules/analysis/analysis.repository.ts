@@ -8,7 +8,7 @@ import type { AnalysisPeriod, ItemKind, PublishedItem, ReportStage, SourceItem }
 
 import { snapshotFingerprint } from "./analysis.extraction.ts"
 import * as schema from "./analysis.schema.ts"
-import { StaleAnalysisWorkerError } from "./analysis.types.ts"
+import { ACTIVE_REPORT_STATUSES, StaleAnalysisWorkerError } from "./analysis.types.ts"
 
 export type StoredReport = typeof schema.analysisReport.$inferSelect
 type StoredSource = typeof schema.analysisSource.$inferSelect
@@ -75,7 +75,7 @@ export async function listReports(agentId: string, period: AnalysisPeriod, page:
 			and(
 				eq(schema.analysisReport.agentId, agentId),
 				eq(schema.analysisReport.period, period),
-				inArray(schema.analysisReport.status, ["queued", "running"]),
+				inArray(schema.analysisReport.status, ACTIVE_REPORT_STATUSES),
 			),
 		)
 		.orderBy(asc(schema.analysisReport.createdAt), asc(schema.analysisReport.id))
@@ -114,7 +114,7 @@ export async function createReport(input: typeof schema.analysisReport.$inferIns
 				and(
 					eq(schema.analysisReport.agentId, input.agentId),
 					eq(schema.analysisReport.period, input.period),
-					inArray(schema.analysisReport.status, ["queued", "running"]),
+					inArray(schema.analysisReport.status, ACTIVE_REPORT_STATUSES),
 				),
 			)
 			.orderBy(asc(schema.analysisReport.createdAt))
@@ -180,7 +180,7 @@ export async function cancelReport(id: string) {
 				finishedAt: new Date(),
 				retryable: sql`${schema.analysisReport.snapshotReady}`,
 			})
-			.where(and(eq(schema.analysisReport.id, id), inArray(schema.analysisReport.status, ["queued", "running"])))
+			.where(and(eq(schema.analysisReport.id, id), inArray(schema.analysisReport.status, ACTIVE_REPORT_STATUSES)))
 			.returning()
 		if (cancelled && !cancelled.snapshotReady)
 			await tx.delete(schema.analysisSource).where(eq(schema.analysisSource.reportId, id))
@@ -206,7 +206,7 @@ export async function claimReport(): Promise<StoredReport | undefined> {
 		const [next] = await tx
 			.select()
 			.from(schema.analysisReport)
-			.where(inArray(schema.analysisReport.status, ["queued", "running"]))
+			.where(inArray(schema.analysisReport.status, ACTIVE_REPORT_STATUSES))
 			.orderBy(asc(schema.analysisReport.createdAt), asc(schema.analysisReport.id))
 			.limit(1)
 			.for("update")
@@ -402,23 +402,20 @@ export async function extractedItems(reportId: string, kind: ItemKind): Promise<
 }
 export async function cachedEmbedding(agentId: string, key: string) {
 	const [row] = await db
-		.select()
+		.select({ id: schema.analysisEmbedding.id })
 		.from(schema.analysisEmbedding)
 		.where(and(eq(schema.analysisEmbedding.agentId, agentId), eq(schema.analysisEmbedding.key, key)))
 	return row
 }
-export async function saveEmbedding(
-	job: Job,
-	input: { itemId: string; agentId: string; key: string; vector?: Array<number> },
-) {
+export async function saveEmbedding(job: Job, input: { itemId: string; key: string; vector?: Array<number> }) {
 	await db.transaction(async (tx) => {
-		await guard(tx, job)
+		const report = await guard(tx, job)
 		if (input.vector)
 			await tx
 				.insert(schema.analysisEmbedding)
 				.values({
 					id: crypto.randomUUID(),
-					agentId: input.agentId,
+					agentId: report.agentId,
 					key: input.key,
 					dimensions: input.vector.length,
 					vector: JSON.stringify(input.vector),
@@ -427,7 +424,7 @@ export async function saveEmbedding(
 		const [embedding] = await tx
 			.select({ id: schema.analysisEmbedding.id })
 			.from(schema.analysisEmbedding)
-			.where(and(eq(schema.analysisEmbedding.agentId, input.agentId), eq(schema.analysisEmbedding.key, input.key)))
+			.where(and(eq(schema.analysisEmbedding.agentId, report.agentId), eq(schema.analysisEmbedding.key, input.key)))
 		if (!embedding) throw new Error("Missing embedding result")
 		await tx
 			.insert(schema.analysisItemEmbedding)

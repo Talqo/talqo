@@ -4,10 +4,11 @@ import type { SupportedLanguage } from "@talqo/shared"
 import { supportedLanguages } from "@talqo/shared"
 import { z } from "zod"
 
+import { FINDING_CATEGORIES } from "./analysis.types.ts"
+
 export type AnalysisMessage = AnalysisSourceMessage
 
 export const EXTRACTION_VERSION = 1
-export const FINDING_CATEGORIES = ["no_answer", "unclear_answer", "customer_request"] as const
 const MAX_IDENTIFIER_LENGTH = 128
 const MAX_QUOTE_LENGTH = 4000
 const MAX_NEED_LENGTH = 1000
@@ -40,7 +41,6 @@ const extractionSchema = z
 	})
 	.strict()
 export type Extraction = z.infer<typeof extractionSchema>
-export type FindingCategory = (typeof FINDING_CATEGORIES)[number]
 
 export class InvalidExtractionError extends Error {
 	constructor() {
@@ -107,16 +107,20 @@ function validateObservationNeeds(observation: Extraction["observations"][number
 	)
 		throw new InvalidExtractionError()
 }
-export function parseExtraction(output: string, snapshot: Array<AnalysisMessage>): Extraction {
+export function parseAnalysisOutput<S extends z.ZodType>(schema: S, output: string): z.infer<S> {
 	let value: unknown
 	try {
 		value = JSON.parse(output)
 	} catch {
 		throw new InvalidExtractionError()
 	}
-	const parsed = extractionSchema.safeParse(value)
+	const parsed = schema.safeParse(value)
 	if (!parsed.success) throw new InvalidExtractionError()
-	const result = parsed.data
+	return parsed.data
+}
+
+export function parseExtraction(output: string, snapshot: Array<AnalysisMessage>): Extraction {
+	const result = parseAnalysisOutput(extractionSchema, output)
 	const messages = new Map(snapshot.map((message) => [message.id, message]))
 	const needIds = new Set(result.needs.map(({ id }) => id))
 	const observationIds = new Set(result.observations.map(({ id }) => id))

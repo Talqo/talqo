@@ -165,7 +165,14 @@ export function ConversationResults({
 				language={language}
 				search={search}
 			/>
-			{pageCount > 1 && <PagePagination onPageChange={onPageChange} page={page} pageCount={pageCount} />}
+			{pageCount > 1 && (
+				<PagePagination
+					onPageChange={onPageChange}
+					page={page}
+					pageCount={pageCount}
+					label={t("conversations.pagination")}
+				/>
+			)}
 		</>
 	)
 }

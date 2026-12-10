@@ -1,7 +1,7 @@
 import type { ProviderUsage } from "./usage-normalization.ts"
 import type { UsageRecord } from "./usage.repository.ts"
 
-import { normalizeUsage } from "./usage-normalization.ts"
+import { isTokenCount, normalizeUsage } from "./usage-normalization.ts"
 import * as repository from "./usage.repository.ts"
 export { estimateTokens, normalizeUsage } from "./usage-normalization.ts"
 export type { ProviderUsage } from "./usage-normalization.ts"
@@ -22,11 +22,7 @@ export async function recordAnalysisUsage(input: {
 	result?: { inputText: string; outputText: string; usage: ProviderUsage }
 }): Promise<void> {
 	const { result, ...identity } = input
-	const reported =
-		result &&
-		[result.usage.inputTokens, result.usage.outputTokens].every(
-			(value) => Number.isSafeInteger(value) && value !== undefined && value >= 0,
-		)
+	const reported = result && [result.usage.inputTokens, result.usage.outputTokens].every(isTokenCount)
 	let source: "reported" | "estimated" | "unavailable" = "unavailable"
 	if (result) source = reported ? "reported" : "estimated"
 	await repository.recordAnalysisUsage({

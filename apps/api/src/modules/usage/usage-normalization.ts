@@ -14,8 +14,12 @@ export type ProviderUsage = {
 
 const APPROXIMATION_CHARACTERS_PER_TOKEN = 4
 
+export function isTokenCount(value: unknown): value is number {
+	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+}
+
 function count(value: unknown): number | undefined {
-	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined
+	return isTokenCount(value) ? value : undefined
 }
 
 export function estimateTokens(text: string): number {

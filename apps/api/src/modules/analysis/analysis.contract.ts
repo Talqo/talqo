@@ -5,8 +5,7 @@ import { AgentPermission } from "@/modules/roles/roles.service.ts"
 import { createRoute, z } from "@hono/zod-openapi"
 import { SUPPORTED_LANGUAGES } from "@talqo/shared"
 
-import { FINDING_CATEGORIES } from "./analysis.extraction.ts"
-import { ANALYSIS_PERIODS, REPORT_STAGES, REPORT_STATUSES } from "./analysis.types.ts"
+import { ANALYSIS_PERIODS, FINDING_CATEGORIES, REPORT_STAGES, REPORT_STATUSES } from "./analysis.types.ts"
 
 const page = z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER).default(1)
 const reportParams = z.object({ reportId: z.uuid() })

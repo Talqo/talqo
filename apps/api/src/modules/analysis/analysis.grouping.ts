@@ -7,7 +7,7 @@ import { z } from "zod"
 
 import type { ItemKind, PublishedItem, SourceItem } from "./analysis.types.ts"
 
-import { generateStructuredAnalysis, InvalidExtractionError } from "./analysis.extraction.ts"
+import { generateStructuredAnalysis, InvalidExtractionError, parseAnalysisOutput } from "./analysis.extraction.ts"
 
 const GROUP_BATCH = 40
 const MERGE_BATCH = 20
@@ -38,23 +38,17 @@ const mergesSchema = z
 export type GenerateAnalysis = (prompt: string, input: unknown, stage: "grouping" | "synthesis") => Promise<string>
 
 function parseGroups(text: string, sourceIds: Array<string>) {
-	let value: unknown
-	try {
-		value = JSON.parse(text)
-	} catch {
-		throw new InvalidExtractionError()
-	}
-	const result = groupsSchema.safeParse(value)
-	if (!result.success) throw new InvalidExtractionError()
-	const seen = result.data.groups.flatMap((group) => group.sourceIds)
+	const result = parseAnalysisOutput(groupsSchema, text)
+	const seen = result.groups.flatMap((group) => group.sourceIds)
 	const allowed = new Set(sourceIds)
 	if (seen.length !== allowed.size || new Set(seen).size !== seen.length || seen.some((id) => !allowed.has(id)))
 		throw new InvalidExtractionError()
-	return result.data.groups
+	return result.groups
 }
 async function refine(
 	items: Array<SourceItem>,
 	kind: ItemKind,
+	category: SourceItem["category"],
 	generate: GenerateAnalysis,
 	language: SupportedLanguage,
 ) {
@@ -73,8 +67,7 @@ For findings, combine only the same supported claim with the same badge. Do not 
 					batch.map(({ id }) => id),
 				),
 		)
-		for (const group of groups)
-			result.push({ ...group, kind, category: kind === "finding" ? (batch[0]?.category ?? null) : null })
+		for (const group of groups) result.push({ ...group, kind, category })
 	}
 	return result
 }
@@ -95,7 +88,7 @@ async function mergeGroups(
 		return found
 	}
 	const seen = new Set<string>()
-	let batch: Array<{ first: string; second: string; a: object; b: object }> = []
+	let batch: Array<{ first: string; second: string; a: ReturnType<typeof summary>; b: ReturnType<typeof summary> }> = []
 	async function flush() {
 		if (!batch.length) return
 		const input = batch
@@ -108,21 +101,14 @@ async function mergeGroups(
 					"grouping",
 				),
 			(text) => {
-				let value: unknown
-				try {
-					value = JSON.parse(text)
-				} catch {
-					throw new InvalidExtractionError()
-				}
-				const parsed = mergesSchema.safeParse(value)
+				const parsed = parseAnalysisOutput(mergesSchema, text)
 				if (
-					!parsed.success ||
-					parsed.data.equivalentPairs.some(
+					parsed.equivalentPairs.some(
 						(pair) => !input.some((candidate) => candidate.first === pair.first && candidate.second === pair.second),
 					)
 				)
 					throw new InvalidExtractionError()
-				return parsed.data.equivalentPairs
+				return parsed.equivalentPairs
 			},
 		)
 		for (const pair of output) {
@@ -186,8 +172,8 @@ function communityItems(nodes: Map<string, Array<SourceItem>>, partition: Record
 	}
 	return communities.values()
 }
-function* adjacentGroupPairs(nodeGroups: Map<string, Array<number>>): Generator<[number, number]> {
-	for (const indexes of nodeGroups.values())
+function* adjacentGroupPairs(chains: Iterable<Array<number>>): Generator<[number, number]> {
+	for (const indexes of chains)
 		for (const [index, b] of indexes.entries()) {
 			const a = indexes[index - 1]
 			if (a !== undefined) yield [a, b]
@@ -223,7 +209,7 @@ export async function groupQuestions(input: {
 	const partition = louvain(graph, { randomWalk: false })
 	const groups: Array<PublishedItem> = []
 	for (const items of communityItems(nodes, partition))
-		groups.push(...(await refine(items, "question", input.generate, input.language)))
+		groups.push(...(await refine(items, "question", null, input.generate, input.language)))
 	const groupOf = new Map(groups.flatMap((group, index) => group.sourceIds.map((id) => [id, index] as const)))
 	const nodeGroups = new Map<string, Array<number>>()
 	for (const [id, members] of nodes)
@@ -237,7 +223,7 @@ export async function groupQuestions(input: {
 			),
 		])
 	function* pairs(): Generator<[number, number]> {
-		yield* adjacentGroupPairs(nodeGroups)
+		yield* adjacentGroupPairs(nodeGroups.values())
 		yield* edgeGroupPairs(graph, nodeGroups)
 	}
 	return mergeGroups(groups, pairs(), byId, input.generate, input.language)
@@ -246,17 +232,16 @@ function findingGroupPairs(groups: Array<PublishedItem>, needsOf: Map<string, Ar
 	const ordered = groups
 		.map((group, index) => ({ group, index, title: group.title.normalize("NFC").toLowerCase() }))
 		.toSorted((a, b) => a.title.localeCompare(b.title) || a.index - b.index)
-	const candidates = new Map<string, Array<number>>([["category", ordered.map(({ index }) => index)]])
+	const byQuestion = new Map<number, Array<number>>()
 	for (const { group, index } of ordered) {
 		const questions = new Set(group.sourceIds.flatMap((id) => needsOf.get(id) ?? []))
 		for (const question of questions) {
-			const key = String(question)
-			const indexes = candidates.get(key) ?? []
+			const indexes = byQuestion.get(question) ?? []
 			indexes.push(index)
-			candidates.set(key, indexes)
+			byQuestion.set(question, indexes)
 		}
 	}
-	return adjacentGroupPairs(candidates)
+	return adjacentGroupPairs([ordered.map(({ index }) => index), ...byQuestion.values()])
 }
 export async function synthesizeFindings(input: {
 	observations: Array<SourceItem>
@@ -278,8 +263,8 @@ export async function synthesizeFindings(input: {
 	}
 	const buckets = Map.groupBy(input.observations, (observation) => observation.category)
 	const result: Array<PublishedItem> = []
-	for (const items of buckets.values()) {
-		const groups = await refine(items, "finding", input.generate, input.language)
+	for (const [category, items] of buckets) {
+		const groups = await refine(items, "finding", category, input.generate, input.language)
 		result.push(
 			...(await mergeGroups(
 				groups,

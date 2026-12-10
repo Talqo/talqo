@@ -6,7 +6,7 @@ import { conversation, message } from "@/modules/conversation/conversation.schem
 import { user } from "@/modules/identity/identity.schema.ts"
 import { boolean, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core"
 
-import type { AnalysisPeriod, ReportStage, ReportStatus } from "./analysis.types.ts"
+import type { AnalysisPeriod, FindingCategory, ItemKind, ReportStage, ReportStatus } from "./analysis.types.ts"
 
 export const analysisReport = pgTable(
 	"analysis_report",
@@ -137,8 +137,8 @@ export const analysisExtractedItem = pgTable(
 			.notNull()
 			.references(() => analysisExtraction.id, { onDelete: "cascade" }),
 		localId: text("local_id").notNull(),
-		kind: text("kind").$type<"question" | "finding">().notNull(),
-		category: text("category").$type<"no_answer" | "unclear_answer" | "customer_request">(),
+		kind: text("kind").$type<ItemKind>().notNull(),
+		category: text("category").$type<FindingCategory>(),
 		text: text("text").notNull(),
 		advice: text("advice").notNull().default(""),
 	},
@@ -211,8 +211,8 @@ export const analysisReportItem = pgTable(
 			.notNull()
 			.references(() => analysisReport.id, { onDelete: "cascade" }),
 		revision: integer("revision").notNull(),
-		kind: text("kind").$type<"question" | "finding">().notNull(),
-		category: text("category").$type<"no_answer" | "unclear_answer" | "customer_request">(),
+		kind: text("kind").$type<ItemKind>().notNull(),
+		category: text("category").$type<FindingCategory>(),
 		title: text("title").notNull(),
 		explanation: text("explanation").notNull(),
 		advice: text("advice").notNull(),
