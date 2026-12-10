@@ -2,7 +2,7 @@
 
 _Last updated: [DATE]_
 
-This Data Processing Addendum ("DPA") forms part of the [Terms of Service](terms-of-service.md) between the customer ("Customer") and [Q-1: full name, IČO, address] ("Talqo"). It applies whenever Talqo processes personal data on the Customer's behalf while providing the Service, and it fulfils the requirements of Article 28 of Regulation (EU) 2016/679 ("GDPR"). Terms not defined here have the meaning given in the GDPR or the Terms. If this DPA conflicts with the Terms on data protection matters, this DPA prevails.
+This Data Processing Addendum ("DPA") forms part of the [Terms of Service](terms-of-service.md) between the customer ("Customer") and [Q-1: full name], business ID (IČO) 30262313, [Q-1: address] ("Talqo"). It applies whenever Talqo processes personal data on the Customer's behalf while providing the Service, and it fulfils the requirements of Article 28 of Regulation (EU) 2016/679 ("GDPR"). Terms not defined here have the meaning given in the GDPR or the Terms. If this DPA conflicts with the Terms on data protection matters, this DPA prevails.
 
 ## 1. Roles
 
@@ -22,11 +22,13 @@ This Data Processing Addendum ("DPA") forms part of the [Terms of Service](terms
 
 2.2 Talqo informs the Customer if it believes an instruction infringes data protection law.
 
-2.3 Talqo does not use Customer Personal Data to train AI models or for its own purposes. [Q-6: whether aggregated, de-identified metrics may be derived to improve the Service.]
+2.3 Talqo does not use Customer Personal Data to train AI models or for its own purposes. The Customer instructs Talqo to derive aggregated, de-identified statistics about use of the Service (such as token counts, error rates, and response times) to operate and improve the Service. These statistics contain no personal data and no conversation content.
+
+2.4 When the Customer asks Talqo for help, the Customer instructs Talqo to access the Customer Personal Data needed to resolve the request.
 
 ## 3. Confidentiality
 
-Talqo ensures that everyone authorised to process Customer Personal Data is bound by confidentiality and accesses data only as described in section 9.5 of the Terms.
+Talqo ensures that everyone authorised to process Customer Personal Data is bound by confidentiality and accesses data only as described in section 9.5 of the Terms and section 2.4 of this DPA.
 
 ## 4. Security
 
@@ -94,7 +96,7 @@ Each party's liability under this DPA is subject to the limitations in the Terms
 |---|---|
 | **Data subjects** | The Customer's End Users. Individuals whose personal data appears in the Customer's knowledge base or is returned by tools the Customer connects. |
 | **Categories of data** | Chat messages written by End Users, and Agent responses. The path of the web page where a message was sent. Conversation identifiers and timestamps. A one-way keyed hash of the End User's IP address, used for abuse prevention and rate limiting. Any personal data contained in knowledge base files and in MCP tool inputs and outputs. |
-| **Special categories** | Not intended. The Customer must not configure the Service to collect them (section 6.5 of the Terms). |
+| **Special categories** | Not intended. The Customer must not configure the Service to collect them (section 7.5 of the Terms). |
 | **Nature of processing** | Storing data and retrieving it (including searching the knowledge base and generating embeddings). Sending it to the AI provider and MCP servers in use. Generating responses. Displaying conversations and usage to the Customer. |
 | **Purpose** | Providing the Service to the Customer. |
 | **Duration** | Until the Customer deletes the data or the Agent, or until deletion under section 8. Daily rate-limit counters are kept until the end of the day. |
@@ -116,5 +118,6 @@ Each party's liability under this DPA is subject to the limitations in the Terms
 
 | Subprocessor | Purpose | Data | Location | Transfer safeguard |
 |---|---|---|---|---|
-| [Q-3: hosting provider] | Infrastructure, database, backups | All Customer Personal Data | [Q-3] | [Q-3] |
-| [Q-4: AI provider(s) for Talqo-provided models] | Generating responses and embeddings | Chat messages, page path, knowledge base excerpts | [Q-4] | [Q-4] |
+| Contabo GmbH | Infrastructure, database, backups | All Customer Personal Data | European Union (Germany) | Not needed (EU) |
+| Cloudflare, Inc. | Network security and content delivery. Terminates HTTPS, so data passes through it unencrypted in its memory. | All Customer Personal Data in transit | Global network; company in the USA | EU-US Data Privacy Framework, standard contractual clauses |
+| [Q-4: AI provider for Talqo-provided models] | Generating responses and embeddings, only when the Customer uses Talqo-provided models | Chat messages, page path, knowledge base excerpts | [Q-4] | [Q-4] |
