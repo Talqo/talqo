@@ -141,7 +141,7 @@ describe("AgentsPage empty states", () => {
 	})
 
 	test("invites an agent manager to create the first agent", async () => {
-		permissions = ["agents:create"]
+		permissions = ["agents:manage_all"]
 		await renderPage()
 
 		expect(host.textContent).toContain(t("agents.emptyDescriptionManager"))

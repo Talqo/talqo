@@ -70,9 +70,6 @@ export type ProblemDetails = {
   code: 'agent-in-use';
   type: 'https://docs.talqo.chat/problems#agent-in-use';
 } | {
-  code: 'agent-manager-role-delete-not-allowed';
-  type: 'https://docs.talqo.chat/problems#agent-manager-role-delete-not-allowed';
-} | {
   code: 'agent-name-taken';
   type: 'https://docs.talqo.chat/problems#agent-name-taken';
 } | {

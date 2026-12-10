@@ -134,8 +134,8 @@ test("keeps global navigation and the current page when agent discovery fails", 
 	expect(rendered.host.querySelector("[role=alert]")).not.toBeNull()
 })
 
-test("lets agent creators open agent pages before any agents exist", async () => {
-	mockAdminSession(["agents:create"])
+test("lets agent managers open agent pages before any agents exist", async () => {
+	mockAdminSession(["agents:manage_all"])
 	const rendered = await renderPage(<h1>{t("agents.heading")}</h1>, "agents:read")
 
 	expect(navItems(rendered.host)).toEqual([

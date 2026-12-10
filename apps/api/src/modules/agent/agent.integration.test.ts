@@ -289,7 +289,7 @@ describe("agent authorization", () => {
 		).toBe(204)
 	})
 
-	it("gives agent creators full access to every existing and new agent", async () => {
+	it("gives agent managers full access to every existing and new agent", async () => {
 		const admin = await createAdminSession()
 		const existing = await createJsonRequest(admin.cookie, "POST", "/api/agents", {
 			name: "Existing private agent",
@@ -301,7 +301,7 @@ describe("agent authorization", () => {
 
 		const managerUsername = uniqueUsername()
 		const manager = await identity.createUser({ username: managerUsername, password: DEFAULT_PASSWORD })
-		await giveRole(manager.id, ["agents:create"])
+		await giveRole(manager.id, ["agents:manage_all"])
 		const managerCookie = await login(managerUsername)
 		const fullAccess = [...roles.AGENT_PERMISSIONS]
 

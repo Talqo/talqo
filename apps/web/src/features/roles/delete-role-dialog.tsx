@@ -2,7 +2,7 @@ import type { Role } from "@/api/generated/models/role.zod"
 
 import { useDeleteRole } from "@/api/generated/roles/roles.ts"
 import { getProblemMessage } from "@/lib/problem-message"
-import { AGENT_MANAGER_ROLE_ID, DEFAULT_ROLE_ID } from "@talqo/shared"
+import { DEFAULT_ROLE_ID } from "@talqo/shared"
 import { Button } from "@talqo/ui/components/button"
 import { ConfirmDialog } from "@talqo/ui/components/confirm-dialog"
 import { useNavigate } from "@tanstack/react-router"
@@ -30,8 +30,6 @@ export function DeleteRoleDialog({ disabled, locksOut, role }: { disabled: boole
 	const [open, setOpen] = useState(false)
 	const isDeleting = deleteRole.isPending
 	const isDefault = role.id === DEFAULT_ROLE_ID
-	const isAgentManager = role.id === AGENT_MANAGER_ROLE_ID
-	const isProtected = isDefault || isAgentManager
 
 	function handleOpenChange(next: boolean) {
 		setOpen(next)
@@ -50,8 +48,8 @@ export function DeleteRoleDialog({ disabled, locksOut, role }: { disabled: boole
 				<Button
 					type="button"
 					variant="destructive"
-					disabled={disabled || isDeleting || isProtected}
-					aria-describedby={isProtected ? `${role.id}-delete-description` : undefined}
+					disabled={disabled || isDeleting || isDefault}
+					aria-describedby={isDefault ? `${role.id}-delete-description` : undefined}
 					onClick={() => {
 						deleteRole.reset()
 						setOpen(true)
@@ -63,10 +61,6 @@ export function DeleteRoleDialog({ disabled, locksOut, role }: { disabled: boole
 				{isDefault ? (
 					<p id={`${role.id}-delete-description`} className="text-muted-foreground text-sm">
 						{t("problems.default-role-delete-not-allowed")}
-					</p>
-				) : isAgentManager ? (
-					<p id={`${role.id}-delete-description`} className="text-muted-foreground text-sm">
-						{t("problems.agent-manager-role-delete-not-allowed")}
 					</p>
 				) : null}
 			</div>

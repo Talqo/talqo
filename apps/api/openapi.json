@@ -202,28 +202,6 @@
               "code": {
                 "type": "string",
                 "enum": [
-                  "agent-manager-role-delete-not-allowed"
-                ]
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "https://docs.talqo.chat/problems#agent-manager-role-delete-not-allowed"
-                ]
-              }
-            },
-            "required": [
-              "code",
-              "type"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
                   "agent-name-taken"
                 ]
               },
@@ -1342,7 +1320,7 @@
                 "users:manage",
                 "roles:manage",
                 "ai_provider:manage",
-                "agents:create"
+                "agents:manage_all"
               ]
             }
           },
@@ -4942,7 +4920,7 @@
                           "users:manage",
                           "roles:manage",
                           "ai_provider:manage",
-                          "agents:create"
+                          "agents:manage_all"
                         ]
                       }
                     }
@@ -5099,7 +5077,7 @@
                                 "users:manage",
                                 "roles:manage",
                                 "ai_provider:manage",
-                                "agents:create"
+                                "agents:manage_all"
                               ]
                             }
                           },
@@ -5381,7 +5359,7 @@
                               "users:manage",
                               "roles:manage",
                               "ai_provider:manage",
-                              "agents:create"
+                              "agents:manage_all"
                             ]
                           },
                           "implies": {
@@ -5393,7 +5371,7 @@
                                 "users:manage",
                                 "roles:manage",
                                 "ai_provider:manage",
-                                "agents:create"
+                                "agents:manage_all"
                               ]
                             }
                           }
@@ -5548,7 +5526,7 @@
                         "users:manage",
                         "roles:manage",
                         "ai_provider:manage",
-                        "agents:create"
+                        "agents:manage_all"
                       ]
                     },
                     "maxItems": 5
@@ -6014,7 +5992,7 @@
                         "users:manage",
                         "roles:manage",
                         "ai_provider:manage",
-                        "agents:create"
+                        "agents:manage_all"
                       ]
                     },
                     "maxItems": 5
@@ -6175,7 +6153,7 @@
             }
           },
           "409": {
-            "description": "Problem response. Codes: agent-manager-role-delete-not-allowed, default-role-delete-not-allowed.",
+            "description": "Problem response. Codes: default-role-delete-not-allowed.",
             "content": {
               "application/problem+json": {
                 "schema": {

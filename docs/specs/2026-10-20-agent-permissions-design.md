@@ -6,11 +6,11 @@ Status: Approved (2026-10-20).
 
 Operators belong to roles. Each role receives explicit permissions on individual agents. Operators configure these permissions on the role's detail page, below its name and workspace permissions.
 
-Replace global agent permissions outright, except for the `agents:create` all-agents capability. There is no compatibility layer, automatic backfill, ownership exception, inheritance, deny rule, role ordering, or direct operator grant. Admin and operators whose roles include `agents:create` always have full access to every agent.
+Replace global agent permissions outright, except for the `agents:manage_all` all-agents capability. There is no compatibility layer, automatic backfill, ownership exception, inheritance, deny rule, role ordering, or direct operator grant. Admin and operators whose roles include `agents:manage_all` always have full access to every agent.
 
 ## Permission model
 
-Global role permissions are `users:read`, `users:manage`, `roles:manage`, `ai_provider:manage`, and `agents:create`. The existing admin grant remains separate and cannot be assigned through roles. An **Agent Manager** role is installed with `agents:create`, displayed as **Manage agents**. Creation writes no per-agent grants; removing the global permission immediately removes its all-agents access without affecting explicit per-agent grants.
+Global role permissions are `users:read`, `users:manage`, `roles:manage`, `ai_provider:manage`, and `agents:manage_all`. The all-agents permission is displayed as **Manage agents**. The existing admin grant remains separate and cannot be assigned through roles. Creation writes no per-agent grants; removing the global permission immediately removes its all-agents access without affecting explicit per-agent grants.
 
 Per-agent permissions are:
 
@@ -20,13 +20,13 @@ Per-agent permissions are:
 - `agents:manage`, displayed as "Edit configuration". Includes `agents:read`. Allows configuration changes, knowledge uploads and removal, MCP connection operations, and embed creation, editing, deletion, token rotation, and enabling/disabling.
 - `agents:delete`, displayed as "Delete agent". Includes `agents:read`. Allows deletion subject to existing deletion invariants and confirmation. Does not grant editing or transcript access.
 
-Remove the current implications from conversation reading to configuration reading and from admin to an enumerated global agent permission list. Admin and `agents:create` instead satisfy agent-scoped authorization directly.
+Remove the current implications from conversation reading to configuration reading and from admin to an enumerated global agent permission list. Admin and `agents:manage_all` instead satisfy agent-scoped authorization directly.
 
 Any agent permission makes its ID and name available to the relevant dashboard sections. Agent discovery returns summaries and effective permissions, not system prompts or other configuration. The Agents sidebar entry, list, and individual configuration pages require `agents:read`. Statistics-only and conversation-only operators use Dashboard and Conversations instead, without fetching configuration. Agent deletion includes viewing so its confirmation is reachable on the configuration page.
 
 The agent page checks its effective permissions before fetching configuration. Without configuration viewing, redirect away without mounting protected queries. Without editing, show selectable read-only text, allow inspection of tabs and downloads, disable state-changing switches, and hide mutation controls. The heading is the agent's name. Show the deletion danger zone only with its permission. Do not show role access management or add statistics or conversation shortcuts to this page.
 
-Permissions from all assigned roles combine additively for the same agent. Explicit per-agent permissions never cross agent boundaries. Within those grants, editing does not imply statistics, transcripts, deletion, or access administration. Admin and `agents:create` are the explicit all-agents exceptions.
+Permissions from all assigned roles combine additively for the same agent. Explicit per-agent permissions never cross agent boundaries. Within those grants, editing does not imply statistics, transcripts, deletion, or access administration. Admin and `agents:manage_all` are the explicit all-agents exceptions.
 
 ### Trust boundary
 
@@ -45,7 +45,7 @@ The `roles` module owns a new `role_agent_permission` table:
 
 There is no separate role-agent membership table. A role has access when at least one permission row exists. Store independent grants; normalize away explicit `agents:read` when editing or deletion already supplies it.
 
-`role_permission` holds only global permissions. Delete its old agent and conversation permission rows in a new migration without converting them. Existing non-admin operators lose those global capabilities until admin assigns explicit agent grants or `agents:create`. Preserve unrelated roles, memberships, global permissions, and business data. Development and E2E seeds explicitly create their intended scoped grants.
+`role_permission` holds only global permissions. Delete its old agent and conversation permission rows in a new migration without converting them. Existing non-admin operators lose those global capabilities until admin assigns explicit agent grants or `agents:manage_all`. Preserve unrelated roles, memberships, global permissions, and business data. Development and E2E seeds explicitly create their intended scoped grants.
 
 Use one new migration for both the schema and permission-row removal. Generate the schema SQL and metadata through Drizzle, then include the deliberate data SQL in that unapplied migration. Do not rewrite shared migrations or hand-edit generated metadata.
 
@@ -82,13 +82,13 @@ Proposed endpoints:
 
 - `GET /agents`: visible agent summaries with effective agent permissions. No configuration fields.
 - `GET /me/permissions`: global permissions only.
-- `GET /roles/{roleId}/agents`: agents the caller can view, with the caller's effective permissions and this role's grants. Admin and operators with `agents:create` see every agent.
+- `GET /roles/{roleId}/agents`: agents the caller can view, with the caller's effective permissions and this role's grants. Admin and operators with `agents:manage_all` see every agent.
 - `PUT /roles/{roleId}/agents/{agentId}`: atomically replace this role's grants on this agent. Requires at least one effective permission; empty sets use removal instead.
 - `DELETE /roles/{roleId}/agents/{agentId}`: remove this role's grants immediately after authorization. Does not delete the role or the agent.
 
 The roles module owns access-management contracts and routes, composed at these paths by the application. Reads return only agents the caller can view, so a role's grants on other agents stay hidden.
 
-Use the visible-agent summary query for sidebar capability checks and agent pickers. Do not request permissions separately for every listed agent. Global permissions identify admin and `agents:create`, including when the agent list is empty.
+Use the visible-agent summary query for sidebar capability checks and agent pickers. Do not request permissions separately for every listed agent. Global permissions identify admin and `agents:manage_all`, including when the agent list is empty.
 
 Authentication failures remain 401. Missing capability on a visible agent is 403. A resource outside the caller's visible agents returns the same 404 as a nonexistent resource. Filter collection data before pagination, counts, and aggregation. Use existing RFC 9457 error handling; unknown permissions and duplicate request entries fail validation.
 
@@ -96,7 +96,7 @@ Generate OpenAPI and both consumer artifacts from the source contracts. Do not h
 
 ## Every affected resource
 
-- Agent creation requires admin or `agents:create`. Every role with `agents:create` receives every agent capability on every existing and new agent without stored per-agent grants. Removing the permission revokes this bypass on the next request.
+- Agent creation requires admin or `agents:manage_all`. Every role with `agents:manage_all` receives every agent capability on every existing and new agent without stored per-agent grants. Removing the permission revokes this bypass on the next request.
 - Agent configuration and deletion use their separate scoped capabilities unless the caller has a global bypass. Preserve the current attached-embed deletion restriction and dependent cleanup.
 - Knowledge file listing, download, and reads require configuration viewing. Upload, retry, change, and removal require editing.
 - MCP reads require configuration viewing. Creation, update, deletion, discovery, and connection actions require editing. Resolve nested resources to their owning agent before authorizing.
@@ -111,7 +111,7 @@ Generate OpenAPI and both consumer artifacts from the source contracts. Do not h
 
 Show Dashboard when the operator has `stats:read` on at least one agent. Show Conversations when the operator has `conversations:read` on at least one agent. Access to an agent without the corresponding capability does not expose either section. These checks depend on permissions, not whether statistics or conversations already exist.
 
-Show Agents when the operator has `agents:read` on at least one agent or holds `agents:create`, and list every agent visible through those capabilities. Admin and agent creators always see Dashboard, Conversations, and Agents, including when no agents exist. Keep Users and AI configuration governed by their global permissions, and Account available to every signed-in operator. Apply the same visibility rules to desktop and mobile navigation.
+Show Agents when the operator has `agents:read` on at least one agent or holds `agents:manage_all`, and list every agent visible through those capabilities. Admin and agent managers always see Dashboard, Conversations, and Agents, including when no agents exist. Keep Users and AI configuration governed by their global permissions, and Account available to every signed-in operator. Apply the same visibility rules to desktop and mobile navigation.
 
 Direct URLs enforce the same requirements. After sign-in or loss of the current section's access, navigate to the first permitted sidebar destination, falling back to Account. Refresh navigation after access changes without retaining protected content. Navigation visibility is not a substitute for API authorization.
 
@@ -150,7 +150,7 @@ Use pure tests for implication expansion, scoped union, and authority comparison
 
 - One role edits Agent A and only views Agent B. Another role adds conversation access on A without leaking editing to B.
 - Statistics-only and conversation-only operators receive names and permitted content, not configuration. Editors do not automatically receive transcripts, analytics, or deletion.
-- Admin and operators with `agents:create` can create agents; other non-admin creation fails. Every role with `agents:create` receives full access to existing and new agents without per-agent grant rows. Removing `agents:create` revokes that bypass immediately while preserving explicit grants.
+- Admin and operators with `agents:manage_all` can create agents; other non-admin creation fails. Every role with `agents:manage_all` receives full access to existing and new agents without per-agent grant rows. Removing `agents:manage_all` revokes that bypass immediately while preserving explicit grants.
 - Grants, removals, role assignments, role deletion, password resets, and user deletion cannot exceed the caller's global or scoped authority. Check both sides of implications, including replacing editing with viewing. Concurrent management writes cannot authorize against stale grants. Self-revocation applies on the next request.
 - Direct IDs, nested resource IDs, embed reassignment, transcript reads, pagination, empty scopes, and analytics aggregates do not bypass agent boundaries. Public chat behavior remains unchanged.
 - Role replacement is atomic, deletion cascades remove grants, invalid input fails, and re-adding a removed role uses fresh authorization.

@@ -8,4 +8,4 @@ export {
 } from "./credentials"
 export { isSupportedLanguage, SUPPORTED_LANGUAGES, supportedLanguages, type SupportedLanguage } from "./languages"
 export { sameStringRecord } from "./records"
-export { AGENT_MANAGER_ROLE_ID, DEFAULT_ROLE_ID } from "./roles"
+export { DEFAULT_ROLE_ID } from "./roles"

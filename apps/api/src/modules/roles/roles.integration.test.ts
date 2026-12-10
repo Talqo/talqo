@@ -4,7 +4,6 @@ import { hashOpaqueToken } from "@/lib/opaque-token.ts"
 import * as agents from "@/modules/agent/agent.service.ts"
 import * as identity from "@/modules/identity/identity.service.ts"
 import { DEFAULT_PASSWORD, giveRole, sessionCookieFrom, testAdminId, uniqueUsername } from "@/test-helpers.ts"
-import { AGENT_MANAGER_ROLE_ID } from "@talqo/shared"
 import { beforeEach, describe, expect, it, spyOn } from "bun:test"
 
 import { myPermissionsResponseSchema } from "./roles.contract.ts"
@@ -172,9 +171,9 @@ describe("agent-scoped access", () => {
 		expect(await service.listAgentPermissions(operator.id, created.id)).toEqual([])
 	})
 
-	it("gives creators full access without stored grants and revokes it with the global permission", async () => {
+	it("gives managers full access without stored grants and revokes it with the global permission", async () => {
 		const { admin, a, b, role, operator } = await agentAccessFixture()
-		await service.updateRole(role.id, { name: role.name, permissions: ["agents:create"] }, admin)
+		await service.updateRole(role.id, { name: role.name, permissions: ["agents:manage_all"] }, admin)
 		const created = await agents.createAgent({ name: "Created later", systemPrompt: "Private", wordBlacklist: [] })
 		const fullAccess = [...service.AGENT_PERMISSIONS]
 
@@ -197,7 +196,7 @@ describe("agent-scoped access", () => {
 
 	it("rejects per-agent configuration for roles with full agent access", async () => {
 		const { admin, a, role } = await agentAccessFixture()
-		await service.updateRole(role.id, { name: role.name, permissions: ["agents:create"] }, admin)
+		await service.updateRole(role.id, { name: role.name, permissions: ["agents:manage_all"] }, admin)
 		const { token } = await identity.createSession(admin)
 		const cookie = `${identity.SESSION_COOKIE}=${token}`
 		const path = `/roles/${role.id}/agents/${a.id}`
@@ -871,41 +870,11 @@ describe("role management", () => {
 		expect((await call(cookie, "DELETE", `/roles/${sameName.id}`)).status).toBe(204)
 	})
 
-	it("keeps Agent Manager editable but refuses deletion by identity, including after renaming", async () => {
-		const { cookie } = await createAdminSession()
-		await repo.insertRoleWithPermissions({ id: AGENT_MANAGER_ROLE_ID, name: "Agent Manager" }, ["agents:create"])
-		await expectCode(
-			await call(cookie, "DELETE", `/roles/${AGENT_MANAGER_ROLE_ID}`),
-			409,
-			"agent-manager-role-delete-not-allowed",
-		)
-		expect(
-			(
-				await call(cookie, "PUT", `/roles/${AGENT_MANAGER_ROLE_ID}`, {
-					name: "Agent operations",
-					permissions: [],
-				})
-			).status,
-		).toBe(200)
-		await expectCode(
-			await call(cookie, "DELETE", `/roles/${AGENT_MANAGER_ROLE_ID}`),
-			409,
-			"agent-manager-role-delete-not-allowed",
-		)
-		expect((await service.listRoles()).find(({ id }) => id === AGENT_MANAGER_ROLE_ID)).toMatchObject({
-			name: "Agent operations",
-			permissions: [],
-		})
-		const sameName = await createRole([], "Agent Manager")
-		expect((await call(cookie, "DELETE", `/roles/${sameName.id}`)).status).toBe(204)
-	})
-
 	it("seeds reusable roles without granting access or overwriting edits on rerun", async () => {
 		await seed.seed()
 		const roles = await service.listRoles()
 		expect(roles.map(({ name, permissions }) => ({ name, permissions }))).toEqual([
 			{ name: "Agent editors", permissions: [] },
-			{ name: "Agent Manager", permissions: ["agents:create"] },
 			{ name: "Support", permissions: [] },
 			{ name: "Team managers", permissions: ["users:manage", "roles:manage"] },
 		])
@@ -917,7 +886,7 @@ describe("role management", () => {
 		expect(await service.listEffectivePermissions(member.id)).toEqual([])
 		await updateRole(support.id, { name: "Helpdesk", permissions: [] })
 		await seed.seed()
-		expect(await service.listRoles()).toHaveLength(4)
+		expect(await service.listRoles()).toHaveLength(3)
 		expect((await service.listRoles()).find(({ id }) => id === support.id)).toMatchObject({
 			name: "Helpdesk",
 			permissions: [],
@@ -991,7 +960,7 @@ describe("role management", () => {
 			{ permission: "users:manage", implies: ["users:read"] },
 			{ permission: "roles:manage", implies: ["users:read"] },
 			{ permission: "ai_provider:manage", implies: [] },
-			{ permission: "agents:create", implies: [] },
+			{ permission: "agents:manage_all", implies: [] },
 		])
 	})
 })
@@ -1260,9 +1229,9 @@ describe("user management routes", () => {
 		expect((await call(manager.cookie, "DELETE", `/users/${target.userId}`)).status).toBe(204)
 	})
 
-	it("lets agent creators manage users who hold explicit per-agent grants", async () => {
+	it("lets agent managers manage users who hold explicit per-agent grants", async () => {
 		const agent = await agents.createAgent({ name: "Managed agent", systemPrompt: "Prompt", wordBlacklist: [] })
-		const manager = await memberWith(["users:manage", "agents:create"])
+		const manager = await memberWith(["users:manage", "agents:manage_all"])
 		const target = await createMember()
 		await giveRole(target.id, ["agents:manage"], [agent.id])
 

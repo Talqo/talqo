@@ -16,7 +16,6 @@ const PROBLEM_TRANSLATORS: Partial<Record<ProblemCode, (translate: Translate) =>
 	"agent-file-not-retryable": (t) => t("problems.agent-file-not-retryable"),
 	"agent-invalid": (t) => t("problems.agent-invalid"),
 	"agent-in-use": (t) => t("problems.agent-in-use"),
-	"agent-manager-role-delete-not-allowed": (t) => t("problems.agent-manager-role-delete-not-allowed"),
 	"agent-name-taken": (t) => t("problems.agent-name-taken"),
 	"agent-not-found": (t) => t("problems.agent-not-found"),
 	"authentication-required": (t) => t("problems.authentication-required"),

@@ -87,16 +87,17 @@ describe("DeleteRoleDialog", () => {
 		expect(document.querySelector("[role='alertdialog']")).toBeNull()
 	})
 
-	test("keeps the built-in Agent Manager role undeletable and explains why", async () => {
-		await renderDialog(roleFixture({ id: "agent-manager", name: "Agent Manager", permissions: ["agents:create"] }))
+	test("deletes a role with full agent access", async () => {
+		queryClient.setQueryData(getListRolesQueryKey(), { roles: [], manageableRoleIds: [] })
+		await renderDialog(roleFixture({ id: "managers", name: "Agent operations", permissions: ["agents:manage_all"] }))
 
-		const remove = button(t("roles.delete"), host)
-		expect(remove.disabled).toBe(true)
-		expect(remove.getAttribute("aria-describedby")).toBe("agent-manager-delete-description")
-		expect(host.textContent).toContain(t("problems.agent-manager-role-delete-not-allowed"))
+		expect(button(t("roles.delete"), host).disabled).toBe(false)
 		expect(host.textContent).not.toContain(t("problems.default-role-delete-not-allowed"))
-		await click(remove)
+		await openAndConfirm()
+
+		expect(requests).toEqual([{ method: "DELETE", url: "/api/roles/managers" }])
 		expect(document.querySelector("[role='alertdialog']")).toBeNull()
+		expect(router.state.location.pathname).toBe("/dashboard/team/roles")
 	})
 
 	test("deletes an unused role, explains recovery, and returns to the list", async () => {
