@@ -184,25 +184,26 @@ async function renameFile(agentId: string, oldName: string, newName: string): Pr
 	const dir = agentDir(agentId)
 	const source = join(dir, oldName)
 	const target = join(dir, newName)
+	let copied = false
 	try {
 		if (newName === oldName) {
 			return buildFile(newName, await stat(source))
 		}
 		await copyFile(source, target, fsConstants.COPYFILE_EXCL)
-		try {
-			const file = buildFile(newName, await stat(target))
-			await unlink(source)
-			return file
-		} catch (error) {
+		copied = true
+		const file = buildFile(newName, await stat(target))
+		await unlink(source)
+		return file
+	} catch (error) {
+		if (copied) {
 			await unlink(target).catch((compensationError: unknown) =>
 				console.error("agent-file.rename.compensation_failed", { agentId, newName, compensationError }),
 			)
 			throw error
 		}
-	} catch (error) {
 		const code = (error as NodeJS.ErrnoException).code
-		if (code === "EEXIST") throw new FileExistsError(`File ${newName} already exists`)
-		if (code === "ENOENT") throw new FileNotFoundError(`File ${oldName} not found`)
+		if (code === "EEXIST") throw new FileExistsError(`File ${newName} already exists`, { cause: error })
+		if (code === "ENOENT") throw new FileNotFoundError(`File ${oldName} not found`, { cause: error })
 		throw error
 	}
 }

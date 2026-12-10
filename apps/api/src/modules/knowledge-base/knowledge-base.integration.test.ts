@@ -469,11 +469,19 @@ describe("agent knowledge files", () => {
 		await uploadFile(owner.id, "guide.md", new TextEncoder().encode("content").buffer)
 		const job = await repository.claim("rename-key")
 		if (!job) throw new Error("Expected an ingestion job")
-		const failure = new Error("metadata read failed")
-		const statSpy = spyOn(fs, "stat").mockRejectedValueOnce(failure)
+		const failure = Object.assign(new Error("metadata read failed"), { code: "ENOENT" })
+		const originalStat = fs.stat
+		const target = join(UPLOAD_ROOT, owner.id, "renamed.md")
+		const statSpy = spyOn(fs, "stat").mockImplementation(
+			new Proxy(originalStat, {
+				apply(readStat, _receiver, args: Parameters<typeof fs.stat>) {
+					if (args[0] === target) return Promise.reject(failure)
+					return readStat(...args)
+				},
+			}),
+		)
 		try {
 			await expect(renameUploadFile(owner.id, "guide.md", "renamed.md")).rejects.toBe(failure)
-			expect(statSpy).toHaveBeenCalledWith(join(UPLOAD_ROOT, owner.id, "renamed.md"))
 		} finally {
 			statSpy.mockRestore()
 		}
