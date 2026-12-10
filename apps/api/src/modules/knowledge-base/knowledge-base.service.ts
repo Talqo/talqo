@@ -183,26 +183,29 @@ async function requireFile(agentId: string, name: string): Promise<void> {
 async function renameFile(agentId: string, oldName: string, newName: string): Promise<StoredFile> {
 	const dir = agentDir(agentId)
 	const source = join(dir, oldName)
-	if (newName === oldName) {
-		// No-op rename answers 200; COPYFILE_EXCL would fail EEXIST on the same path.
-		try {
+	const target = join(dir, newName)
+	let copied = false
+	try {
+		if (newName === oldName) {
 			return buildFile(newName, await stat(source))
-		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new FileNotFoundError(`File ${oldName} not found`)
+		}
+		await copyFile(source, target, fsConstants.COPYFILE_EXCL)
+		copied = true
+		const file = buildFile(newName, await stat(target))
+		await unlink(source)
+		return file
+	} catch (error) {
+		if (copied) {
+			await unlink(target).catch((compensationError: unknown) =>
+				console.error("agent-file.rename.compensation_failed", { agentId, newName, compensationError }),
+			)
 			throw error
 		}
-	}
-	const target = join(dir, newName)
-	try {
-		await copyFile(source, target, fsConstants.COPYFILE_EXCL)
-	} catch (error) {
 		const code = (error as NodeJS.ErrnoException).code
-		if (code === "EEXIST") throw new FileExistsError(`File ${newName} already exists`)
-		if (code === "ENOENT") throw new FileNotFoundError(`File ${oldName} not found`)
+		if (code === "EEXIST") throw new FileExistsError(`File ${newName} already exists`, { cause: error })
+		if (code === "ENOENT") throw new FileNotFoundError(`File ${oldName} not found`, { cause: error })
 		throw error
 	}
-	await unlink(source)
-	return buildFile(newName, await stat(target))
 }
 
 async function remove(agentId: string, name: string): Promise<void> {
@@ -256,13 +259,20 @@ export async function listWithStatus(agentId: string): Promise<Array<IndexedFile
 }
 
 export async function rename(agentId: string, oldName: string, newName: string): Promise<IndexedFile> {
-	const file = await renameFile(agentId, oldName, newName)
+	let moved = false
+	let file: StoredFile
 	try {
-		await repository.rename(agentId, oldName, newName)
+		file = await repository.rename(agentId, oldName, newName, async () => {
+			const renamed = await renameFile(agentId, oldName, newName)
+			moved = true
+			return renamed
+		})
 	} catch (error) {
-		await renameFile(agentId, newName, oldName).catch((compensationError: unknown) =>
-			console.error("agent-file.rename.compensation_failed", { agentId, newName, compensationError }),
-		)
+		if (moved) {
+			await renameFile(agentId, newName, oldName).catch((compensationError: unknown) =>
+				console.error("agent-file.rename.compensation_failed", { agentId, newName, compensationError }),
+			)
+		}
 		throw error
 	}
 	const status = (await repository.statuses(agentId)).get(newName)
@@ -335,7 +345,9 @@ export async function reconcileDanglingRows(): Promise<void> {
 
 async function convert(job: repository.Job): Promise<Array<string>> {
 	try {
-		return await chunkFile(job.name, await get(job.agentId, job.name), env.TALQO_DOCLING_URL)
+		const file = await repository.readForIngestion(job, (name) => get(job.agentId, name))
+		if (!file) return []
+		return await chunkFile(file.name, file.data, env.TALQO_DOCLING_URL)
 	} catch (error) {
 		throw new IngestionError("conversion-failed", { cause: error })
 	}
