@@ -10,7 +10,7 @@ import { ProviderNoticeBanner } from "@/features/ai-configuration/provider-notic
 import { AgentFilter } from "@/features/statistics/components/agent-filter"
 import { RangeFilter } from "@/features/statistics/components/range-filter"
 import { agentLineColor } from "@/features/statistics/components/stats-charts"
-import { DEFAULT_STATS_DAYS } from "@/features/statistics/ranges"
+import { DEFAULT_STATS_DAYS, type StatsDays } from "@/features/statistics/ranges"
 import { useLanguage } from "@/lib/use-language"
 import { Button } from "@talqo/ui/components/button"
 import { EmptyState } from "@talqo/ui/components/empty-state"
@@ -416,16 +416,26 @@ function AnalysisToolbar({
 	filters,
 	runButton,
 	pending,
+	days,
+	onDaysChange,
 }: {
 	filters: ReactNode
 	runButton: ReactNode
 	pending: boolean
+	days: StatsDays
+	onDaysChange: (days: StatsDays) => void
 }) {
+	const { t } = useTranslation()
 	return (
 		<>
 			<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 				{filters}
-				<div className="flex flex-col gap-3 sm:flex-row sm:items-center">{runButton}</div>
+				{runButton && (
+					<div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+						<RangeFilter label={t("analysis.nextRunPeriod")} days={days} onChange={onDaysChange} />
+						{runButton}
+					</div>
+				)}
 			</div>
 			{pending && <Skeleton className="h-40 w-full" />}
 		</>
@@ -481,17 +491,15 @@ function AgentAnalysis({
 			{t("analysis.run")}
 		</Button>
 	) : undefined
-	const runControls = canRun ? (
-		<>
-			<RangeFilter
-				label={t("analysis.nextRunPeriod")}
-				days={search.days ?? DEFAULT_STATS_DAYS}
-				onChange={(days) => onSearchChange({ ...search, agent: agentId, days })}
-			/>
-			{runButton}
-		</>
-	) : null
-	const toolbar = <AnalysisToolbar filters={filters} runButton={runControls} pending={history.isPending} />
+	const toolbar = (
+		<AnalysisToolbar
+			filters={filters}
+			runButton={runButton}
+			pending={history.isPending}
+			days={search.days ?? DEFAULT_STATS_DAYS}
+			onDaysChange={(days) => onSearchChange({ ...search, agent: agentId, days })}
+		/>
+	)
 	if (history.isPending) return toolbar
 	return (
 		<>
