@@ -52,8 +52,8 @@ Suggested next steps may appear as concise read-only advice within a finding. Th
 
 Preserve this reading order:
 
-1. Page heading, then the agent control with the next-analysis period and **Run analysis** grouped to its right. Label the period as input for the next analysis. On mobile, stack the run control after the period.
-2. Saved-report selector on its own row, across all periods for the selected agent. Identify reports by creation date and time, including seconds, with their actual coverage dates underneath.
+1. Page heading, then the agent control with **Period** and **Run analysis** grouped to its right. The period applies to the next run. On mobile, stack the run control after the period.
+2. Saved-report selector on its own row, across all periods for the selected agent. Use one-line coverage-date labels. Add a short creation time only when multiple reports in the selector share those dates.
 3. Findings.
 4. Common questions.
 

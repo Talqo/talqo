@@ -58,18 +58,17 @@ function ReportPicker({
 	const { t } = useTranslation()
 	const { language } = useLanguage()
 	const date = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" })
-	const created = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "medium" })
-	function label(value: Report) {
+	const time = new Intl.DateTimeFormat(language, { timeStyle: "short" })
+	function coverage(value: Report) {
 		const until = date.format(new Date(value.until))
-		const range = value.from
+		return value.from
 			? t("analysis.dateRange", { from: date.format(new Date(value.from)), until })
 			: t("analysis.allTimeUntil", { until })
-		return (
-			<span className="flex flex-col items-start text-left">
-				<span>{created.format(new Date(value.createdAt))}</span>
-				<span className="text-muted-foreground text-xs">{range}</span>
-			</span>
-		)
+	}
+	function label(value: Report) {
+		const range = coverage(value)
+		const repeated = reports.some((item) => item.id !== value.id && coverage(item) === range)
+		return repeated ? `${range} · ${time.format(new Date(value.createdAt))}` : range
 	}
 	return (
 		<Select
@@ -78,10 +77,7 @@ function ReportPicker({
 				if (id) onChange(id)
 			}}
 		>
-			<SelectTrigger
-				aria-label={t("analysis.savedReports")}
-				className="w-full data-[size=default]:h-auto sm:w-auto sm:min-w-72"
-			>
+			<SelectTrigger aria-label={t("analysis.savedReports")} className="w-full sm:w-auto sm:min-w-72">
 				<SelectValue>{report ? label(report) : t("analysis.savedReports")}</SelectValue>
 			</SelectTrigger>
 			<SelectContent>
