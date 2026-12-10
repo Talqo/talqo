@@ -30,7 +30,7 @@ test("seeded analysis opens with saved findings and links to the original custom
 async function expectRunPlacement(page: Page, mobile = false) {
 	const [run, range, history] = await Promise.all([
 		page.getByRole("button", { name: web("analysis.run"), exact: true }).boundingBox(),
-		page.getByRole("combobox", { name: web("dashboard.rangeLabel") }).boundingBox(),
+		page.getByRole("combobox", { name: web("analysis.nextRunPeriod") }).boundingBox(),
 		page.getByRole("combobox", { name: web("analysis.savedReports") }).boundingBox(),
 	])
 	if (!run || !range || !history) throw new Error("Missing analysis controls")
@@ -71,10 +71,10 @@ test("operator runs, browses, and revisits a saved analysis without losing sourc
 	page.on("request", (request) => {
 		if (request.method() === "POST" && request.url().endsWith("/reports")) createRequests.push(request.url())
 	})
-	await page.getByRole("combobox", { name: web("dashboard.rangeLabel") }).click()
+	await page.getByRole("combobox", { name: web("analysis.nextRunPeriod") }).click()
 	await page.getByRole("option", { name: web("dashboard.range7d"), exact: true }).click()
-	await expect(page.getByRole("combobox", { name: web("dashboard.rangeLabel") })).toBeFocused()
-	await page.getByRole("combobox", { name: web("dashboard.rangeLabel") }).click()
+	await expect(page.getByRole("combobox", { name: web("analysis.nextRunPeriod") })).toBeFocused()
+	await page.getByRole("combobox", { name: web("analysis.nextRunPeriod") }).click()
 	await page.getByRole("option", { name: web("dashboard.range30d"), exact: true }).click()
 	expect(createRequests).toHaveLength(0)
 	await expect(page.getByRole("button", { name: web("analysis.run"), exact: true })).toHaveCount(2)
@@ -94,11 +94,15 @@ test("operator runs, browses, and revisits a saved analysis without losing sourc
 	await expectRunPlacement(page)
 	expect(createRequests).toHaveLength(1)
 	const reportUrl = page.url()
-	await page.getByRole("combobox", { name: web("dashboard.rangeLabel") }).click()
+	await page.getByRole("combobox", { name: web("analysis.nextRunPeriod") }).click()
 	await page.getByRole("option", { name: web("dashboard.range7d"), exact: true }).click()
 	await expect.poll(() => new URL(page.url()).searchParams.get("days")).toBe("7")
+	expect(new URL(page.url()).searchParams.get("report")).toBe(new URL(reportUrl).searchParams.get("report"))
+	await expect(first).toBeVisible()
+	await page.reload()
+	await expect(first).toBeVisible()
 	const weekUrl = page.url()
-	await page.getByRole("combobox", { name: web("dashboard.rangeLabel") }).click()
+	await page.getByRole("combobox", { name: web("analysis.nextRunPeriod") }).click()
 	await page.getByRole("option", { name: web("dashboard.range30d"), exact: true }).click()
 	await expect(page).toHaveURL(reportUrl)
 	await page.goBack()
@@ -126,6 +130,8 @@ test("operator runs, browses, and revisits a saved analysis without losing sourc
 	await questions.getByRole("button", { name: web("conversations.previousPage") }).click()
 	await expect(first).toBeVisible()
 	const selectedReport = new URL(page.url()).searchParams.get("report")
+	await page.getByRole("combobox", { name: web("analysis.nextRunPeriod") }).click()
+	await page.getByRole("option", { name: web("dashboard.range7d"), exact: true }).click()
 	await page.getByRole("button", { name: web("analysis.run"), exact: true }).click()
 	await expect(first).toBeVisible()
 	await expect(page.getByRole("button", { name: web("analysis.viewNew") })).toBeVisible({
@@ -135,6 +141,13 @@ test("operator runs, browses, and revisits a saved analysis without losing sourc
 	await page.getByRole("button", { name: web("analysis.viewNew") }).click()
 	await expect.poll(() => new URL(page.url()).searchParams.get("report")).not.toBe(selectedReport)
 	await expect(first).toContainText(web("analysis.chatCount", { count: 3 }))
+	const history = page.getByRole("combobox", { name: web("analysis.savedReports") })
+	await history.click()
+	const options = page.getByRole("option")
+	await expect(options).toHaveCount(2)
+	await options.last().click()
+	await expect.poll(() => new URL(page.url()).searchParams.get("report")).toBe(selectedReport)
+	await expect(first).toBeVisible()
 	await page.setViewportSize({ width: 390, height: 844 })
 	await expectRunPlacement(page, true)
 })

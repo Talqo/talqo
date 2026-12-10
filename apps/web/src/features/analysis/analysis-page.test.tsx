@@ -40,7 +40,6 @@ function savedReport(overrides: Partial<Report> = {}): Report {
 		revision: 1,
 		retryable: false,
 		error: null,
-		runNumber: 1,
 		empty: false,
 		...overrides,
 	}

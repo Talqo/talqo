@@ -20,7 +20,6 @@ export const GetAnalysisReports200 = zod.object({
   "revision": zod.int(),
   "retryable": zod.boolean(),
   "error": zod.string().nullable(),
-  "runNumber": zod.int(),
   "empty": zod.boolean()
 })),
   "latest": zod.object({
@@ -36,7 +35,6 @@ export const GetAnalysisReports200 = zod.object({
   "revision": zod.int(),
   "retryable": zod.boolean(),
   "error": zod.string().nullable(),
-  "runNumber": zod.int(),
   "empty": zod.boolean()
 }).nullable(),
   "active": zod.object({
@@ -52,7 +50,6 @@ export const GetAnalysisReports200 = zod.object({
   "revision": zod.int(),
   "retryable": zod.boolean(),
   "error": zod.string().nullable(),
-  "runNumber": zod.int(),
   "empty": zod.boolean()
 }).nullable(),
   "page": zod.int(),
