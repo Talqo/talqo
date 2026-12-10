@@ -20,7 +20,6 @@ export const CreateAnalysisReport200 = zod.object({
   "revision": zod.int(),
   "retryable": zod.boolean(),
   "error": zod.string().nullable(),
-  "runNumber": zod.int(),
   "empty": zod.boolean()
 })
 })

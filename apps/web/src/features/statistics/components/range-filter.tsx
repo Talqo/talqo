@@ -4,12 +4,21 @@ import { useTranslation } from "react-i18next"
 
 import { usePreserveScrollOnOpen } from "./use-preserve-scroll-on-open"
 
-export function RangeFilter({ days, onChange }: { days: StatsDays; onChange: (days: StatsDays) => void }) {
+export function RangeFilter({
+	days,
+	onChange,
+	label,
+}: {
+	days: StatsDays
+	onChange: (days: StatsDays) => void
+	label?: string
+}) {
 	const { t } = useTranslation()
+	const rangeLabel = label ?? t("dashboard.rangeLabel")
 	const { capturePreOpenScroll, onOpenChange } = usePreserveScrollOnOpen()
 	return (
 		<div className="flex items-center gap-2">
-			<span className="text-muted-foreground text-sm font-medium">{t("dashboard.rangeLabel")}</span>
+			<span className="text-muted-foreground text-sm font-medium">{rangeLabel}</span>
 			<Select
 				value={`${days}`}
 				onValueChange={(next) => {
@@ -21,7 +30,7 @@ export function RangeFilter({ days, onChange }: { days: StatsDays; onChange: (da
 			>
 				<SelectTrigger
 					size="sm"
-					aria-label={t("dashboard.rangeLabel")}
+					aria-label={rangeLabel}
 					className="min-w-28"
 					onPointerDownCapture={capturePreOpenScroll}
 					onKeyDownCapture={capturePreOpenScroll}

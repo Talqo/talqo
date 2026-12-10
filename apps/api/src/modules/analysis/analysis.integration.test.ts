@@ -54,7 +54,7 @@ it("seeds a saved report with repeatable memberships and evidence from seeded co
 	Bun.env.TALQO_ALLOW_INSECURE_SEED = "true"
 	try {
 		const actorId = await testAdminId()
-		const input = { agentId: "11111111-1111-4111-8111-111111111111", period: "30" as const, page: 1 }
+		const input = { agentId: "11111111-1111-4111-8111-111111111111", page: 1 }
 		await seed()
 		const first = await service.listReports(input, actorId)
 		expect(first.total).toBe(1)
@@ -312,7 +312,6 @@ describe("analysis reports", () => {
 		await fixture.chat("What is the shipping fee?")
 		await fixture.chat("Please add accessible invoices.", "", "cancelled")
 		const first = await service.createReport(fixture.input, fixture.actorId)
-		expect(first.runNumber).toBe(1)
 		expect((await service.createReport(fixture.input, fixture.actorId)).id).toBe(first.id)
 		await service.processNextReportInternal()
 		expect(await service.getReport(first.id, fixture.actorId)).toMatchObject({ status: "ready", revision: 1 })
@@ -336,7 +335,6 @@ describe("analysis reports", () => {
 		expect(await service.listItems(first.id, "question", 999, fixture.actorId)).toMatchObject({ items: [], total: 1 })
 		const calls = fixture.external.extractions.length
 		const second = await service.createReport({ ...fixture.input, requestId: crypto.randomUUID() }, fixture.actorId)
-		expect(second.runNumber).toBe(2)
 		await service.processNextReportInternal()
 		expect((await service.getReport(second.id, fixture.actorId)).status).toBe("ready")
 		expect(fixture.external.extractions).toHaveLength(calls)
@@ -347,28 +345,34 @@ describe("analysis reports", () => {
 			(await usage.getDailyUsageTotalsByAgent(new Date(0), "all")).reduce((sum, day) => sum + day.inputTokens, 0),
 		).toBe(3)
 	})
-	it("lists report history for the selected period with its latest result and active run", async () => {
+	it("lists an agent's reports across periods with its latest result and active run", async () => {
 		const fixture = await setup()
 		const first = await service.createReport(fixture.input, fixture.actorId)
-		const input = { agentId: fixture.createdAgent.id, period: "30" as const, page: 1 }
+		const input = { agentId: fixture.createdAgent.id, page: 1 }
 		expect(await service.listReports(input, fixture.actorId)).toMatchObject({
 			total: 1,
 			latest: null,
 			active: { id: first.id },
 		})
 		await service.processNextReportInternal()
-		const second = await service.createReport({ ...fixture.input, requestId: crypto.randomUUID() }, fixture.actorId)
+		const second = await service.createReport(
+			{ ...fixture.input, period: "7", requestId: crypto.randomUUID() },
+			fixture.actorId,
+		)
 		expect(await service.listReports(input, fixture.actorId)).toMatchObject({
 			total: 2,
 			latest: { id: first.id },
 			active: { id: second.id },
-			reports: [{ id: second.id }, { id: first.id }],
+			reports: [
+				{ id: second.id, period: "7" },
+				{ id: first.id, period: "30" },
+			],
 		})
-		expect(await service.listReports({ ...input, period: "all" }, fixture.actorId)).toMatchObject({
-			total: 0,
-			latest: null,
+		await service.processNextReportInternal()
+		expect(await service.listReports(input, fixture.actorId)).toMatchObject({
+			total: 2,
+			latest: { id: second.id, period: "7" },
 			active: null,
-			reports: [],
 		})
 	})
 	it("shows one supporting observation per example in source-message order", async () => {
@@ -408,9 +412,7 @@ describe("analysis reports", () => {
 		await changeTextModel()
 		expect((await service.createReport(fixture.input, fixture.actorId)).id).toBe(report.id)
 		expect((await service.retryReport(report.id, retryId, fixture.actorId)).id).toBe(report.id)
-		expect(
-			(await service.listReports({ agentId: fixture.createdAgent.id, period: "30", page: 1 }, fixture.actorId)).total,
-		).toBe(1)
+		expect((await service.listReports({ agentId: fixture.createdAgent.id, page: 1 }, fixture.actorId)).total).toBe(1)
 	})
 	it("does not publish ungrouped counts for invalid embeddings and can retry the failed work", async () => {
 		const fixture = await setup()

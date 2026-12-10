@@ -12,7 +12,6 @@ export const getAnalysisReportsParamsPageMax = 9007199254740991;
 
 
 export const GetAnalysisReportsParams = zod.object({
-  "period": zod.enum(['7', '30', '183', '365', 'all']),
   "page": zod.int().min(getAnalysisReportsParamsPageMin).max(getAnalysisReportsParamsPageMax).default(getAnalysisReportsParamsPageDefault)
 })
 

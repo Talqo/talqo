@@ -4,7 +4,7 @@ import { db, sql as client } from "@/db/client.ts"
 import { and, asc, count, desc, eq, gt, inArray, sql } from "drizzle-orm"
 
 import type { Extraction } from "./analysis.extraction.ts"
-import type { AnalysisPeriod, ItemKind, PublishedItem, ReportStage, SourceItem } from "./analysis.types.ts"
+import type { ItemKind, PublishedItem, ReportStage, SourceItem } from "./analysis.types.ts"
 
 import { snapshotFingerprint } from "./analysis.extraction.ts"
 import * as schema from "./analysis.schema.ts"
@@ -44,58 +44,33 @@ export async function findSubmission(agentId: string, requestId: string) {
 		.where(and(eq(schema.analysisSubmission.agentId, agentId), eq(schema.analysisSubmission.requestId, requestId)))
 	return submission
 }
-export async function listReports(agentId: string, period: AnalysisPeriod, page: number, pageSize: number) {
+export async function listReports(agentId: string, page: number, pageSize: number) {
 	const reports = await db
 		.select()
 		.from(schema.analysisReport)
-		.where(and(eq(schema.analysisReport.agentId, agentId), eq(schema.analysisReport.period, period)))
+		.where(eq(schema.analysisReport.agentId, agentId))
 		.orderBy(desc(schema.analysisReport.createdAt), desc(schema.analysisReport.id))
 		.limit(pageSize)
 		.offset((page - 1) * pageSize)
 	const [total] = await db
 		.select({ count: count() })
 		.from(schema.analysisReport)
-		.where(and(eq(schema.analysisReport.agentId, agentId), eq(schema.analysisReport.period, period)))
+		.where(eq(schema.analysisReport.agentId, agentId))
 	const [latest] = await db
 		.select()
 		.from(schema.analysisReport)
-		.where(
-			and(
-				eq(schema.analysisReport.agentId, agentId),
-				eq(schema.analysisReport.period, period),
-				gt(schema.analysisReport.revision, 0),
-			),
-		)
+		.where(and(eq(schema.analysisReport.agentId, agentId), gt(schema.analysisReport.revision, 0)))
 		.orderBy(desc(schema.analysisReport.createdAt), desc(schema.analysisReport.id))
 		.limit(1)
 	const [active] = await db
 		.select()
 		.from(schema.analysisReport)
 		.where(
-			and(
-				eq(schema.analysisReport.agentId, agentId),
-				eq(schema.analysisReport.period, period),
-				inArray(schema.analysisReport.status, ACTIVE_REPORT_STATUSES),
-			),
+			and(eq(schema.analysisReport.agentId, agentId), inArray(schema.analysisReport.status, ACTIVE_REPORT_STATUSES)),
 		)
 		.orderBy(asc(schema.analysisReport.createdAt), asc(schema.analysisReport.id))
 		.limit(1)
 	return { reports, total: total?.count ?? 0, latest, active }
-}
-export async function runNumber(report: StoredReport) {
-	const [result] = await db
-		.select({ count: count() })
-		.from(schema.analysisReport)
-		.where(
-			and(
-				eq(schema.analysisReport.agentId, report.agentId),
-				eq(schema.analysisReport.period, report.period),
-				sql`(${schema.analysisReport.from} AT TIME ZONE 'UTC')::date IS NOT DISTINCT FROM (${report.from?.toISOString() ?? null}::timestamptz AT TIME ZONE 'UTC')::date`,
-				sql`(${schema.analysisReport.until} AT TIME ZONE 'UTC')::date = (${report.until.toISOString()}::timestamptz AT TIME ZONE 'UTC')::date`,
-				sql`(${schema.analysisReport.createdAt}, ${schema.analysisReport.id}) <= (SELECT created_at, id FROM analysis_report WHERE id = ${report.id})`,
-			),
-		)
-	return result?.count ?? 1
 }
 export async function createReport(input: typeof schema.analysisReport.$inferInsert, requestId: string) {
 	return db.transaction(async (tx) => {

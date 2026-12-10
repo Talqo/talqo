@@ -153,7 +153,7 @@ export type getAnalysisReportsResponseError = (getAnalysisReportsResponse400 | g
 };
 
 export const getGetAnalysisReportsUrl = (agentId: string,
-    params: GetAnalysisReportsParams,) => {
+    params?: GetAnalysisReportsParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -169,7 +169,7 @@ export const getGetAnalysisReportsUrl = (agentId: string,
 }
 
 export const getAnalysisReports = async (agentId: string,
-    params: GetAnalysisReportsParams, options?: RequestInit): Promise<getAnalysisReportsResponseSuccess> => {
+    params?: GetAnalysisReportsParams, options?: RequestInit): Promise<getAnalysisReportsResponseSuccess> => {
 
   const res = await fetch(getGetAnalysisReportsUrl(agentId,params),
   {
@@ -211,7 +211,7 @@ export const getGetAnalysisReportsQueryKey = (agentId: string,
 
 
 export const getGetAnalysisReportsQueryOptions = <TData = Awaited<ReturnType<typeof getAnalysisReports>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(agentId: string,
-    params: GetAnalysisReportsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReports>>, TError, TData>>, fetch?: RequestInit}
+    params?: GetAnalysisReportsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReports>>, TError, TData>>, fetch?: RequestInit}
 ) => {
 
 const {query: queryOptions, fetch: fetchOptions} = options ?? {};
@@ -235,7 +235,7 @@ export type GetAnalysisReportsQueryError = globalThis.Error & { info?: ProblemDe
 
 export function useGetAnalysisReports<TData = Awaited<ReturnType<typeof getAnalysisReports>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string,
-    params: GetAnalysisReportsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReports>>, TError, TData>> & Pick<
+    params: undefined |  GetAnalysisReportsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReports>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getAnalysisReports>>,
           TError,
@@ -246,7 +246,7 @@ export function useGetAnalysisReports<TData = Awaited<ReturnType<typeof getAnaly
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useGetAnalysisReports<TData = Awaited<ReturnType<typeof getAnalysisReports>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string,
-    params: GetAnalysisReportsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReports>>, TError, TData>> & Pick<
+    params?: GetAnalysisReportsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReports>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getAnalysisReports>>,
           TError,
@@ -257,12 +257,12 @@ export function useGetAnalysisReports<TData = Awaited<ReturnType<typeof getAnaly
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useGetAnalysisReports<TData = Awaited<ReturnType<typeof getAnalysisReports>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string,
-    params: GetAnalysisReportsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReports>>, TError, TData>>, fetch?: RequestInit}
+    params?: GetAnalysisReportsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReports>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useGetAnalysisReports<TData = Awaited<ReturnType<typeof getAnalysisReports>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string,
-    params: GetAnalysisReportsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReports>>, TError, TData>>, fetch?: RequestInit}
+    params?: GetAnalysisReportsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReports>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 

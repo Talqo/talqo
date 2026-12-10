@@ -24,7 +24,6 @@ const reportSchema = z.object({
 	revision: z.number().int(),
 	retryable: z.boolean(),
 	error: z.string().nullable(),
-	runNumber: z.number().int(),
 	empty: z.boolean(),
 })
 export const reportResponse = z.object({ report: reportSchema })
@@ -77,7 +76,7 @@ export const listReportsRoute = createRoute({
 	operationId: "getAnalysisReports",
 	tags: ["Analysis"],
 	...access.agent(AgentPermission.ConversationsRead),
-	request: { params: agentParams, query: z.object({ period, page }) },
+	request: { params: agentParams, query: z.object({ page }) },
 	responses: {
 		...errors,
 		200: { content: { "application/json": { schema: reportsResponse } }, description: "Analysis history" },

@@ -23,7 +23,6 @@ export type ReportView = {
 	revision: number
 	retryable: boolean
 	error: string | null
-	runNumber: number
 	empty: boolean
 }
 export type SourceItem = {

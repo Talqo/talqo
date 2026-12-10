@@ -39,7 +39,6 @@ async function view(report: repository.StoredReport): Promise<ReportView> {
 		revision: report.revision,
 		retryable: report.retryable,
 		error: report.error,
-		runNumber: await repository.runNumber(report),
 		empty: report.snapshotReady && !(await repository.hasSources(report.id)),
 	}
 }
@@ -58,9 +57,9 @@ async function requireRun(agentId: string, actorId: string) {
 	await roles.requireAgentPermission(actorId, agentId, roles.AgentPermission.ConversationsRead)
 	await roles.requireAgentPermission(actorId, agentId, roles.AgentPermission.AnalysisRun)
 }
-export async function listReports(input: { agentId: string; period: AnalysisPeriod; page: number }, actorId: string) {
+export async function listReports(input: { agentId: string; page: number }, actorId: string) {
 	await roles.requireAgentPermission(actorId, input.agentId, roles.AgentPermission.ConversationsRead)
-	const result = await repository.listReports(input.agentId, input.period, input.page, ANALYSIS_PAGE_SIZE)
+	const result = await repository.listReports(input.agentId, input.page, ANALYSIS_PAGE_SIZE)
 	return {
 		reports: await Promise.all(result.reports.map(view)),
 		page: input.page,

@@ -10,7 +10,7 @@ import { ProviderNoticeBanner } from "@/features/ai-configuration/provider-notic
 import { AgentFilter } from "@/features/statistics/components/agent-filter"
 import { RangeFilter } from "@/features/statistics/components/range-filter"
 import { agentLineColor } from "@/features/statistics/components/stats-charts"
-import { DEFAULT_STATS_DAYS, type StatsDays } from "@/features/statistics/ranges"
+import { DEFAULT_STATS_DAYS } from "@/features/statistics/ranges"
 import { useLanguage } from "@/lib/use-language"
 import { Button } from "@talqo/ui/components/button"
 import { EmptyState } from "@talqo/ui/components/empty-state"
@@ -58,12 +58,18 @@ function ReportPicker({
 	const { t } = useTranslation()
 	const { language } = useLanguage()
 	const date = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" })
+	const created = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "medium" })
 	function label(value: Report) {
 		const until = date.format(new Date(value.until))
 		const range = value.from
 			? t("analysis.dateRange", { from: date.format(new Date(value.from)), until })
 			: t("analysis.allTimeUntil", { until })
-		return `${range} · ${t("analysis.runNumber", { number: value.runNumber })}`
+		return (
+			<span className="flex flex-col items-start text-left">
+				<span>{created.format(new Date(value.createdAt))}</span>
+				<span className="text-muted-foreground text-xs">{range}</span>
+			</span>
+		)
 	}
 	return (
 		<Select
@@ -72,7 +78,10 @@ function ReportPicker({
 				if (id) onChange(id)
 			}}
 		>
-			<SelectTrigger aria-label={t("analysis.savedReports")} className="w-full sm:w-auto sm:min-w-72">
+			<SelectTrigger
+				aria-label={t("analysis.savedReports")}
+				className="w-full data-[size=default]:h-auto sm:w-auto sm:min-w-72"
+			>
 				<SelectValue>{report ? label(report) : t("analysis.savedReports")}</SelectValue>
 			</SelectTrigger>
 			<SelectContent>
@@ -331,10 +340,6 @@ export function AnalysisPage({ search, onSearchChange }: SearchProps) {
 					if (id) onSearchChange({ agent: id, days: search.days })
 				}}
 			/>
-			<RangeFilter
-				days={search.days ?? DEFAULT_STATS_DAYS}
-				onChange={(days) => onSearchChange({ agent: agentId, days })}
-			/>
 		</div>
 	)
 	return (
@@ -401,11 +406,11 @@ function useSelectedReport({
 	}, [agentId, onSearchChange, search, selectedId])
 	return { selectedId, selectedQuery, report }
 }
-function useReportHistory(agentId: string, period: `${StatsDays}`, page: number) {
-	const history = useGetAnalysisReports(agentId, { period, page }, { query: { refetchInterval: REFRESH_INTERVAL_MS } })
+function useReportHistory(agentId: string, page: number) {
+	const history = useGetAnalysisReports(agentId, { page }, { query: { refetchInterval: REFRESH_INTERVAL_MS } })
 	const firstPage = useGetAnalysisReports(
 		agentId,
-		{ period, page: 1 },
+		{ page: 1 },
 		{ query: { enabled: page > 1, refetchInterval: REFRESH_INTERVAL_MS } },
 	)
 	const latestAttempt = (page > 1 ? firstPage.data?.data : history.data?.data)?.reports[0]
@@ -424,7 +429,7 @@ function AnalysisToolbar({
 		<>
 			<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 				{filters}
-				{runButton}
+				<div className="flex flex-col gap-3 sm:flex-row sm:items-center">{runButton}</div>
 			</div>
 			{pending && <Skeleton className="h-40 w-full" />}
 		</>
@@ -439,9 +444,9 @@ function AgentAnalysis({
 }: SearchProps & { agentId: string; canRun: boolean; filters: ReactNode }) {
 	const { t } = useTranslation()
 	const { language } = useLanguage()
-	const period: `${StatsDays}` = `${search.days ?? DEFAULT_STATS_DAYS}`
+	const period = `${search.days ?? DEFAULT_STATS_DAYS}` as const
 	const historyPage = search.historyPage ?? 1
-	const { history, firstPage, latestAttempt } = useReportHistory(agentId, period, historyPage)
+	const { history, firstPage, latestAttempt } = useReportHistory(agentId, historyPage)
 	const data = history.data?.data
 	const { selectedId, selectedQuery, report } = useSelectedReport({
 		search,
@@ -450,7 +455,7 @@ function AgentAnalysis({
 		data,
 		latestAttempt,
 	})
-	const matchingReport = report?.agentId === agentId && report?.period === period ? report : undefined
+	const matchingReport = report?.agentId === agentId ? report : undefined
 	const actions = useAnalysisRun()
 	function selectReport(id: string) {
 		onSearchChange({ ...search, agent: agentId, report: id, findingsPage: undefined, questionsPage: undefined })
@@ -480,7 +485,17 @@ function AgentAnalysis({
 			{t("analysis.run")}
 		</Button>
 	) : undefined
-	const toolbar = <AnalysisToolbar filters={filters} runButton={runButton} pending={history.isPending} />
+	const runControls = canRun ? (
+		<>
+			<RangeFilter
+				label={t("analysis.nextRunPeriod")}
+				days={search.days ?? DEFAULT_STATS_DAYS}
+				onChange={(days) => onSearchChange({ ...search, agent: agentId, days })}
+			/>
+			{runButton}
+		</>
+	) : null
+	const toolbar = <AnalysisToolbar filters={filters} runButton={runControls} pending={history.isPending} />
 	if (history.isPending) return toolbar
 	return (
 		<>

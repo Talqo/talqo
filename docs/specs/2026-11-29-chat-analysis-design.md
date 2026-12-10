@@ -45,15 +45,15 @@ Suggested next steps may appear as concise read-only advice within a finding. Th
 - Select exactly one readable agent. Use existing agent discovery rather than fetching agent configuration.
 - Reuse dashboard period presets and default: 7 days, 30 days, 6 months, 1 year, and all time; default 30 days. Their underlying values and date boundaries come from the existing dashboard convention.
 - Keep agent, period, selected report, and independent list pages in validated URL state. Back, Forward, reload, and shared links must preserve the report being inspected.
-- Changing a filter never starts processing. Show the latest saved report matching the agent and preset, or the appropriate empty state. Do not relabel an old report as a newly selected period.
+- Changing the agent shows its latest saved report or the appropriate empty state. History includes all of that agent's periods. The period is input for the next explicit run; changing it preserves the selected report and its original coverage dates. Changing either control never starts processing.
 - **Run analysis** is an explicit, potentially billable action. Prevent duplicate submissions and show existing provider-readiness failures using app conventions.
 
 ### Layout and content density
 
 Preserve this reading order:
 
-1. Page heading, then compact agent/period controls with **Run analysis** aligned to their right. On mobile, stack the run control after the filters.
-2. Saved-report selector on its own row. Show the actual date range once, in the selector. Distinguish reports that display the same date range by run number.
+1. Page heading, then the agent control with the next-analysis period and **Run analysis** grouped to its right. Label the period as input for the next analysis. On mobile, stack the run control after the period.
+2. Saved-report selector on its own row, across all periods for the selected agent. Identify reports by creation date and time, including seconds, with their actual coverage dates underneath.
 3. Findings.
 4. Common questions.
 
@@ -271,7 +271,7 @@ Expose operator-only analysis contracts for these operations:
 
 | Operation | Contract intent |
 | --- | --- |
-| List reports | Agent and preset selection; saved interval, generated time, language, status, and paginated history as needed. |
+| List reports | Agent selection across all presets; saved interval, generated time, language, status, and paginated history as needed. |
 | Create report | Agent, preset, output language, and retry-safe request identity; resolve fixed boundaries server-side. |
 | Read report/status | Metadata, readable report revision, stage, and recoverable failure information. |
 | List findings/questions | Independently paginated stable results with shared count semantics. |
