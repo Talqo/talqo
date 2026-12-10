@@ -8,6 +8,7 @@ import {
 	useListAgentWebsites,
 	useRefreshAgentWebsite,
 } from "@/api/generated/agent/agent.ts"
+import { addAgentWebsiteBodyUrlMax } from "@/api/generated/models/agent/addAgentWebsiteBody.zod"
 import { ProblemAlert } from "@/components/problem-alert"
 import { hasActiveIngestion, INGESTION_REFRESH_MS, IngestionStatusLine } from "@/features/context/ingestion-status"
 import { formatDateTime } from "@/lib/format-date"
@@ -71,6 +72,21 @@ function WebsiteStatus({ website, t }: { website: AgentWebsite; t: (key: string)
 	)
 }
 
+function isValidWebsiteInput(input: string): boolean {
+	if (input.length > addAgentWebsiteBodyUrlMax) return false
+	try {
+		const url = new URL(input)
+		return (
+			(url.protocol === "http:" || url.protocol === "https:") &&
+			!url.username &&
+			!url.password &&
+			url.href.length <= addAgentWebsiteBodyUrlMax
+		)
+	} catch {
+		return false
+	}
+}
+
 function AddWebsiteForm({
 	agentId,
 	canManage,
@@ -90,6 +106,11 @@ function AddWebsiteForm({
 		event.preventDefault()
 		const input = url.trim()
 		if (!input || addWebsite.isPending) return
+		if (!isValidWebsiteInput(input)) {
+			setError(t("problems.agent-website-invalid"))
+			return
+		}
+		setUrl(input)
 		setError(null)
 		try {
 			await addWebsite.mutateAsync({ agentId, data: { url: input } })
@@ -101,25 +122,36 @@ function AddWebsiteForm({
 	}
 
 	return (
-		<form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={(event) => void submit(event)}>
-			<div className="min-w-0 flex-1 space-y-2">
-				<Label htmlFor="agent-website-url">{t("agentWebsites.urlLabel")}</Label>
-				<Input
-					id="agent-website-url"
-					type="url"
-					required
-					value={url}
-					placeholder={t("agentWebsites.urlPlaceholder")}
-					disabled={addWebsite.isPending}
-					onChange={(event) => setUrl(event.target.value)}
-				/>
+		<form className="space-y-3" noValidate onSubmit={(event) => void submit(event)}>
+			<div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+				<div className="min-w-0 flex-1 space-y-2">
+					<Label htmlFor="agent-website-url">{t("agentWebsites.urlLabel")}</Label>
+					<Input
+						id="agent-website-url"
+						type="text"
+						inputMode="url"
+						autoComplete="url"
+						spellCheck={false}
+						required
+						maxLength={addAgentWebsiteBodyUrlMax}
+						aria-invalid={error ? true : undefined}
+						aria-describedby={error ? "agent-website-url-error" : undefined}
+						value={url}
+						placeholder={t("agentWebsites.urlPlaceholder")}
+						disabled={addWebsite.isPending}
+						onChange={(event) => {
+							setUrl(event.target.value)
+							setError(null)
+						}}
+					/>
+				</div>
+				<Button type="submit" disabled={addWebsite.isPending || !url.trim()}>
+					{addWebsite.isPending && <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />}
+					{addWebsite.isPending ? t("agentWebsites.adding") : t("agentWebsites.addAction")}
+				</Button>
 			</div>
-			<Button type="submit" disabled={addWebsite.isPending || !url.trim()}>
-				{addWebsite.isPending && <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />}
-				{addWebsite.isPending ? t("agentWebsites.adding") : t("agentWebsites.addAction")}
-			</Button>
 			{error && (
-				<p role="alert" className="text-destructive text-xs sm:basis-full">
+				<p id="agent-website-url-error" role="alert" className="text-destructive text-xs">
 					{error}
 				</p>
 			)}
@@ -278,7 +310,7 @@ export function AgentWebsitesCard({ agentId, canManage }: { agentId: string; can
 		<Card>
 			<CardHeader>
 				<CardTitle>{t("agentWebsites.cardTitle")}</CardTitle>
-				{query.data && (
+				{query.data && canManage && (
 					<CardDescription>
 						{t("agentWebsites.cardDescription", { maxPages: query.data.data.maxPages })}
 					</CardDescription>

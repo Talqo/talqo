@@ -11,6 +11,16 @@ function websiteRow(page: Page, url: string) {
 	return page.getByRole("listitem").filter({ has: page.getByRole("link", { name: url, exact: true }) })
 }
 
+async function addWebsite(page: Page, agentId: string, startUrl: string): Promise<void> {
+	await page.getByLabel(web("agentWebsites.urlLabel")).fill(startUrl)
+	const added = page.waitForResponse(
+		(response) =>
+			response.request().method() === "POST" && new URL(response.url()).pathname === `/api/agents/${agentId}/websites`,
+	)
+	await page.getByRole("button", { name: web("agentWebsites.addAction") }).click()
+	expect((await added).status()).toBe(201)
+}
+
 test("manager crawls a sitemap for grounded answers and can refresh and delete it", async ({
 	page,
 	agent,
@@ -19,14 +29,7 @@ test("manager crawls a sitemap for grounded answers and can refresh and delete i
 }) => {
 	const startUrl = `${application.providerOrigin}/knowledge/sitemap.xml`
 	await openDashboard(page, ADMIN, `/dashboard/agent/${agent.id}?tab=context`)
-	const input = page.getByLabel(web("agentWebsites.urlLabel"))
-	await input.fill(startUrl)
-	const added = page.waitForResponse(
-		(response) =>
-			response.request().method() === "POST" && new URL(response.url()).pathname === `/api/agents/${agent.id}/websites`,
-	)
-	await page.getByRole("button", { name: web("agentWebsites.addAction") }).click()
-	expect((await added).status()).toBe(201)
+	await addWebsite(page, agent.id, startUrl)
 	const row = websiteRow(page, startUrl)
 	await expect(row.getByText(web("agentWebsites.status.pending"), { exact: true })).toBeVisible()
 	await expect(row.getByText(web("agentWebsites.status.ready"), { exact: true })).toBeVisible({ timeout: 20_000 })
@@ -67,6 +70,38 @@ test("manager crawls a sitemap for grounded answers and can refresh and delete i
 	await confirmation.getByRole("button", { name: web("agentWebsites.deleteConfirm") }).click()
 	await expect(confirmation).toHaveCount(0)
 	await expect(row).toHaveCount(0)
+})
+
+test("duplicate website keeps the address editable and shows a consistent error", async ({
+	page,
+	agent,
+	application,
+}, testInfo) => {
+	const startUrl = `${application.providerOrigin}/knowledge/sitemap.xml`
+	await page.setViewportSize({ width: 1440, height: 1000 })
+	await openDashboard(page, ADMIN, `/dashboard/agent/${agent.id}?tab=context`)
+	const input = page.getByLabel(web("agentWebsites.urlLabel"))
+	await addWebsite(page, agent.id, startUrl)
+	await expect(websiteRow(page, startUrl)).toBeVisible()
+
+	await input.fill(startUrl)
+	const duplicate = page.waitForResponse(
+		(response) =>
+			response.request().method() === "POST" && new URL(response.url()).pathname === `/api/agents/${agent.id}/websites`,
+	)
+	await page.getByRole("button", { name: web("agentWebsites.addAction") }).click()
+	expect((await duplicate).status()).toBe(409)
+	const alert = page.locator("#agent-website-url-error")
+	await expect(alert).toHaveText(web("problems.agent-website-duplicate"))
+	await expect(alert).toBeVisible()
+	await expect(input).toBeEditable()
+	await expect(input).toHaveValue(startUrl)
+	await expect(input).toHaveAttribute("aria-invalid", "true")
+	await expect(input).toHaveAttribute("aria-describedby", "agent-website-url-error")
+	const bounds = await input.boundingBox()
+	assert(bounds, "Duplicate website input has no layout bounds")
+	expect(bounds.width).toBeGreaterThan(300)
+	await page.screenshot({ path: testInfo.outputPath("duplicate-website.png"), fullPage: true })
 })
 
 test("read-only operator can open a ready website without management controls", async ({

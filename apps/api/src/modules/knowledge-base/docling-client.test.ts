@@ -134,6 +134,29 @@ describe("Docling Serve chunking", () => {
 		).rejects.toThrow("Docling Serve conversion timed out")
 	})
 
+	it("cancels requests and the polling wait through the caller signal", async () => {
+		const controller = new AbortController()
+		const signals: Array<AbortSignal | null> = []
+		setTimeout(() => controller.abort(), 20)
+
+		await expect(
+			chunkFile(
+				"website-page-1.html",
+				new Uint8Array([60]),
+				BASE_URL,
+				async (input, init) => {
+					signals.push(init.signal ?? null)
+					if (String(input).endsWith("/async")) return Response.json({ task_id: "t1" })
+					return Response.json({ task_status: "pending" })
+				},
+				controller.signal,
+			),
+		).rejects.toThrow()
+
+		expect(signals).toHaveLength(2)
+		expect(signals.every((signal) => signal?.aborted)).toBe(true)
+	})
+
 	it("trims returned chunks and drops blank ones", async () => {
 		await expect(chunk("notes.txt", successful([], [{ text: "  heading  " }, { text: "   " }]))).resolves.toEqual([
 			"heading",

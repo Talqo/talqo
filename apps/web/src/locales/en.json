@@ -173,7 +173,7 @@
 		"addAction": "Add website",
 		"addFailed": "The website could not be added. Check the address and try again.",
 		"adding": "Adding…",
-		"cardDescription": "Add a public website or sitemap. Sources over {{maxPages}} pages fail instead of being partially indexed. Only same-origin links are followed.",
+		"cardDescription": "Add a public website or sitemap. Website links stay within the entered address; sitemap pages can be anywhere on the same website. Sources over {{maxPages}} pages are not added.",
 		"cardTitle": "Websites",
 		"delete": "Delete {{url}}",
 		"deleteConfirm": "Delete website",
