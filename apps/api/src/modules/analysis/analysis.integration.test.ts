@@ -80,6 +80,14 @@ it("seeds a saved report with repeatable memberships and evidence from seeded co
 				}
 			}
 		}
+		await sql`ALTER TABLE analysis_report ADD CONSTRAINT reject_seed_report
+			CHECK (id <> 'dddddddd-0000-4000-8000-000000000001') NOT VALID`
+		try {
+			await expect(seed()).rejects.toThrow()
+			expect((await service.listReports(input, actorId)).total).toBe(0)
+		} finally {
+			await sql`ALTER TABLE analysis_report DROP CONSTRAINT reject_seed_report`
+		}
 		await seed()
 		const again = await service.listReports(input, actorId)
 		expect(again.total).toBe(1)
