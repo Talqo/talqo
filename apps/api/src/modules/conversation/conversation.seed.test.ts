@@ -153,11 +153,11 @@ describe("conversation seed transcripts", () => {
 	it("plans stable transcripts whose revisions follow their completed turns", () => {
 		const rows = transcriptRows(NOON.getTime())
 
-		expect(rows.conversations).toHaveLength(8)
-		expect(rows.attempts).toHaveLength(11)
-		expect(rows.messages).toHaveLength(22)
-		expect(rows.usages).toHaveLength(11)
-		expect(rows.conversations.map((conversation) => conversation.revision)).toEqual([2, 1, 1, 0, 0, 0, 0, 3])
+		expect(rows.conversations).toHaveLength(10)
+		expect(rows.attempts).toHaveLength(17)
+		expect(rows.messages).toHaveLength(34)
+		expect(rows.usages).toHaveLength(17)
+		expect(rows.conversations.map((conversation) => conversation.revision)).toEqual([2, 1, 1, 0, 0, 0, 0, 3, 3, 3])
 		expect(rows.conversations.map((conversation) => conversation.latestCompletedMessageId === null)).toEqual([
 			false,
 			false,
@@ -166,6 +166,8 @@ describe("conversation seed transcripts", () => {
 			true,
 			true,
 			true,
+			false,
+			false,
 			false,
 		])
 		expect(new Set(rows.attempts.map((attempt) => attempt.finalOutcome))).toEqual(
