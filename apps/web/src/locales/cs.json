@@ -439,6 +439,7 @@
 	"dashboard": {
 		"activeConversations": "Aktivní konverzace",
 		"agentColumn": "Agent",
+		"agentLabel": "Agent",
 		"agentsLabel": "Agenti",
 		"agentsSelected_one": "Vybráno {{selected}} z {{total}}",
 		"agentsSelected_few": "Vybráno {{selected}} z {{total}}",

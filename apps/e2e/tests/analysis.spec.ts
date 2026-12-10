@@ -57,7 +57,7 @@ test("operator runs, browses, and revisits a saved analysis without losing sourc
 		await dialog.getByRole("button", { name: widget("newChat"), exact: true }).click()
 	}
 	await openDashboard(page, ADMIN, `/dashboard/analysis?agent=${chatEmbed.agentId}`)
-	const agents = page.getByRole("combobox", { name: web("dashboard.agentsLabel"), exact: true })
+	const agents = page.getByRole("combobox", { name: web("dashboard.agentLabel"), exact: true })
 	await agents.click()
 	await page.getByRole("option", { name: agent.name, exact: true }).click()
 	await expect.poll(() => new URL(page.url()).searchParams.get("agent")).toBe(agent.id)

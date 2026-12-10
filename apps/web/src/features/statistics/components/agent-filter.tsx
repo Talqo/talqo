@@ -18,11 +18,12 @@ export function AgentFilter({
 	multiple?: boolean
 }) {
 	const { t } = useTranslation()
+	const label = multiple ? t("dashboard.agentsLabel") : t("dashboard.agentLabel")
 	const { capturePreOpenScroll, onOpenChange } = usePreserveScrollOnOpen()
 	const selectedAgent = selectedIds.length === 1 ? agentLines.find((agent) => agent.id === selectedIds[0]) : undefined
 	return (
 		<div className="flex items-center gap-2">
-			<span className="text-muted-foreground text-sm font-medium">{t("dashboard.agentsLabel")}</span>
+			<span className="text-muted-foreground text-sm font-medium">{label}</span>
 			{/* Non-modal so opening the popup never scroll-locks the page behind it. */}
 			<Select
 				multiple={multiple}
@@ -33,7 +34,7 @@ export function AgentFilter({
 			>
 				<SelectTrigger
 					size="sm"
-					aria-label={t("dashboard.agentsLabel")}
+					aria-label={label}
 					className="min-w-40"
 					onPointerDownCapture={capturePreOpenScroll}
 					onKeyDownCapture={capturePreOpenScroll}
