@@ -58,17 +58,11 @@ function ReportPicker({
 	const { t } = useTranslation()
 	const { language } = useLanguage()
 	const date = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" })
-	const time = new Intl.DateTimeFormat(language, { timeStyle: "short" })
-	function coverage(value: Report) {
+	function label(value: Report) {
 		const until = date.format(new Date(value.until))
 		return value.from
 			? t("analysis.dateRange", { from: date.format(new Date(value.from)), until })
 			: t("analysis.allTimeUntil", { until })
-	}
-	function label(value: Report) {
-		const range = coverage(value)
-		const repeated = reports.some((item) => item.id !== value.id && coverage(item) === range)
-		return repeated ? `${range} · ${time.format(new Date(value.createdAt))}` : range
 	}
 	return (
 		<Select
