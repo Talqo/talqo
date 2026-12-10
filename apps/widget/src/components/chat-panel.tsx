@@ -75,37 +75,39 @@ export function ChatPanelContent({
 					onToggleExpanded={panel.toggleExpanded}
 				/>
 			)}
-			<ChatHeader
-				title={title}
-				scheme={scheme}
-				hasMessages={chat.messages.length > 0}
-				canStartNewChat={chat.canStartNewChat}
-				showThemeToggle={appearance.themeToggle}
-				onClose={actions.onClose}
-				onNewChat={actions.onNewChat}
-				onToggleScheme={actions.onToggleScheme}
-			/>
-			<ChatTranscript
-				view={chat}
-				scrollRef={transcript.scrollRef}
-				onScroll={transcript.onScroll}
-				announcement={transcript.announcement}
-				monitoringNoticeId={monitoringNoticeId}
-				onRetry={actions.onRetry}
-				onNewChat={actions.onNewChat}
-			/>
-			<ChatComposer
-				draft={composer.draft}
-				inputRef={composer.inputRef}
-				monitoringNoticeId={monitoringNoticeId}
-				sendAvailable={chat.sendAvailable}
-				disabled={chat.composerDisabled}
-				showStop={chat.showStop}
-				stopping={chat.stopping}
-				onDraftChange={composer.onDraftChange}
-				onCancel={composer.onCancel}
-				onSubmit={composer.onSubmit}
-			/>
+			<div className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col tw:overflow-hidden tw:rounded-overlay">
+				<ChatHeader
+					title={title}
+					scheme={scheme}
+					hasMessages={chat.messages.length > 0}
+					canStartNewChat={chat.canStartNewChat}
+					showThemeToggle={appearance.themeToggle}
+					onClose={actions.onClose}
+					onNewChat={actions.onNewChat}
+					onToggleScheme={actions.onToggleScheme}
+				/>
+				<ChatTranscript
+					view={chat}
+					scrollRef={transcript.scrollRef}
+					onScroll={transcript.onScroll}
+					announcement={transcript.announcement}
+					monitoringNoticeId={monitoringNoticeId}
+					onRetry={actions.onRetry}
+					onNewChat={actions.onNewChat}
+				/>
+				<ChatComposer
+					draft={composer.draft}
+					inputRef={composer.inputRef}
+					monitoringNoticeId={monitoringNoticeId}
+					sendAvailable={chat.sendAvailable}
+					disabled={chat.composerDisabled}
+					showStop={chat.showStop}
+					stopping={chat.stopping}
+					onDraftChange={composer.onDraftChange}
+					onCancel={composer.onCancel}
+					onSubmit={composer.onSubmit}
+				/>
+			</div>
 		</>
 	)
 }

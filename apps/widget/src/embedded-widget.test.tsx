@@ -228,8 +228,12 @@ describe("title", () => {
 		const container = render(<EmbeddedWidget title="Support" />)
 		expect(launcherButton(container).getAttribute("aria-label")).toBe("Open chat")
 		await openPanel(container)
+		const header = container.querySelector("header")
 		expect(launcherButton(container).getAttribute("aria-label")).toBe("Close chat")
 		expect(container.querySelector("dialog")?.getAttribute("aria-label")).toBe("Support")
+		expect(header?.className).toContain("tw:bg-primary")
+		expect(header?.className).toContain("tw:text-primary-foreground")
+		expect(header?.className).toContain("tw:py-1")
 	})
 })
 
@@ -440,6 +444,15 @@ describe("EmbeddedWidget resize", () => {
 
 		await openChat()
 		expect(host.querySelector('[data-testid="resize-corner"]')).not.toBeNull()
+	})
+
+	test("uses the diagonal resize cursor for either panel position", async () => {
+		await openChat()
+		const handle = host.querySelector('[data-testid="resize-corner"]')
+		expect(handle?.className).toContain("tw:cursor-nwse-resize!")
+
+		await act(async () => root.render(<EmbeddedWidget appearance={{ position: "bottom-left" }} />))
+		expect(handle?.className).toContain("tw:cursor-nesw-resize!")
 	})
 
 	test("hides resize handles when the pointer is coarse", async () => {
