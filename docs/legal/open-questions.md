@@ -8,7 +8,8 @@ Dokumenty nejsou právní rada. Před spuštěním placené služby je nechte zk
 
 - **Rozsah:** dokumenty pokrývají hostovanou službu na talqo.chat (web, docs, dashboard, widget, API). Self-hosted nasazení se řídí jen [LICENSE.md](../../LICENSE.md) a jejich provozovatel je správce svých dat.
 - **Sada dokumentů:** Terms of Service, Privacy Policy, Data Processing Addendum (DPA, čl. 28 GDPR). Pro konverzace návštěvníků e-shopů jsme *zpracovatel* a e-shop je *správce*.
-- **Provozovatel:** fyzická osoba (OSVČ), IČO 30262313.
+- **Provozovatel:** Bc. Filip Krása, OSVČ, IČO 30262313, sídlo Domašov 452, 790 01 Bělá pod Pradědem (podle ARES k 10. 12. 2026). Není plátce DPH, takže ToS §6.3 uvádí, že DPH neúčtujeme. Adresa sídla bude veřejně v dokumentech; pokud jde o bydliště, zvažte virtuální sídlo. OSVČ ručí za závazky celým osobním majetkem; u placené SaaS zpracovávající data třetích stran se běžně volí s.r.o.
+- **DPH při nákupu služeb ze zahraničí:** neplátce, který odebírá služby od Contabo, Cloudflare nebo AI providera ze zahraničí, se stává identifikovanou osobou a musí z nich odvádět DPH. Ověřte s účetním.
 - **Zákazníci:** jen podnikatelé (B2B). Spotřebitelská ustanovení nejsou potřeba, dokumenty jsou jen anglicky.
 - **Model:** sdílená multi-tenant instance se samoregistrací; placené (paušál a/nebo přirážka k tokenům u našich modelů); zákazník může použít i vlastní API klíč (BYOK).
 - **Hosting:** Contabo GmbH, region EU (Německo).
@@ -22,12 +23,6 @@ Dokumenty nejsou právní rada. Před spuštěním placené služby je nechte zk
 - **Výchozí podmínky:** min. věk 18; žádné SLA; limit odpovědnosti = poplatky za posledních 12 měsíců; změny cen a podmínek 30 dní předem; noví subdodavatelé hlášeni 30 dní předem s právem vypovědět; české právo, soudy podle sídla provozovatele.
 
 ## Otevřené otázky
-
-### Q-1 Jméno a adresa provozovatele
-
-IČO je doplněné. Chybí celé jméno a adresa místa podnikání tak, jak jsou v živnostenském rejstříku / ARES.
-
-K zvážení: OSVČ ručí za závazky celým osobním majetkem. U placené SaaS zpracovávající data třetích stran se běžně volí s.r.o.
 
 ### Q-2 Kontaktní e-maily
 

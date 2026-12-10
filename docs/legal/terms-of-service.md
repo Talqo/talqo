@@ -4,7 +4,7 @@ _Last updated: [DATE]_
 
 ## 1. Who we are and what these Terms cover
 
-1.1 These Terms of Service ("Terms") are a contract between you and [Q-1: full name], business ID (IČO) 30262313, with registered place of business at [Q-1: address], Czech Republic ("Talqo", "we", "us"). Contact: [Q-2: support@talqo.chat].
+1.1 These Terms of Service ("Terms") are a contract between you and Bc. Filip Krása, a sole trader with business ID (IČO) 30262313, with registered place of business at Domašov 452, 790 01 Bělá pod Pradědem, Czech Republic ("Talqo", "we", "us"). Contact: [Q-2: support@talqo.chat].
 
 1.2 These Terms govern your use of the hosted Talqo service at talqo.chat, including the website, documentation, dashboard, chat widget, SDK endpoints, and API that we operate (the "Service").
 
@@ -59,7 +59,7 @@ The [Privacy Policy](privacy-policy.md) describes how we handle personal data as
 
 6.2 When you use your own provider, that provider bills you directly under its own terms, and we do not charge usage-based model fees for those requests.
 
-6.3 Prices exclude VAT and other applicable taxes, which you pay in addition.
+6.3 We are not registered for VAT, so we do not charge it. If that changes, prices will exclude VAT, which will be added where applicable.
 
 6.4 Payments are processed by [Q-5: payment processor]. Subscription fees are charged in advance for each billing period. Usage-based fees are charged [Q-5: in arrears / from prepaid credit].
 

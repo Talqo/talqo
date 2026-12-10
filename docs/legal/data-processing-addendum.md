@@ -2,7 +2,7 @@
 
 _Last updated: [DATE]_
 
-This Data Processing Addendum ("DPA") forms part of the [Terms of Service](terms-of-service.md) between the customer ("Customer") and [Q-1: full name], business ID (IČO) 30262313, [Q-1: address] ("Talqo"). It applies whenever Talqo processes personal data on the Customer's behalf while providing the Service, and it fulfils the requirements of Article 28 of Regulation (EU) 2016/679 ("GDPR"). Terms not defined here have the meaning given in the GDPR or the Terms. If this DPA conflicts with the Terms on data protection matters, this DPA prevails.
+This Data Processing Addendum ("DPA") forms part of the [Terms of Service](terms-of-service.md) between the customer ("Customer") and Bc. Filip Krása, a sole trader with business ID (IČO) 30262313, with registered place of business at Domašov 452, 790 01 Bělá pod Pradědem, Czech Republic ("Talqo"). It applies whenever Talqo processes personal data on the Customer's behalf while providing the Service, and it fulfils the requirements of Article 28 of Regulation (EU) 2016/679 ("GDPR"). Terms not defined here have the meaning given in the GDPR or the Terms. If this DPA conflicts with the Terms on data protection matters, this DPA prevails.
 
 ## 1. Roles
 

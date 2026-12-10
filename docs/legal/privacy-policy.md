@@ -4,7 +4,7 @@ _Last updated: [DATE]_
 
 ## 1. Who we are
 
-The controller of the personal data described in this policy is [Q-1: full name], business ID (IČO) 30262313, with registered place of business at [Q-1: address], Czech Republic ("Talqo", "we", "us").
+The controller of the personal data described in this policy is Bc. Filip Krása, a sole trader with business ID (IČO) 30262313, with registered place of business at Domašov 452, 790 01 Bělá pod Pradědem, Czech Republic ("Talqo", "we", "us").
 
 For any privacy question or request, contact [Q-2: privacy@talqo.chat]. We are not required to appoint a data protection officer.
 
