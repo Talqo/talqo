@@ -103,6 +103,7 @@ describe("AgentWebsitesCard for a read-only operator", () => {
 		expect(host.textContent).toContain(t("agentWebsites.error.websiteBlocked"))
 		expect(host.querySelector("#agent-website-url")).toBeNull()
 		expect(host.textContent).not.toContain(t("agentWebsites.addAction"))
+		expect(host.textContent).not.toContain(t("agentWebsites.cardDescription", { maxPages: 50 }))
 		expect(host.querySelector(`button[aria-label="${t("agentWebsites.retry", { url: WEBSITE_URL })}"]`)).toBeNull()
 		expect(host.querySelector(`button[aria-label="${t("agentWebsites.delete", { url: WEBSITE_URL })}"]`)).toBeNull()
 	})
@@ -142,6 +143,8 @@ describe("AgentWebsitesCard for a managing operator", () => {
 
 		expect(element<HTMLElement>('[role="alert"]').textContent).toBe(t("problems.agent-website-duplicate"))
 		expect(input.value).toBe(WEBSITE_URL)
+		expect(input.getAttribute("aria-invalid")).toBe("true")
+		expect(input.getAttribute("aria-describedby")).toBe("agent-website-url-error")
 		expect(listRequests).toBe(1)
 		websites = [{ ...WEBSITE, embeddingStatus: "pending" }]
 
@@ -156,6 +159,29 @@ describe("AgentWebsitesCard for a managing operator", () => {
 		expect(listRequests).toBe(2)
 		expect(host.textContent).toContain(t("agentWebsites.status.pending"))
 		expect(host.textContent).toContain(t("agentWebsites.cardDescription", { maxPages: 50 }))
+	})
+
+	test("uses localized accessible validation for malformed and overlong addresses", async () => {
+		await renderCard(true)
+		const input = element<HTMLInputElement>("#agent-website-url")
+		expect(input.type).toBe("text")
+		expect(input.maxLength).toBe(2048)
+		expect(input.form?.noValidate).toBe(true)
+
+		await typeInto(input, "example.com")
+		await click(findButton(t("agentWebsites.addAction")))
+
+		expect(element<HTMLElement>("#agent-website-url-error").textContent).toBe(t("problems.agent-website-invalid"))
+		expect(input.getAttribute("aria-invalid")).toBe("true")
+		expect(input.getAttribute("aria-describedby")).toBe("agent-website-url-error")
+		expect(operations).toEqual([])
+
+		await typeInto(input, `https://example.com/${"a".repeat(2048)}`)
+		expect(input.getAttribute("aria-invalid")).toBeNull()
+		await click(findButton(t("agentWebsites.addAction")))
+
+		expect(element<HTMLElement>("#agent-website-url-error").textContent).toBe(t("problems.agent-website-invalid"))
+		expect(operations).toEqual([])
 	})
 
 	test("refreshes a ready website and retries a failed website through the same endpoint", async () => {

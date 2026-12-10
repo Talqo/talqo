@@ -20,6 +20,7 @@ import {
 	crawlWebsite,
 	MAX_WEBSITE_PAGES,
 	MAX_WEBSITE_URL_LENGTH,
+	WEBSITE_CRAWL_TIMEOUT_MS,
 	WebsiteCrawlError,
 } from "./website-crawler.ts"
 
@@ -374,9 +375,12 @@ export async function refreshWebsite(actor: roles.Actor, agentId: string, websit
 	throw new WebsiteNotRefreshableError("Only ready or failed websites can be refreshed")
 }
 
+const activeWebsiteConversions = new Map<string, AbortController>()
+
 export async function deleteWebsite(actor: roles.Actor, agentId: string, websiteId: string): Promise<void> {
 	await roles.requireAgentPermission(actor.id, agentId, roles.AgentPermission.AgentManage)
 	if (!(await repository.removeWebsite(agentId, websiteId))) throw new WebsiteNotFoundError("Website not found")
+	activeWebsiteConversions.get(websiteId)?.abort()
 }
 
 const RETRIEVAL_TOP_K = 5
@@ -436,22 +440,39 @@ export function websiteIngestionError(error: WebsiteCrawlError): IngestionError 
 }
 
 export async function convertWebsite(job: repository.Job): Promise<Array<string>> {
-	let pages: Awaited<ReturnType<typeof crawlWebsite>>
+	const controller = new AbortController()
+	const timeout = setTimeout(() => controller.abort(), WEBSITE_CRAWL_TIMEOUT_MS)
+	activeWebsiteConversions.set(job.id, controller)
 	try {
-		pages = await crawlWebsite(job.name)
-	} catch (error) {
-		if (error instanceof WebsiteCrawlError) throw websiteIngestionError(error)
-		throw error
-	}
-	const texts: Array<string> = []
-	for (const [pageIndex, page] of pages.entries()) {
+		let pages: Awaited<ReturnType<typeof crawlWebsite>>
 		try {
-			texts.push(...(await chunkFile(`website-page-${pageIndex + 1}.html`, page.html, env.TALQO_DOCLING_URL)))
+			pages = await crawlWebsite(job.name, { signal: controller.signal })
 		} catch (error) {
-			throw new IngestionError("conversion-failed", { cause: error })
+			if (error instanceof WebsiteCrawlError) throw websiteIngestionError(error)
+			throw error
 		}
+		const texts: Array<string> = []
+		for (const [pageIndex, page] of pages.entries()) {
+			try {
+				if (controller.signal.aborted) throw controller.signal.reason
+				texts.push(
+					...(await chunkFile(
+						`website-page-${pageIndex + 1}.html`,
+						page.html,
+						env.TALQO_DOCLING_URL,
+						undefined,
+						controller.signal,
+					)),
+				)
+			} catch (error) {
+				throw new IngestionError("conversion-failed", { cause: error })
+			}
+		}
+		return texts
+	} finally {
+		clearTimeout(timeout)
+		if (activeWebsiteConversions.get(job.id) === controller) activeWebsiteConversions.delete(job.id)
 	}
-	return texts
 }
 
 async function convert(job: repository.Job): Promise<Array<string>> {

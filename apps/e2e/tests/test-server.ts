@@ -73,7 +73,7 @@ function waitForRelease(signal: AbortSignal, pendingStreams: Array<PendingStream
 }
 
 function answerFor(messages: Array<ChatMessage>): { chunks: Array<string>; delayed: boolean } {
-	const latest = text(messages.at(-1)).replace(/^Site context:\nCurrent page path: \/[^\n]*\n\n---\n/, "")
+	const latest = text(messages.at(-1)).replace(/Site context:\nCurrent page path: \/[^\n]*\n\n---\n/, "")
 	if (messages.at(-1)?.role === "tool" || latest === "Remember the page result") {
 		const output = messages.find(
 			(message) =>

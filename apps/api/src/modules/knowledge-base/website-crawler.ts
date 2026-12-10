@@ -35,7 +35,7 @@ const MAX_SITEMAP_DEPTH = 5
 const MAX_REDIRECTS = 5
 const MAX_DISCOVERED_PAGES = 5000
 const REQUEST_TIMEOUT_MS = 15_000
-const OVERALL_TIMEOUT_MS = 120_000
+export const WEBSITE_CRAWL_TIMEOUT_MS = 120_000
 const DEFAULT_PORTS: Record<string, string> = { "http:": "80", "https:": "443" }
 const REDIRECT_STATUSES = new Set<number>([
 	RedirectStatus.MovedPermanently,
@@ -52,7 +52,7 @@ export type WebsiteCrawlFailure = "website-blocked" | "website-unreachable" | "w
 export type CrawledPage = { url: string; html: Uint8Array }
 type ResolvedAddress = { address: string; family: NetworkFamily }
 type Resolve = (hostname: string) => Promise<Array<ResolvedAddress>>
-type FetchResource = (url: URL, address: ResolvedAddress, timeoutMs: number) => Promise<Response>
+type FetchResource = (url: URL, address: ResolvedAddress, timeoutMs: number, signal?: AbortSignal) => Promise<Response>
 
 export type WebsiteCrawlerLimits = {
 	maxPages: number
@@ -71,6 +71,7 @@ export type WebsiteCrawlerDependencies = {
 	resolve?: Resolve
 	fetchResource?: FetchResource
 	now?: () => number
+	signal?: AbortSignal
 	limits?: Partial<WebsiteCrawlerLimits>
 }
 
@@ -84,7 +85,7 @@ const DEFAULT_LIMITS: WebsiteCrawlerLimits = {
 	maxRedirects: MAX_REDIRECTS,
 	maxDiscoveredPages: MAX_DISCOVERED_PAGES,
 	requestTimeoutMs: REQUEST_TIMEOUT_MS,
-	overallTimeoutMs: OVERALL_TIMEOUT_MS,
+	overallTimeoutMs: WEBSITE_CRAWL_TIMEOUT_MS,
 }
 
 export class WebsiteCrawlError extends Error {
@@ -196,10 +197,10 @@ async function resolvedAddresses(hostname: string, resolve: Resolve): Promise<Ar
 	}
 }
 
-async function resolvePublicAddress(url: URL, resolve: Resolve): Promise<ResolvedAddress> {
+async function resolvePublicAddresses(url: URL, resolve: Resolve): Promise<Array<ResolvedAddress>> {
 	const addresses = await resolvedAddresses(hostnameOf(url), resolve)
 	if (addresses.some(({ address }) => !isPublicAddress(address))) blocked()
-	return addresses[0] ?? blocked()
+	return addresses.length > 0 ? addresses : blocked()
 }
 
 function requestTarget(url: URL, address: ResolvedAddress): RequestOptions & { servername: string } {
@@ -221,18 +222,28 @@ function requestTarget(url: URL, address: ResolvedAddress): RequestOptions & { s
 	}
 }
 
-async function defaultFetchResource(url: URL, address: ResolvedAddress, timeoutMs: number): Promise<Response> {
+async function defaultFetchResource(
+	url: URL,
+	address: ResolvedAddress,
+	timeoutMs: number,
+	signal?: AbortSignal,
+): Promise<Response> {
 	return new Promise<Response>((resolve, reject) => {
-		const options = requestTarget(url, address)
+		const options = { ...requestTarget(url, address), signal }
 		const request = (url.protocol === "https:" ? httpsRequest : httpRequest)(options, (response) => {
-			const headers = new Headers()
-			for (const [name, value] of Object.entries(response.headers)) {
-				if (Array.isArray(value)) {
-					for (const item of value) headers.append(name, item)
-				} else if (value !== undefined) headers.set(name, value)
+			try {
+				const headers = new Headers()
+				for (const [name, value] of Object.entries(response.headers)) {
+					if (Array.isArray(value)) {
+						for (const item of value) headers.append(name, item)
+					} else if (value !== undefined) headers.set(name, value)
+				}
+				const body = Readable.toWeb(response) as ReadableStream<Uint8Array>
+				resolve(new Response(body, { status: response.statusCode ?? HTTP_STATUS.INTERNAL_SERVER_ERROR, headers }))
+			} catch (error) {
+				response.destroy()
+				reject(error)
 			}
-			const body = Readable.toWeb(response) as ReadableStream<Uint8Array>
-			resolve(new Response(body, { status: response.statusCode ?? HTTP_STATUS.INTERNAL_SERVER_ERROR, headers }))
 		})
 		request.setTimeout(timeoutMs, () => request.destroy(new Error("Website request timed out")))
 		request.on("error", reject)
@@ -246,21 +257,63 @@ type CrawlContext = {
 	resolve: Resolve
 	fetchResource: FetchResource
 	now: () => number
+	signal?: AbortSignal
 	limits: WebsiteCrawlerLimits
 	deadline: number
 	robots: RobotsRules
 }
 
-async function fetchOnce(url: URL, context: CrawlContext): Promise<Response> {
-	const remaining = context.deadline - context.now()
-	if (remaining <= 0) return unreachable()
-	const address = await resolvePublicAddress(url, context.resolve)
-	try {
-		return await context.fetchResource(url, address, Math.min(context.limits.requestTimeoutMs, remaining))
-	} catch (error) {
-		if (error instanceof WebsiteCrawlError) throw error
+async function withinDeadline<T>(
+	operation: Promise<T>,
+	timeoutMs: number,
+	onTimeout: () => void,
+	signal?: AbortSignal,
+): Promise<T> {
+	if (timeoutMs <= 0 || signal?.aborted) {
+		onTimeout()
 		return unreachable()
 	}
+	let timer: ReturnType<typeof setTimeout> | undefined
+	let expire: (() => void) | undefined
+	const deadline = new Promise<never>((_, reject) => {
+		expire = () => {
+			reject(new WebsiteCrawlError("website-unreachable"))
+			onTimeout()
+		}
+		timer = setTimeout(expire, timeoutMs)
+		signal?.addEventListener("abort", expire, { once: true })
+	})
+	try {
+		return await Promise.race([operation, deadline])
+	} finally {
+		if (timer) clearTimeout(timer)
+		if (expire) signal?.removeEventListener("abort", expire)
+	}
+}
+
+async function fetchOnce(url: URL, context: CrawlContext): Promise<Response> {
+	const requestDeadline = Math.min(context.deadline, context.now() + context.limits.requestTimeoutMs)
+	const addresses = await withinDeadline(
+		resolvePublicAddresses(url, context.resolve),
+		requestDeadline - context.now(),
+		() => undefined,
+		context.signal,
+	)
+	for (const address of addresses) {
+		const remaining = requestDeadline - context.now()
+		const controller = new AbortController()
+		try {
+			return await withinDeadline(
+				context.fetchResource(url, address, remaining, controller.signal),
+				remaining,
+				() => controller.abort(),
+				context.signal,
+			)
+		} catch (error) {
+			if (error instanceof WebsiteCrawlError && error.reason !== "website-unreachable") throw error
+		}
+	}
+	return unreachable()
 }
 
 async function discardBody(response: Response): Promise<void> {
@@ -272,8 +325,15 @@ function assertFetchable(url: URL, inScope: (url: URL) => boolean, context: Craw
 	if (checkRobots && !context.robots.allows(url)) blocked()
 }
 
-async function finalResource(url: string, response: Response, acceptNotFound: boolean): Promise<FetchedResource> {
-	if (acceptNotFound && response.status === HTTP_STATUS.NOT_FOUND) return { url, response }
+async function finalResource(url: string, response: Response, acceptUnavailable: boolean): Promise<FetchedResource> {
+	if (
+		acceptUnavailable &&
+		response.status >= HTTP_STATUS.BAD_REQUEST &&
+		response.status < HTTP_STATUS.INTERNAL_SERVER_ERROR
+	) {
+		await discardBody(response)
+		return { url, response }
+	}
 	if (response.ok) return { url, response }
 	await discardBody(response)
 	return unreachable()
@@ -291,14 +351,14 @@ async function fetchFollowingRedirects(
 	context: CrawlContext,
 	inScope: (url: URL) => boolean,
 	checkRobots: boolean,
-	acceptNotFound = false,
+	acceptUnavailable = false,
 ): Promise<FetchedResource> {
 	let current = canonicalWebsiteUrl(startUrl)
 	for (let redirect = 0; redirect <= context.limits.maxRedirects; redirect += 1) {
 		const parsed = new URL(current)
 		assertFetchable(parsed, inScope, context, checkRobots)
 		const response = await fetchOnce(parsed, context)
-		if (!REDIRECT_STATUSES.has(response.status)) return finalResource(current, response, acceptNotFound)
+		if (!REDIRECT_STATUSES.has(response.status)) return finalResource(current, response, acceptUnavailable)
 		current = await redirectTarget(response, parsed, redirect === context.limits.maxRedirects)
 	}
 	return unreachable()
@@ -309,31 +369,50 @@ function declaresMoreThan(response: Response, maximum: number): boolean {
 	return Number.isFinite(declared) && declared > maximum
 }
 
-async function readStream(reader: ReadableStreamDefaultReader<Uint8Array>, maximum: number): Promise<Uint8Array> {
+type ReadContext = Pick<CrawlContext, "now" | "deadline" | "signal">
+
+async function readStream(
+	reader: ReadableStreamDefaultReader<Uint8Array>,
+	maximum: number,
+	context: ReadContext,
+): Promise<Uint8Array> {
 	const pieces: Array<Uint8Array> = []
 	let total = 0
-	while (true) {
-		const { done, value } = await reader.read()
-		if (done) break
-		total += value.byteLength
-		if (total > maximum) {
-			await reader.cancel()
-			return tooLarge()
+	try {
+		while (true) {
+			const { done, value } = await withinDeadline(
+				reader.read(),
+				context.deadline - context.now(),
+				() => {
+					void reader.cancel().catch(() => undefined)
+				},
+				context.signal,
+			)
+			if (done) break
+			total += value.byteLength
+			if (total > maximum) {
+				await reader.cancel().catch(() => undefined)
+				return tooLarge()
+			}
+			pieces.push(value)
 		}
-		pieces.push(value)
+		return Buffer.concat(pieces)
+	} catch (error) {
+		await reader.cancel().catch(() => undefined)
+		if (error instanceof WebsiteCrawlError) throw error
+		return unreachable()
 	}
-	return Buffer.concat(pieces)
 }
 
-async function readBounded(response: Response, maximum: number): Promise<Uint8Array> {
+async function readBounded(response: Response, maximum: number, context: ReadContext): Promise<Uint8Array> {
 	if (declaresMoreThan(response, maximum)) {
 		await discardBody(response)
 		return tooLarge()
 	}
 	const reader = response.body?.getReader() as ReadableStreamDefaultReader<Uint8Array> | undefined
-	if (!reader) unreachable()
+	if (!reader) return unreachable()
 	try {
-		return await readStream(reader, maximum)
+		return await readStream(reader, maximum, context)
 	} catch (error) {
 		if (error instanceof WebsiteCrawlError) throw error
 		return unreachable()
@@ -367,10 +446,32 @@ function pathMatches(rule: string, target: string): boolean {
 	if (!rule) return true
 	const anchored = rule.endsWith("$")
 	const pattern = anchored ? rule.slice(0, -1) : rule
-	const regex = new RegExp(
-		`^${pattern.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`).replaceAll(String.raw`\*`, ".*")}`,
-	)
-	return anchored ? target.length === pattern.length && regex.test(target) : regex.test(target)
+	let patternIndex = 0
+	let targetIndex = 0
+	let starIndex = -1
+	let retryIndex = 0
+	while (targetIndex < target.length) {
+		if (patternIndex === pattern.length) return !anchored
+		if (pattern[patternIndex] === target[targetIndex]) {
+			patternIndex++
+			targetIndex++
+			continue
+		}
+		if (pattern[patternIndex] === "*") {
+			starIndex = patternIndex++
+			retryIndex = targetIndex
+			continue
+		}
+		if (starIndex >= 0) {
+			patternIndex = starIndex + 1
+			retryIndex++
+			targetIndex = retryIndex
+			continue
+		}
+		return false
+	}
+	while (pattern[patternIndex] === "*") patternIndex++
+	return patternIndex === pattern.length
 }
 
 function robotsLine(rawLine: string): RobotsLine | undefined {
@@ -413,9 +514,10 @@ async function loadRobots(origin: string, context: Omit<CrawlContext, "robots">)
 		false,
 		true,
 	)
-	if (response.status === HTTP_STATUS.NOT_FOUND) return new RobotsRules()
+	if (response.status >= HTTP_STATUS.BAD_REQUEST && response.status < HTTP_STATUS.INTERNAL_SERVER_ERROR)
+		return new RobotsRules()
 	const maximum = context.limits.maxHtmlBytes
-	return parseRobots(new TextDecoder().decode(await readBounded(response, maximum)))
+	return parseRobots(new TextDecoder().decode(await readBounded(response, maximum, context)))
 }
 
 function htmlLinks(html: string): Array<string> {
@@ -500,6 +602,7 @@ async function storeHtmlPage(
 	resource: FetchedResource,
 	collection: HtmlCollection,
 	context: CrawlContext,
+	required = true,
 ): Promise<CrawledPage | undefined> {
 	if (collection.finalPages.has(resource.url)) {
 		await discardBody(resource.response)
@@ -507,14 +610,15 @@ async function storeHtmlPage(
 	}
 	if (!HTML_CONTENT_TYPES.has(mediaType(resource.response))) {
 		await discardBody(resource.response)
-		return unreachable()
+		if (required) return unreachable()
+		return undefined
 	}
 	const declared = Number(resource.response.headers.get("content-length")) || 0
 	if (collection.totalHtmlBytes + declared > context.limits.maxTotalHtmlBytes) {
 		await discardBody(resource.response)
 		return tooLarge()
 	}
-	const html = await readBounded(resource.response, context.limits.maxHtmlBytes)
+	const html = await readBounded(resource.response, context.limits.maxHtmlBytes, context)
 	if (collection.totalHtmlBytes + html.byteLength > context.limits.maxTotalHtmlBytes) tooLarge()
 	collection.totalHtmlBytes += html.byteLength
 	collection.finalPages.add(resource.url)
@@ -525,7 +629,9 @@ async function storeHtmlPage(
 
 class SitemapCrawler {
 	private readonly visitedSitemaps = new Set<string>()
+	private readonly requestedSitemaps = new Set<string>()
 	private readonly pageQueue: Array<string> = []
+	private disallowedPages = false
 	private readonly queuedPages = new Set<string>()
 	private readonly start: URL
 	private readonly context: CrawlContext
@@ -533,22 +639,30 @@ class SitemapCrawler {
 	constructor(start: URL, context: CrawlContext) {
 		this.start = start
 		this.context = context
+		this.requestedSitemaps.add(start.href)
 	}
 
 	async crawl(initial: FetchedResource): Promise<Array<CrawledPage>> {
 		const collection: HtmlCollection = { pages: [], finalPages: new Set(), totalHtmlBytes: 0 }
 		await this.collect(initial, 0)
+		if (!this.pageQueue.length && this.disallowedPages) blocked()
 		await this.fetchQueuedPages(collection)
 		return collection.pages
 	}
 
 	private async collect(resource: FetchedResource, depth: number): Promise<void> {
 		if (depth > this.context.limits.maxSitemapDepth || this.visitedSitemaps.size >= this.context.limits.maxSitemaps) {
+			await discardBody(resource.response)
 			tooLarge()
 		}
 		this.visitedSitemaps.add(resource.url)
-		if (!isSitemapLocation(new URL(resource.url), resource.response)) unreachable()
-		const sitemap = parseSitemap(await readBounded(resource.response, this.context.limits.maxSitemapBytes))
+		if (!isSitemapLocation(new URL(resource.url), resource.response)) {
+			await discardBody(resource.response)
+			unreachable()
+		}
+		const sitemap = parseSitemap(
+			await readBounded(resource.response, this.context.limits.maxSitemapBytes, this.context),
+		)
 		if (sitemap.kind === "index") await this.collectIndex(sitemap, resource, depth)
 		else this.queuePages(sitemap, resource)
 	}
@@ -556,21 +670,34 @@ class SitemapCrawler {
 	private async collectIndex(sitemap: SitemapDocument, resource: FetchedResource, depth: number): Promise<void> {
 		for (const location of sitemap.locations) {
 			const canonical = canonicalDiscoveredLink(location, resource.url, this.start, true)
-			if (!canonical || this.visitedSitemaps.has(canonical)) continue
-			const nested = await this.fetchSitemap(canonical)
-			if (this.visitedSitemaps.has(nested.url)) continue
+			if (!canonical || this.visitedSitemaps.has(canonical) || this.requestedSitemaps.has(canonical)) continue
+			const nested = await this.fetchNestedSitemap(canonical)
+			if (this.visitedSitemaps.has(nested.url)) {
+				await discardBody(nested.response)
+				continue
+			}
 			await this.collect(nested, depth + 1)
 		}
 	}
 
-	private async fetchSitemap(url: string): Promise<FetchedResource> {
+	private async fetchNestedSitemap(url: string): Promise<FetchedResource> {
+		if (this.requestedSitemaps.size >= this.context.limits.maxSitemaps) tooLarge()
+		this.requestedSitemaps.add(url)
+		return this.fetchPage(url)
+	}
+
+	private async fetchPage(url: string): Promise<FetchedResource> {
 		return fetchFollowingRedirects(url, this.context, (candidate) => sameOrigin(candidate, this.start), true)
 	}
 
 	private queuePages(sitemap: SitemapDocument, resource: FetchedResource): void {
 		for (const location of sitemap.locations) {
 			const canonical = canonicalDiscoveredLink(location, resource.url, this.start, true)
-			if (!canonical || this.queuedPages.has(canonical) || !this.context.robots.allows(new URL(canonical))) continue
+			if (!canonical || this.queuedPages.has(canonical)) continue
+			if (!this.context.robots.allows(new URL(canonical))) {
+				this.disallowedPages = true
+				continue
+			}
 			this.queuedPages.add(canonical)
 			this.pageQueue.push(canonical)
 			this.assertQueueCapacity()
@@ -587,8 +714,19 @@ class SitemapCrawler {
 		for (const candidate of this.pageQueue) {
 			assertPageCapacity(collection.pages.length, this.pageQueue.length - position, this.context.limits)
 			position += 1
-			const resource = await this.fetchSitemap(candidate)
-			await storeHtmlPage(resource, collection, this.context)
+			try {
+				const resource = await this.fetchPage(candidate)
+				await storeHtmlPage(resource, collection, this.context, false)
+			} catch (error) {
+				if (
+					!(error instanceof WebsiteCrawlError) ||
+					error.reason !== "website-unreachable" ||
+					this.context.signal?.aborted ||
+					this.context.now() >= this.context.deadline
+				) {
+					throw error
+				}
+			}
 		}
 	}
 }
@@ -619,9 +757,22 @@ class BreadthFirstCrawler {
 		for (const candidate of this.queue) {
 			assertPageCapacity(this.collection.pages.length, this.queue.length - position, this.context.limits)
 			position += 1
-			const resource = await this.fetchCandidate(candidate)
-			const page = await storeHtmlPage(resource, this.collection, this.context)
-			if (page) this.enqueueLinks(page, resource.url)
+			const required = candidate === this.initial.url
+			try {
+				const resource = await this.fetchCandidate(candidate)
+				const page = await storeHtmlPage(resource, this.collection, this.context, required)
+				if (page) this.enqueueLinks(page, resource.url)
+			} catch (error) {
+				if (
+					required ||
+					!(error instanceof WebsiteCrawlError) ||
+					error.reason !== "website-unreachable" ||
+					this.context.signal?.aborted ||
+					this.context.now() >= this.context.deadline
+				) {
+					throw error
+				}
+			}
 		}
 		return this.collection.pages
 	}
@@ -667,6 +818,7 @@ export async function crawlWebsite(
 		resolve: dependencies.resolve ?? defaultResolve,
 		fetchResource: dependencies.fetchResource ?? defaultFetchResource,
 		now,
+		signal: dependencies.signal,
 		limits,
 		deadline: now() + limits.overallTimeoutMs,
 	}
