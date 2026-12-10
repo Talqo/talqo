@@ -280,7 +280,6 @@ function SelectedReport({
 	query,
 	report,
 	selectedId,
-	matching,
 	active,
 	runButton,
 	canRun,
@@ -291,7 +290,6 @@ function SelectedReport({
 	query: Pick<ReturnType<typeof useGetAnalysisReport>, "isPending" | "isError" | "error" | "refetch">
 	report?: Report
 	selectedId?: string
-	matching: boolean
 	active: boolean
 	runButton: ReactNode
 	canRun: boolean
@@ -301,16 +299,17 @@ function SelectedReport({
 	if (active && report?.revision === 0) return null
 	if (selectedId && query.isPending) return <Skeleton className="h-40 w-full" />
 	if (query.isError) return <ProblemAlert error={query.error} onRetry={() => void query.refetch()} />
-	if (report && matching)
+	if (report)
 		return (
 			<ReportBody report={report} canRun={canRun} actions={actions} search={search} onSearchChange={onSearchChange} />
 		)
 	if (active) return null
+	const description = canRun ? t("analysis.emptyDescription") : t("analysis.emptyReadOnly")
 	return (
 		<EmptyState
 			icon={ChartNoAxesCombined}
 			title={t("analysis.emptyTitle")}
-			description={canRun ? t("analysis.emptyDescription") : t("analysis.emptyReadOnly")}
+			description={description}
 			actions={runButton}
 		/>
 	)
@@ -441,7 +440,8 @@ function AgentAnalysis({
 	const { t } = useTranslation()
 	const { language } = useLanguage()
 	const period: `${StatsDays}` = `${search.days ?? DEFAULT_STATS_DAYS}`
-	const { history, firstPage, latestAttempt } = useReportHistory(agentId, period, search.historyPage ?? 1)
+	const historyPage = search.historyPage ?? 1
+	const { history, firstPage, latestAttempt } = useReportHistory(agentId, period, historyPage)
 	const data = history.data?.data
 	const { selectedId, selectedQuery, report } = useSelectedReport({
 		search,
@@ -450,7 +450,7 @@ function AgentAnalysis({
 		data,
 		latestAttempt,
 	})
-	const matching = report?.agentId === agentId && report?.period === period
+	const matchingReport = report?.agentId === agentId && report?.period === period ? report : undefined
 	const actions = useAnalysisRun()
 	function selectReport(id: string) {
 		onSearchChange({ ...search, agent: agentId, report: id, findingsPage: undefined, questionsPage: undefined })
@@ -458,22 +458,21 @@ function AgentAnalysis({
 	function selectHistoryPage(page: number) {
 		onSearchChange({ ...search, agent: agentId, historyPage: page > 1 ? page : undefined })
 	}
+	function reportCreated(result: { data: GetAnalysisReport200 }) {
+		if (report && report.revision > 0) return
+		onSearchChange({
+			...search,
+			agent: agentId,
+			report: result.data.report.id,
+			historyPage: undefined,
+			findingsPage: undefined,
+			questionsPage: undefined,
+		})
+	}
 	function run() {
 		actions.create.mutate(
 			{ agentId, data: { period, language, requestId: crypto.randomUUID() } },
-			{
-				onSuccess: (result) => {
-					if (!report || report.revision === 0)
-						onSearchChange({
-							...search,
-							agent: agentId,
-							report: result.data.report.id,
-							historyPage: undefined,
-							findingsPage: undefined,
-							questionsPage: undefined,
-						})
-				},
-			},
+			{ onSuccess: reportCreated },
 		)
 	}
 	const runButton = canRun ? (
@@ -492,8 +491,8 @@ function AgentAnalysis({
 			{canRun && <ProviderNoticeBanner />}
 			<ReportHistory
 				data={data}
-				report={matching ? report : undefined}
-				page={search.historyPage ?? 1}
+				report={matchingReport}
+				page={historyPage}
 				onSelect={selectReport}
 				onPageChange={selectHistoryPage}
 			/>
@@ -502,9 +501,8 @@ function AgentAnalysis({
 			<NewReportNotice latest={data?.latest} report={report} onSelect={selectReport} />
 			<SelectedReport
 				query={selectedQuery}
-				report={report}
+				report={matchingReport}
 				selectedId={selectedId}
-				matching={matching}
 				active={!!data?.active}
 				runButton={runButton}
 				canRun={canRun}
