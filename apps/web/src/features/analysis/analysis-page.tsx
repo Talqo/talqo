@@ -464,7 +464,14 @@ function AgentAnalysis({
 			{
 				onSuccess: (result) => {
 					if (!report || report.revision === 0)
-						onSearchChange({ ...search, agent: agentId, report: result.data.report.id, historyPage: undefined })
+						onSearchChange({
+							...search,
+							agent: agentId,
+							report: result.data.report.id,
+							historyPage: undefined,
+							findingsPage: undefined,
+							questionsPage: undefined,
+						})
 				},
 			},
 		)

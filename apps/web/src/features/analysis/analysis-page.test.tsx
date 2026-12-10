@@ -290,6 +290,25 @@ test("replaces a failed report with a new run and shows only the new failure", a
 	expect(harness.host.textContent?.split(t("analysis.failed"))).toHaveLength(2)
 })
 
+test("starts replacement report results on their first pages", async () => {
+	reports = [savedReport({ status: "failed", error: "provider_failed", revision: 0 })]
+	await renderPage({ agent: AGENT, report: REPORT, findingsPage: 3, questionsPage: 4, historyPage: 2 })
+	await act(async () => button(t("analysis.run")).click())
+	await settled()
+	const attempt = reports[0]
+	if (!attempt) throw new Error("Missing new report")
+	reports[0] = { ...attempt, status: "ready", stage: "finished", revision: 1 }
+	await refreshHistory()
+	const pages = requests
+		.map((request) => new URL(request.url, "http://localhost"))
+		.filter((url) => url.pathname === `/api/analysis/reports/${attempt.id}/items`)
+		.map((url) => [url.searchParams.get("kind"), url.searchParams.get("page")])
+	expect(pages).toEqual([
+		["finding", "1"],
+		["question", "1"],
+	])
+})
+
 test("does not stack a newer failure onto an older failed report", async () => {
 	const attempt = savedReport({
 		id: "33333333-3333-4333-8333-333333333333",
