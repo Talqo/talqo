@@ -9,6 +9,24 @@ import { ADMIN, openDashboard } from "./log-in"
 
 const REPORT_READY_TIMEOUT_MS = 15_000
 
+test("seeded analysis opens with saved findings and links to the original customer conversations", async ({ page }) => {
+	const createRequests: Array<string> = []
+	page.on("request", (request) => {
+		if (request.method() === "POST" && request.url().endsWith("/reports")) createRequests.push(request.url())
+	})
+	await openDashboard(page, ADMIN, "/dashboard/analysis?agent=11111111-1111-4111-8111-111111111111")
+	const findings = page.getByRole("region", { name: web("analysis.findings"), exact: true })
+	const questions = page.getByRole("region", { name: web("analysis.questions"), exact: true })
+	await expect(findings.getByRole("listitem")).toHaveCount(3)
+	await expect(questions.getByRole("listitem")).toHaveCount(3)
+	await findings.getByRole("button", { name: /Shipping prices are left unanswered/ }).click()
+	await findings.getByRole("link", { name: web("analysis.openConversation") }).click()
+	await expect(page).toHaveURL(/\/dashboard\/conversations\//)
+	await expect(page.getByRole("heading", { name: "How much does shipping cost?", exact: true })).toBeVisible()
+	await expect(page.getByRole("list").getByText("How much does shipping cost?", { exact: true })).toBeVisible()
+	expect(createRequests).toHaveLength(0)
+})
+
 async function expectRunPlacement(page: Page, mobile = false) {
 	const [run, range, history] = await Promise.all([
 		page.getByRole("button", { name: web("analysis.run"), exact: true }).boundingBox(),

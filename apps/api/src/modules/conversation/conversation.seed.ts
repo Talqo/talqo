@@ -3,6 +3,7 @@ import { estimateTokens } from "@/modules/usage/usage.service.ts"
 import { like } from "drizzle-orm"
 
 import type { MessagePart } from "./conversation.messages.ts"
+import type { AnalysisSourceBatch } from "./conversation.service.ts"
 
 import { conversation, generationAttempt, type GenerationAttemptOutcome, message } from "./conversation.schema.ts"
 
@@ -758,6 +759,42 @@ const TRANSCRIPTS: Array<TranscriptConversation> = [
 			},
 		],
 	},
+	{
+		startedHoursAgo: 4,
+		turns: [
+			{ question: "How much does shipping cost?", answer: "Delivery takes 3–5 business days.", outcome: "completed" },
+			{
+				question: "Can I return an opened mug?",
+				answer: "Returns may be possible, depending on the circumstances.",
+				outcome: "completed",
+			},
+			{
+				question: "Please add downloadable invoices.",
+				answer: "I have noted your request for downloadable invoices.",
+				outcome: "completed",
+			},
+		],
+	},
+	{
+		startedHoursAgo: 2,
+		turns: [
+			{
+				question: "What is the shipping fee?",
+				answer: "Your order usually arrives within 3–5 business days.",
+				outcome: "completed",
+			},
+			{
+				question: "Are opened mugs eligible for returns?",
+				answer: "It depends on the situation. Some returns can be accepted.",
+				outcome: "completed",
+			},
+			{
+				question: "Could you let me download my invoices?",
+				answer: "Thank you for suggesting invoice downloads.",
+				outcome: "completed",
+			},
+		],
+	},
 ]
 
 /** Deterministic UUIDv4s, so re-seeding finds the same rows instead of duplicating them. */
@@ -768,9 +805,9 @@ function seedId(kind: string, index: number): string {
 export function transcriptRows(now: number) {
 	let attemptCount = 0
 	let messageCount = 0
-	const conversations: Array<typeof conversation.$inferInsert> = []
+	const conversations: Array<typeof conversation.$inferInsert & { referenceId: string }> = []
 	const attempts: Array<typeof generationAttempt.$inferInsert> = []
-	const messages: Array<typeof message.$inferInsert> = []
+	const messages: Array<typeof message.$inferInsert & { parts: Array<MessagePart> }> = []
 	const usages: Array<SeededAttempt> = []
 	for (const [index, seeded] of TRANSCRIPTS.entries()) {
 		const conversationId = seedId("66666666", index)
@@ -863,7 +900,7 @@ export function transcriptRows(now: number) {
 	return { attempts, conversations, messages, usages }
 }
 
-async function seedTranscripts(now: number): Promise<Array<SeededAttempt>> {
+async function seedTranscripts(now: number) {
 	const rows = transcriptRows(now)
 	await db.transaction(async (tx) => {
 		await tx.delete(conversation).where(like(conversation.id, "66666666-%"))
@@ -871,12 +908,26 @@ async function seedTranscripts(now: number): Promise<Array<SeededAttempt>> {
 		await tx.insert(generationAttempt).values(rows.attempts)
 		await tx.insert(message).values(rows.messages)
 	})
-	return rows.usages
+	const analysisSources: AnalysisSourceBatch = {
+		conversations: rows.conversations.map((source) => ({
+			id: source.id,
+			referenceId: source.referenceId,
+			messages: rows.messages
+				.filter((row) => row.conversationId === source.id)
+				.map((row) => ({
+					id: row.id,
+					role: row.role,
+					outcome: row.outcome,
+					text: row.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n"),
+				})),
+		})),
+	}
+	return { attempts: rows.usages, analysisSources }
 }
 
-export async function seed(): Promise<Array<SeededAttempt>> {
+export async function seed() {
 	const now = Date.now()
-	const transcriptAttempts = await seedTranscripts(now)
+	const transcripts = await seedTranscripts(now)
 	const trafficAttempts = await seedTraffic(new Date(now))
-	return [...transcriptAttempts, ...trafficAttempts]
+	return { attempts: [...transcripts.attempts, ...trafficAttempts], analysisSources: transcripts.analysisSources }
 }

@@ -1,4 +1,5 @@
 import { sql } from "@/db/client.ts"
+import { seed } from "@/db/seed.ts"
 import * as agent from "@/modules/agent/agent.service.ts"
 import * as provider from "@/modules/ai-provider/ai-provider.service.ts"
 import * as conversation from "@/modules/conversation/conversation.service.ts"
@@ -46,6 +47,50 @@ beforeEach(async () => {
 })
 afterEach(async () => {
 	for (const server of servers.splice(0)) await server.stop(true)
+})
+
+it("seeds a saved report with repeatable memberships and evidence from seeded conversations", async () => {
+	const previous = Bun.env.TALQO_ALLOW_INSECURE_SEED
+	Bun.env.TALQO_ALLOW_INSECURE_SEED = "true"
+	try {
+		const actorId = await testAdminId()
+		const input = { agentId: "11111111-1111-4111-8111-111111111111", period: "30" as const, page: 1 }
+		await seed()
+		const first = await service.listReports(input, actorId)
+		expect(first.total).toBe(1)
+		const report = first.latest
+		if (!report) throw new Error("Missing seeded report")
+		expect(report).toMatchObject({ status: "ready", revision: 1, empty: false, retryable: false })
+		for (const kind of ["finding", "question"] as const) {
+			const page = await service.listItems(report.id, kind, 1, actorId)
+			expect(page.total).toBe(3)
+			expect(page.items.map((item) => item.chatCount)).toEqual([2, 2, 2])
+			if (kind === "finding")
+				expect(new Set(page.items.map((item) => item.category))).toEqual(
+					new Set(["no_answer", "unclear_answer", "customer_request"]),
+				)
+			for (const item of page.items) {
+				const evidence = await service.itemEvidence(report.id, item.id, actorId)
+				expect(evidence.examples).toHaveLength(2)
+				for (const example of evidence.examples) {
+					const source = await conversation.getConversationTranscript(example.conversationId, actorId)
+					expect(source.agentId).toBe(input.agentId)
+					const text = JSON.stringify(source.messages)
+					for (const message of example.messages) expect(text).toContain(message.quote)
+				}
+			}
+		}
+		await seed()
+		const again = await service.listReports(input, actorId)
+		expect(again.total).toBe(1)
+		expect(again.latest?.id).toBe(report.id)
+		expect((await service.listItems(report.id, "question", 1, actorId)).items.map((item) => item.chatCount)).toEqual([
+			2, 2, 2,
+		])
+	} finally {
+		if (previous === undefined) delete Bun.env.TALQO_ALLOW_INSECURE_SEED
+		else Bun.env.TALQO_ALLOW_INSECURE_SEED = previous
+	}
 })
 
 function controlledProvider() {
