@@ -41,10 +41,7 @@ export async function prepareAnalysisModels() {
 	])
 	return { extraction, text, embedding, pipelineVersion: PIPELINE_VERSION }
 }
-export function compatibleModels(
-	report: repository.StoredReport,
-	models: Awaited<ReturnType<typeof prepareAnalysisModels>>,
-) {
+export function compatibleModels(report: repository.StoredReport, models: AnalysisModels) {
 	return (
 		report.extractionKey === models.extraction.key &&
 		report.textKey === models.text.key &&
@@ -212,7 +209,8 @@ export async function processReport(report: repository.StoredReport) {
 				if (result.finishReason !== "stop") throw new OutputLimitError()
 				return result.text
 			} catch (error) {
-				await usage.recordAnalysisUsage({ ...call, outcome: signal.aborted ? "cancelled" : "failed" })
+				if (!(error instanceof OutputLimitError))
+					await usage.recordAnalysisUsage({ ...call, outcome: signal.aborted ? "cancelled" : "failed" })
 				throw error
 			}
 		}
@@ -256,12 +254,12 @@ export async function processReport(report: repository.StoredReport) {
 				const normalized = need.text.normalize("NFC").trim().replaceAll(/\s+/g, " ")
 				const embeddingKey = key([normalized, models.embedding.identity, PIPELINE_VERSION])
 				if (await repository.cachedEmbedding(report.agentId, embeddingKey)) {
-					await repository.saveEmbedding(job, { itemId: need.id, agentId: report.agentId, key: embeddingKey })
+					await repository.saveEmbedding(job, { itemId: need.id, key: embeddingKey })
 					return
 				}
 				const vector = await requestEmbedding(models.embedding, normalized, report, signal)
 				validateEmbedding(vector)
-				await repository.saveEmbedding(job, { itemId: need.id, agentId: report.agentId, key: embeddingKey, vector })
+				await repository.saveEmbedding(job, { itemId: need.id, key: embeddingKey, vector })
 			} catch (error) {
 				if (interrupted(error, signal)) throw error
 				const failed = failure(error)
