@@ -1,7 +1,8 @@
 import type { SupportedLanguage } from "@talqo/shared"
 
-import type { FindingCategory } from "./analysis.extraction.ts"
-
+export const FINDING_CATEGORIES = ["no_answer", "unclear_answer", "customer_request"] as const
+export type FindingCategory = (typeof FINDING_CATEGORIES)[number]
+export const ACTIVE_REPORT_STATUSES = ["queued", "running"] as const
 export const REPORT_STATUSES = ["queued", "running", "ready", "incomplete", "failed", "cancelled"] as const
 export const REPORT_STAGES = ["snapshot", "extraction", "grouping", "synthesis", "finished"] as const
 export const ANALYSIS_PERIODS = ["7", "30", "183", "365", "all"] as const

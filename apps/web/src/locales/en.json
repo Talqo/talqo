@@ -263,7 +263,6 @@
 	},
 	"analysis": {
 		"agent": "Agent",
-		"agentLabel": "Agent",
 		"allTimeUntil": "All time to {{until}}",
 		"cancel": "Cancel analysis",
 		"cancelled": "Analysis cancelled. Saved work has been kept.",

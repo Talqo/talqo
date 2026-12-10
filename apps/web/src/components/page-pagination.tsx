@@ -11,11 +11,11 @@ export function PagePagination({
 	page: number
 	pageCount: number
 	onPageChange: (page: number) => void
-	label?: string
+	label: string
 }) {
 	const { t } = useTranslation()
 	return (
-		<nav aria-label={label ?? t("conversations.pagination")} className="flex items-center justify-between gap-2">
+		<nav aria-label={label} className="flex items-center justify-between gap-2">
 			<Button variant="outline" onClick={() => onPageChange(page - 1)} disabled={page <= 1}>
 				<ChevronLeft className="size-4" aria-hidden="true" />
 				{t("conversations.previousPage")}

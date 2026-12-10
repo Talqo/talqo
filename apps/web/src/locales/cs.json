@@ -267,7 +267,6 @@
 	},
 	"analysis": {
 		"agent": "Agent",
-		"agentLabel": "Agent",
 		"allTimeUntil": "Celé období do {{until}}",
 		"cancel": "Zrušit analýzu",
 		"cancelled": "Analýza byla zrušena. Uložená práce zůstala zachována.",
