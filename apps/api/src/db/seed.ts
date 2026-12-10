@@ -26,6 +26,7 @@ export async function seed(): Promise<void> {
 	await roles.seedAgentAccess(agent.SEED_AGENT_IDS)
 	await embed.seed()
 	await mcp.seed()
+	await analysis.clear()
 	const conversations = await conversation.seed()
 	await usage.seed(conversations.attempts)
 	await analysis.seed(conversations.analysisSources)

@@ -124,6 +124,10 @@ async function seedSource(tx: Transaction, source: Source) {
 	await seedExtractionItems(tx, source, extractionId)
 }
 
+export async function clear(): Promise<void> {
+	await db.delete(schema.analysisReport).where(eq(schema.analysisReport.id, REPORT_ID))
+}
+
 export async function seed(captured: AnalysisSourceBatch, now = new Date()): Promise<void> {
 	const sources = captured.conversations.filter((source) =>
 		source.messages.some((message) => ITEMS.some((item) => item.questions.includes(message.text))),
