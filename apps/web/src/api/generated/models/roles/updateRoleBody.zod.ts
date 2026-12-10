@@ -14,7 +14,7 @@ export const updateRoleBodyPermissionsMax = 5;
 
 export const UpdateRoleBody = zod.object({
   "name": zod.string().min(updateRoleBodyNameMin).max(updateRoleBodyNameMax),
-  "permissions": zod.array(zod.enum(['users:read', 'users:manage', 'roles:manage', 'ai_provider:manage', 'agents:create'])).max(updateRoleBodyPermissionsMax)
+  "permissions": zod.array(zod.enum(['users:read', 'users:manage', 'roles:manage', 'ai_provider:manage', 'agents:manage_all'])).max(updateRoleBodyPermissionsMax)
 })
 
 export type UpdateRoleBody = zod.input<typeof UpdateRoleBody>;

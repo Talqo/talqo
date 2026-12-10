@@ -18,7 +18,7 @@ export const GRANTABLE_PERMISSIONS = [
 	"users:manage",
 	"roles:manage",
 	"ai_provider:manage",
-	"agents:create",
+	"agents:manage_all",
 ] as const
 export const AGENT_PERMISSIONS = [
 	"stats:read",
@@ -39,7 +39,7 @@ export const Permission = {
 	UsersManage: "users:manage",
 	RolesManage: "roles:manage",
 	AiProviderManage: "ai_provider:manage",
-	AgentsCreate: "agents:create",
+	AgentsManageAll: "agents:manage_all",
 } as const satisfies Record<string, Permission>
 
 export const AgentPermission = {
@@ -210,7 +210,7 @@ export async function listAgentPermissions(userId: string, agentId: string): Pro
 
 export async function agentPermissionsById(userId: string): Promise<Map<string, Array<AgentPermission>> | "all"> {
 	const held = await listEffectivePermissions(userId)
-	if (held.includes(Permission.Admin) || held.includes(Permission.AgentsCreate)) return "all"
+	if (held.includes(Permission.Admin) || held.includes(Permission.AgentsManageAll)) return "all"
 	const rows = await repo.findAgentPermissionsForUsers([userId])
 	return new Map(
 		[...Map.groupBy(rows, (row) => row.agentId)].map(([agentId, grants]) => [
@@ -284,6 +284,8 @@ export async function setRoleAgentAccess(
 		await managementPermissions(actorId, Permission.RolesManage)
 		await requireAgentPermission(actorId, agentId, AgentPermission.AgentRead)
 		await requireRole(roleId)
+		if ((await permissionsOfRoles([roleId])).includes(Permission.AgentsManageAll))
+			throw new InvalidRoleInputError("Roles with agents:manage_all already have access to every agent")
 		const before = effectiveAgentPermissions(
 			(await repo.findRoleAgentPermissions(roleId, agentId)).map(({ permission }) => permission),
 		)
@@ -542,7 +544,7 @@ export async function listUsersWithAccess(actorId: string): Promise<Array<UserWi
 	const held = effectivePermissions(sourcesByUser.get(actorId) ?? [])
 	const scoped = await repo.findAgentPermissionsForUsers([...new Set([...userIds, actorId])])
 	const ownScoped =
-		held.includes(Permission.Admin) || held.includes(Permission.AgentsCreate)
+		held.includes(Permission.Admin) || held.includes(Permission.AgentsManageAll)
 			? "all"
 			: new Map(
 					[

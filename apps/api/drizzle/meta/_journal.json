@@ -141,13 +141,6 @@
 			"when": 1797109810029,
 			"tag": "0019_launcher-size",
 			"breakpoints": true
-		},
-		{
-			"idx": 20,
-			"version": "7",
-			"when": 1797673541809,
-			"tag": "0020_minor_lady_vermin",
-			"breakpoints": true
 		}
 	]
 }

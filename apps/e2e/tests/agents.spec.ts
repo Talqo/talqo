@@ -89,17 +89,17 @@ test("manager creates, configures, and deletes an agent through the real API", a
 	}
 })
 
-test("an Agent Manager creates and configures a new agent", async ({ page }) => {
+test("an operator with full agent access creates and configures a new agent", async ({ page }) => {
 	const manager = { username: crypto.randomUUID().replaceAll("-", ""), password: "agent-manager-password" }
 	await createInvitedMember(page.request, manager)
 	const user = await findInvitedUser(page.request, manager.username)
-	assert(user, "Invited Agent Manager is missing")
-	const rolesResponse = await page.request.get("/api/roles")
-	await expect(rolesResponse).toBeOK()
-	const { roles } = (await rolesResponse.json()) as { roles: Array<{ id: string; name: string }> }
-	const agentManager = roles.find(({ name }) => name === "Agent Manager")
-	assert(agentManager, "Agent Manager role is missing")
-	await expect(await page.request.put(`/api/users/${user.id}/roles`, { data: { roleIds: [agentManager.id] } })).toBeOK()
+	assert(user, "Invited agent manager is missing")
+	const roleResponse = await page.request.post("/api/roles", {
+		data: { name: `Agent managers ${crypto.randomUUID()}`, permissions: ["agents:manage_all"] },
+	})
+	await expect(roleResponse).toBeOK()
+	const roleId = ((await roleResponse.json()) as { role: { id: string } }).role.id
+	await expect(await page.request.put(`/api/users/${user.id}/roles`, { data: { roleIds: [roleId] } })).toBeOK()
 
 	await logIn(page, manager)
 	await expect(page).toHaveURL("/dashboard")
@@ -107,13 +107,14 @@ test("an Agent Manager creates and configures a new agent", async ({ page }) => 
 	await expect(page).toHaveURL("/dashboard/agents")
 	await expect(page.getByRole("link", { name: /Product Advisor/ })).toBeVisible()
 	const createdAgentId = await createAgent(page)
-	await page.getByLabel(web("agentFields.name")).fill(`Created by Agent Manager ${crypto.randomUUID()}`)
+	await page.getByLabel(web("agentFields.name")).fill(`Created by agent manager ${crypto.randomUUID()}`)
 	await page.getByRole("button", { name: web("agentConfig.save") }).click()
 	await expect(page.getByText(web("agentConfig.saved"))).toBeVisible()
 
 	await expect(await page.request.post("/api/auth/login", { data: ADMIN })).toBeOK()
 	await expect(await page.request.delete(`/api/agents/${createdAgentId}`)).toBeOK()
 	await expect(await page.request.delete(`/api/users/${user.id}`)).toBeOK()
+	await expect(await page.request.delete(`/api/roles/${roleId}`)).toBeOK()
 })
 
 test("a read-only operator can inspect agents but finds no management controls", async ({ page, agent }) => {

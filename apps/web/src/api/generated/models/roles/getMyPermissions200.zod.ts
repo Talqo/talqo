@@ -7,7 +7,7 @@
 import * as zod from 'zod';
 
 export const GetMyPermissions200 = zod.object({
-  "permissions": zod.array(zod.enum(['admin', 'users:read', 'users:manage', 'roles:manage', 'ai_provider:manage', 'agents:create']))
+  "permissions": zod.array(zod.enum(['admin', 'users:read', 'users:manage', 'roles:manage', 'ai_provider:manage', 'agents:manage_all']))
 })
 
 export type GetMyPermissions200 = zod.input<typeof GetMyPermissions200>;

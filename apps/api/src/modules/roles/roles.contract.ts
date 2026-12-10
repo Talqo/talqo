@@ -415,6 +415,7 @@ export const removeRoleAgentAccessRoute = createRoute({
 	request: { params: roleAgentParamsSchema },
 	responses: {
 		204: noContentResponse,
+		400: invalidRequest,
 		401: authRequired,
 		403: targetForbidden,
 		404: problemResponse([PROBLEM_CODES.AGENT_NOT_FOUND, PROBLEM_CODES.ROLE_NOT_FOUND]),

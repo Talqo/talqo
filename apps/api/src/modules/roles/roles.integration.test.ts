@@ -171,9 +171,9 @@ describe("agent-scoped access", () => {
 		expect(await service.listAgentPermissions(operator.id, created.id)).toEqual([])
 	})
 
-	it("gives creators full access without stored grants and revokes it with the global permission", async () => {
+	it("gives managers full access without stored grants and revokes it with the global permission", async () => {
 		const { admin, a, b, role, operator } = await agentAccessFixture()
-		await service.updateRole(role.id, { name: role.name, permissions: ["agents:create"] }, admin)
+		await service.updateRole(role.id, { name: role.name, permissions: ["agents:manage_all"] }, admin)
 		const created = await agents.createAgent({ name: "Created later", systemPrompt: "Private", wordBlacklist: [] })
 		const fullAccess = [...service.AGENT_PERMISSIONS]
 
@@ -192,6 +192,18 @@ describe("agent-scoped access", () => {
 			[],
 		])
 		expect(await service.agentScope(operator.id)).toEqual([])
+	})
+
+	it("rejects per-agent configuration for roles with full agent access", async () => {
+		const { admin, a, role } = await agentAccessFixture()
+		await service.updateRole(role.id, { name: role.name, permissions: ["agents:manage_all"] }, admin)
+		const { token } = await identity.createSession(admin)
+		const cookie = `${identity.SESSION_COOKIE}=${token}`
+		const path = `/roles/${role.id}/agents/${a.id}`
+
+		await expectCode(await call(cookie, "PUT", path, { permissions: ["agents:read"] }), 400, "invalid-request")
+		await expectCode(await call(cookie, "DELETE", path), 400, "invalid-request")
+		expect(await repo.findAgentPermissionsOfRoles([role.id])).toEqual([])
 	})
 
 	it("discovers names without exposing configuration and denies nested resources on another agent", async () => {
@@ -863,7 +875,6 @@ describe("role management", () => {
 		const roles = await service.listRoles()
 		expect(roles.map(({ name, permissions }) => ({ name, permissions }))).toEqual([
 			{ name: "Agent editors", permissions: [] },
-			{ name: "Agent Manager", permissions: ["agents:create"] },
 			{ name: "Support", permissions: [] },
 			{ name: "Team managers", permissions: ["users:manage", "roles:manage"] },
 		])
@@ -875,7 +886,7 @@ describe("role management", () => {
 		expect(await service.listEffectivePermissions(member.id)).toEqual([])
 		await updateRole(support.id, { name: "Helpdesk", permissions: [] })
 		await seed.seed()
-		expect(await service.listRoles()).toHaveLength(4)
+		expect(await service.listRoles()).toHaveLength(3)
 		expect((await service.listRoles()).find(({ id }) => id === support.id)).toMatchObject({
 			name: "Helpdesk",
 			permissions: [],
@@ -949,7 +960,7 @@ describe("role management", () => {
 			{ permission: "users:manage", implies: ["users:read"] },
 			{ permission: "roles:manage", implies: ["users:read"] },
 			{ permission: "ai_provider:manage", implies: [] },
-			{ permission: "agents:create", implies: [] },
+			{ permission: "agents:manage_all", implies: [] },
 		])
 	})
 })
@@ -1218,9 +1229,9 @@ describe("user management routes", () => {
 		expect((await call(manager.cookie, "DELETE", `/users/${target.userId}`)).status).toBe(204)
 	})
 
-	it("lets agent creators manage users who hold explicit per-agent grants", async () => {
+	it("lets agent managers manage users who hold explicit per-agent grants", async () => {
 		const agent = await agents.createAgent({ name: "Managed agent", systemPrompt: "Prompt", wordBlacklist: [] })
-		const manager = await memberWith(["users:manage", "agents:create"])
+		const manager = await memberWith(["users:manage", "agents:manage_all"])
 		const target = await createMember()
 		await giveRole(target.id, ["agents:manage"], [agent.id])
 

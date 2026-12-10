@@ -51,7 +51,7 @@ function permissionState(query: PermissionQuery): "pending" | "error" | undefine
 }
 
 export function hasFullAgentAccess(permissions: ReadonlyArray<string>): boolean {
-	return permissions.includes("admin") || permissions.includes("agents:create")
+	return permissions.includes("admin") || permissions.includes("agents:manage_all")
 }
 
 function hasPermission(query: PermissionQuery, required: Permission): boolean {
