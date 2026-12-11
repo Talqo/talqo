@@ -80,8 +80,9 @@ describe("conversation seed traffic", () => {
 			expect(conversation.revision).toBe(attemptsByConversation.get(conversation.id) ?? 0)
 			expect(conversation.latestCompletedMessageId).not.toBeNull()
 		}
+		const attempts = new Map(rows.attempts.map((row) => [row.id, row]))
 		for (const usage of rows.usages) {
-			const attempt = rows.attempts.find((row) => row.id === usage.generationAttemptId)
+			const attempt = attempts.get(usage.generationAttemptId)
 			expect(attempt).toMatchObject({
 				conversationId: usage.conversationId,
 				updatedAt: usage.createdAt,
