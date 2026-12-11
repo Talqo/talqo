@@ -1,5 +1,5 @@
 {
-	"id": "16ad7d2c-3a35-40fd-814e-95197bb7a63c",
+	"id": "8abd1be2-3bd4-428e-8dd7-e03c8ace6033",
 	"prevId": "c603af4d-dfef-4cd4-a2e6-06df8bb6610f",
 	"version": "7",
 	"dialect": "postgresql",
@@ -1763,12 +1763,6 @@
 					"primaryKey": false,
 					"notNull": false
 				},
-				"estimated_input_tokens": {
-					"name": "estimated_input_tokens",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": true
-				},
 				"status": {
 					"name": "status",
 					"type": "generation_attempt_status",
@@ -1824,24 +1818,6 @@
 					"name": "final_outcome",
 					"type": "generation_attempt_final_outcome",
 					"typeSchema": "public",
-					"primaryKey": false,
-					"notNull": false
-				},
-				"usage_input_tokens": {
-					"name": "usage_input_tokens",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": false
-				},
-				"usage_output_tokens": {
-					"name": "usage_output_tokens",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": false
-				},
-				"usage_recorded_at": {
-					"name": "usage_recorded_at",
-					"type": "timestamp with time zone",
 					"primaryKey": false,
 					"notNull": false
 				},
@@ -1939,27 +1915,6 @@
 					"concurrently": false,
 					"method": "btree",
 					"with": {}
-				},
-				"generation_attempt_usage_pending_idx": {
-					"name": "generation_attempt_usage_pending_idx",
-					"columns": [
-						{
-							"expression": "provider_invoked",
-							"isExpression": false,
-							"asc": true,
-							"nulls": "last"
-						},
-						{
-							"expression": "usage_recorded_at",
-							"isExpression": false,
-							"asc": true,
-							"nulls": "last"
-						}
-					],
-					"isUnique": false,
-					"concurrently": false,
-					"method": "btree",
-					"with": {}
 				}
 			},
 			"foreignKeys": {
@@ -1976,12 +1931,7 @@
 			"compositePrimaryKeys": {},
 			"uniqueConstraints": {},
 			"policies": {},
-			"checkConstraints": {
-				"generation_attempt_usage_candidate_pair_check": {
-					"name": "generation_attempt_usage_candidate_pair_check",
-					"value": "(\"generation_attempt\".\"usage_input_tokens\" IS NULL) = (\"generation_attempt\".\"usage_output_tokens\" IS NULL)"
-				}
-			},
+			"checkConstraints": {},
 			"isRLSEnabled": false
 		},
 		"public.message": {
@@ -3271,18 +3221,24 @@
 			"checkConstraints": {},
 			"isRLSEnabled": false
 		},
-		"public.analysis_usage_record": {
-			"name": "analysis_usage_record",
+		"public.usage_record": {
+			"name": "usage_record",
 			"schema": "",
 			"columns": {
+				"generation_attempt_id": {
+					"name": "generation_attempt_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
 				"id": {
 					"name": "id",
 					"type": "text",
 					"primaryKey": true,
 					"notNull": true
 				},
-				"report_id": {
-					"name": "report_id",
+				"purpose": {
+					"name": "purpose",
 					"type": "text",
 					"primaryKey": false,
 					"notNull": true
@@ -3291,13 +3247,25 @@
 					"name": "agent_id",
 					"type": "text",
 					"primaryKey": false,
-					"notNull": true
+					"notNull": false
+				},
+				"conversation_id": {
+					"name": "conversation_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"report_id": {
+					"name": "report_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
 				},
 				"stage": {
 					"name": "stage",
 					"type": "text",
 					"primaryKey": false,
-					"notNull": true
+					"notNull": false
 				},
 				"provider": {
 					"name": "provider",
@@ -3344,109 +3312,6 @@
 				}
 			},
 			"indexes": {
-				"analysis_usage_record_agent_idx": {
-					"name": "analysis_usage_record_agent_idx",
-					"columns": [
-						{
-							"expression": "agent_id",
-							"isExpression": false,
-							"asc": true,
-							"nulls": "last"
-						}
-					],
-					"isUnique": false,
-					"concurrently": false,
-					"method": "btree",
-					"with": {}
-				}
-			},
-			"foreignKeys": {
-				"analysis_usage_record_report_id_analysis_report_id_fk": {
-					"name": "analysis_usage_record_report_id_analysis_report_id_fk",
-					"tableFrom": "analysis_usage_record",
-					"tableTo": "analysis_report",
-					"columnsFrom": ["report_id"],
-					"columnsTo": ["id"],
-					"onDelete": "cascade",
-					"onUpdate": "no action"
-				},
-				"analysis_usage_record_agent_id_agent_id_fk": {
-					"name": "analysis_usage_record_agent_id_agent_id_fk",
-					"tableFrom": "analysis_usage_record",
-					"tableTo": "agent",
-					"columnsFrom": ["agent_id"],
-					"columnsTo": ["id"],
-					"onDelete": "cascade",
-					"onUpdate": "no action"
-				}
-			},
-			"compositePrimaryKeys": {},
-			"uniqueConstraints": {},
-			"policies": {},
-			"checkConstraints": {},
-			"isRLSEnabled": false
-		},
-		"public.usage_record": {
-			"name": "usage_record",
-			"schema": "",
-			"columns": {
-				"generation_attempt_id": {
-					"name": "generation_attempt_id",
-					"type": "text",
-					"primaryKey": true,
-					"notNull": true
-				},
-				"agent_id": {
-					"name": "agent_id",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": true
-				},
-				"conversation_id": {
-					"name": "conversation_id",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": true
-				},
-				"provider": {
-					"name": "provider",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": true
-				},
-				"model": {
-					"name": "model",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": true
-				},
-				"outcome": {
-					"name": "outcome",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": true
-				},
-				"input_tokens": {
-					"name": "input_tokens",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": true
-				},
-				"output_tokens": {
-					"name": "output_tokens",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": true
-				},
-				"created_at": {
-					"name": "created_at",
-					"type": "timestamp with time zone",
-					"primaryKey": false,
-					"notNull": true,
-					"default": "now()"
-				}
-			},
-			"indexes": {
 				"usage_record_agent_id_idx": {
 					"name": "usage_record_agent_id_idx",
 					"columns": [
@@ -3467,6 +3332,36 @@
 					"columns": [
 						{
 							"expression": "conversation_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"usage_record_generation_attempt_id_idx": {
+					"name": "usage_record_generation_attempt_id_idx",
+					"columns": [
+						{
+							"expression": "generation_attempt_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"usage_record_report_id_idx": {
+					"name": "usage_record_report_id_idx",
+					"columns": [
+						{
+							"expression": "report_id",
 							"isExpression": false,
 							"asc": true,
 							"nulls": "last"
@@ -3526,12 +3421,26 @@
 					"columnsTo": ["id"],
 					"onDelete": "cascade",
 					"onUpdate": "no action"
+				},
+				"usage_record_report_id_analysis_report_id_fk": {
+					"name": "usage_record_report_id_analysis_report_id_fk",
+					"tableFrom": "usage_record",
+					"tableTo": "analysis_report",
+					"columnsFrom": ["report_id"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
 				}
 			},
 			"compositePrimaryKeys": {},
 			"uniqueConstraints": {},
 			"policies": {},
-			"checkConstraints": {},
+			"checkConstraints": {
+				"usage_record_attribution_check": {
+					"name": "usage_record_attribution_check",
+					"value": "(\n\t\t\t\t(\"usage_record\".\"purpose\" = 'chat' AND \"usage_record\".\"agent_id\" IS NOT NULL AND \"usage_record\".\"conversation_id\" IS NOT NULL AND \"usage_record\".\"generation_attempt_id\" IS NOT NULL AND \"usage_record\".\"report_id\" IS NULL AND \"usage_record\".\"stage\" IS NULL)\n\t\t\t\tOR (\"usage_record\".\"purpose\" = 'analysis' AND \"usage_record\".\"agent_id\" IS NOT NULL AND \"usage_record\".\"report_id\" IS NOT NULL AND \"usage_record\".\"stage\" IS NOT NULL AND \"usage_record\".\"conversation_id\" IS NULL AND \"usage_record\".\"generation_attempt_id\" IS NULL)\n\t\t\t\tOR (\"usage_record\".\"purpose\" = 'knowledge-base' AND \"usage_record\".\"agent_id\" IS NOT NULL AND \"usage_record\".\"stage\" IN ('ingestion', 'retrieval') AND \"usage_record\".\"stage\" IS NOT NULL AND \"usage_record\".\"report_id\" IS NULL AND \"usage_record\".\"conversation_id\" IS NULL AND \"usage_record\".\"generation_attempt_id\" IS NULL)\n\t\t\t\tOR (\"usage_record\".\"purpose\" = 'configuration' AND \"usage_record\".\"agent_id\" IS NULL AND \"usage_record\".\"stage\" IS NULL AND \"usage_record\".\"report_id\" IS NULL AND \"usage_record\".\"conversation_id\" IS NULL AND \"usage_record\".\"generation_attempt_id\" IS NULL)\n\t\t\t)"
+				}
+			},
 			"isRLSEnabled": false
 		}
 	},

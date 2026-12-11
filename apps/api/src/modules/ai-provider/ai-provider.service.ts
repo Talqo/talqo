@@ -4,6 +4,7 @@ import type { LanguageModelV4 } from "@ai-sdk/provider"
 
 import { ApiError, PROBLEM_CODES } from "@/http/problem.ts"
 import { HTTP_STATUS } from "@/http/status.ts"
+import * as usage from "@/modules/usage/usage.service.ts"
 import { embed as aiEmbed, generateText, type ModelMessage, streamText as aiStreamText, type ToolSet } from "ai"
 
 import type {
@@ -32,6 +33,9 @@ import {
 } from "./ai-provider.inference.ts"
 import { createProviderModel } from "./ai-provider.models.ts"
 import { getProviderDefinition, PROVIDER_DEFINITIONS } from "./ai-provider.registry.ts"
+import { type UsageRecorder, UsageRecordingError } from "./ai-provider.usage.ts"
+
+export type { UsageAttribution } from "@/modules/usage/usage.service.ts"
 
 export type { AiProviderId } from "./ai-provider.registry.ts"
 type ToolIdentity = { serverName: string; toolName: string; source?: "client" | "mcp" }
@@ -77,6 +81,7 @@ type ServiceDependencies = {
 	discover(input: DiscoveryRequest): Promise<Array<string>>
 	repository: Repository
 	vault: Vault
+	usage?: UsageRecorder
 }
 class InvalidConfigurationError extends ApiError {
 	constructor(message = "Invalid AI configuration") {
@@ -132,13 +137,8 @@ function operationSignal(signal: AbortSignal | undefined, timeoutMs: number) {
 	const timeout = AbortSignal.timeout(timeoutMs)
 	return signal ? AbortSignal.any([signal, timeout]) : timeout
 }
-function embeddingUsage(tokens: number) {
-	return {
-		...(Number.isSafeInteger(tokens) && tokens >= 0 ? { inputTokens: tokens } : {}),
-		outputTokens: 0,
-	}
-}
 function providerRequestFailure(error: unknown, signal: AbortSignal, message: string): unknown {
+	if (error instanceof UsageRecordingError) return new ProviderRequestError(error.message, false)
 	if (signal.aborted) return signal.reason
 	if (isProviderContextLimit(error)) return new ProviderContextLimitError("Provider context limit exceeded")
 	return new ProviderRequestError(message, isRetryableProviderError(error))
@@ -163,6 +163,10 @@ function isErrorOutput(output: unknown) {
 export function createAiProviderService(dependencies: ServiceDependencies) {
 	const { repository, vault } = dependencies
 	const admission = createAdmission()
+	const recorder = dependencies.usage ?? usage
+	function usageContext(attribution: usage.UsageAttribution, connection: StoredConnection, model: string) {
+		return { attribution, recorder, provider: connection.providerId, model, pending: [] as Array<Promise<void>> }
+	}
 	const revisions = new Map<string, number>()
 
 	function configureAdmission(connection: StoredConnection) {
@@ -253,7 +257,7 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 	) {
 		const { connection, credentials, selection: selected } = await resolve(selection, "embedding")
 		const model = createProviderModel({ ...connection, modelId: selected.modelId, credentials, role: "embedding" })
-		async function embedWithUsage(text: string, signal?: AbortSignal) {
+		async function embed(text: string, attribution: usage.UsageAttribution, signal?: AbortSignal) {
 			const deadline = operationSignal(signal, options?.timeoutMs ?? EMBEDDING_TIMEOUT_MS)
 			const releaseOperation = admission.retain(connection.id)
 			try {
@@ -263,17 +267,13 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 						connectionId: connection.id,
 						signal: deadline,
 						background: options?.background,
+						usage: usageContext(attribution, connection, selected.modelId),
 					}),
 					value: text,
 					maxRetries: 2,
 					abortSignal: deadline,
 				})
-				return {
-					embedding: result.embedding,
-					provider: connection.providerId,
-					model: selected.modelId,
-					usage: embeddingUsage(result.usage.tokens),
-				}
+				return result.embedding
 			} catch (error) {
 				throw providerRequestFailure(error, deadline, "Embedding request failed")
 			} finally {
@@ -285,10 +285,7 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 			identity: effectiveIdentity(connection, selected),
 			provider: connection.providerId,
 			model: selected.modelId,
-			embedWithUsage,
-			async embed(text: string, signal?: AbortSignal) {
-				return (await embedWithUsage(text, signal)).embedding
-			},
+			embed,
 		}
 	}
 
@@ -306,12 +303,18 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 			key: effectiveIdentity(connection, selection),
 			provider: connection.providerId,
 			model: selection.modelId,
-			async generate(input: BackgroundTextInput, callerSignal?: AbortSignal) {
+			async generate(input: BackgroundTextInput, attribution: usage.UsageAttribution, callerSignal?: AbortSignal) {
 				const signal = operationSignal(callerSignal, options.timeoutMs)
 				const releaseOperation = admission.retain(connection.id)
 				try {
 					const result = await generateText({
-						model: admittedTextModel(model, { admission, connectionId: connection.id, signal, background: true }),
+						model: admittedTextModel(model, {
+							admission,
+							connectionId: connection.id,
+							signal,
+							background: true,
+							usage: usageContext(attribution, connection, selection.modelId),
+						}),
 						...splitInstructions(input.messages),
 						...reasoningOptions(connection.providerId, selection.reasoningEffort),
 						maxOutputTokens: input.maxOutputTokens,
@@ -340,6 +343,7 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		selection: ModelSelection,
 		input: PrepareTextOperationInput,
 		callerSignal: AbortSignal,
+		attribution: usage.UsageAttribution,
 		tools?: ToolBinding,
 		onToolEvent?: (event: ToolEvent) => void | Promise<void>,
 	) {
@@ -347,6 +351,7 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		const signal = operationSignal(AbortSignal.any([callerSignal, cancelled.signal]), input.timeoutMs)
 		const releaseOperation = admission.retain(connection.id)
 		const persistedCalls = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>()
+		const accounting = usageContext(attribution, connection, selection.modelId)
 		const completedCalls = new Set<string>()
 		function callPersistence(id: string) {
 			let pending = persistedCalls.get(id)
@@ -396,7 +401,12 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		let result: ReturnType<typeof aiStreamText> | undefined
 		try {
 			result = aiStreamText({
-				model: admittedTextModel(model, { admission, connectionId: connection.id, signal }),
+				model: admittedTextModel(model, {
+					admission,
+					connectionId: connection.id,
+					signal,
+					usage: accounting,
+				}),
 				...splitInstructions(input.messages),
 				...reasoningOptions(connection.providerId, selection.reasoningEffort),
 				maxOutputTokens: input.maxOutputTokens,
@@ -437,12 +447,12 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 			})
 			yield* streamParts(result)
 			signal.throwIfAborted()
-			const usage = await result.usage
+			const providerUsage = await result.usage
 			const outcome = (await result.finishReason) === "interrupted" ? ("interrupted" as const) : ("completed" as const)
 			yield {
 				type: "finish" as const,
 				outcome,
-				usage,
+				usage: providerUsage,
 				provider: connection.providerId,
 				model: selection.modelId,
 			}
@@ -465,6 +475,7 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 			cancelled.abort()
 			if (result) void Promise.resolve(result.usage).catch(() => undefined)
 			releaseOperation()
+			await Promise.all(accounting.pending)
 		}
 	}
 
@@ -479,7 +490,12 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		const releaseOperation = admission.retain(connection.id)
 		try {
 			await generateText({
-				model: admittedTextModel(model, { admission, connectionId: connection.id, signal }),
+				model: admittedTextModel(model, {
+					admission,
+					connectionId: connection.id,
+					signal,
+					usage: usageContext({ purpose: "configuration" }, connection, selection.modelId),
+				}),
 				prompt: "Reply OK.",
 				maxOutputTokens: TEST_OUTPUT_TOKENS,
 				maxRetries: 2,
@@ -493,7 +509,7 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 
 	async function testDraftEmbedding(selection: ModelSelection, signal: AbortSignal) {
 		const operation = await preparedEmbedding(selection, { timeoutMs: TEST_TIMEOUT_MS })
-		await operation.embed("Configuration test", signal)
+		await operation.embed("Configuration test", { purpose: "configuration" }, signal)
 	}
 
 	async function testDraftRole(
@@ -645,9 +661,10 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 					model: selection.modelId,
 					invoke: (
 						signal: AbortSignal,
+						attribution: usage.UsageAttribution,
 						tools?: ToolBinding,
 						onToolEvent?: (event: ToolEvent) => void | Promise<void>,
-					) => invokeText(model, connection, selection, input, signal, tools, onToolEvent),
+					) => invokeText(model, connection, selection, input, signal, attribution, tools, onToolEvent),
 				}
 			} catch {
 				throw new UnusableConfigurationError("AI text configuration is unusable")

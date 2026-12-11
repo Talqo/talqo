@@ -11,8 +11,6 @@ import {
 	gt,
 	gte,
 	inArray,
-	isNotNull,
-	isNull,
 	lt,
 	lte,
 	or,
@@ -95,19 +93,6 @@ type HistorySnapshot = {
 	revision: number
 }
 
-export type PendingUsageFinalization = {
-	agentId: string
-	assistantText: string
-	generationAttemptId: string
-	conversationId: string
-	estimatedInputTokens: number
-	inputTokens: number | null
-	model: string
-	outcome: NonNullable<typeof generationAttempt.$inferSelect.finalOutcome>
-	outputTokens: number | null
-	provider: string
-}
-
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 type AcceptanceInput = {
@@ -116,7 +101,6 @@ type AcceptanceInput = {
 	conversationId: string
 	embedAccessVersion: number
 	embedId: string
-	estimatedInputTokens: number
 	messageText: string
 	networkHash: string
 	requestId: string
@@ -399,7 +383,6 @@ async function insertAcceptedGeneration(tx: Transaction, input: AcceptanceInput)
 			conversationId: input.conversationId,
 			requestId: input.requestId,
 			clientManifestFingerprint: input.clientManifestFingerprint,
-			estimatedInputTokens: input.estimatedInputTokens,
 			networkHash: input.networkHash,
 			leaseToken,
 			leaseExpiresAt: DATABASE_LEASE_EXPIRY,
@@ -531,7 +514,6 @@ export async function setAttribution(
 	provider: string,
 	model: string,
 	markInvoked = false,
-	estimatedInputTokens?: number,
 ): Promise<boolean> {
 	const rows = await db
 		.update(generationAttempt)
@@ -539,7 +521,6 @@ export async function setAttribution(
 			provider,
 			model,
 			...(markInvoked ? { providerInvoked: true } : {}),
-			...(estimatedInputTokens !== undefined ? { estimatedInputTokens } : {}),
 			updatedAt: DATABASE_NOW,
 		})
 		.where(and(leaseOwned(generationAttemptId, leaseToken), eq(generationAttempt.status, "running")))
@@ -574,11 +555,9 @@ export async function pollRunningAttempts(
 
 export async function stageFinalization(input: {
 	generationAttemptId: string
-	inputTokens: number
 	leaseToken: string
 	model: string
 	outcome: GenerationAttemptOutcome
-	outputTokens: number
 	provider: string
 }): Promise<boolean> {
 	return db.transaction(async (tx) => {
@@ -598,8 +577,6 @@ export async function stageFinalization(input: {
 				finalOutcome: input.outcome,
 				provider: input.provider,
 				model: input.model,
-				usageInputTokens: input.inputTokens,
-				usageOutputTokens: input.outputTokens,
 				updatedAt: DATABASE_NOW,
 			})
 			.where(and(leaseOwned(input.generationAttemptId, input.leaseToken), eq(generationAttempt.status, "running")))
@@ -623,95 +600,6 @@ export async function stageFinalization(input: {
 		}
 		return true
 	})
-}
-
-export async function listPendingUsageFinalizations(
-	limit: number,
-	id?: string,
-): Promise<Array<PendingUsageFinalization>> {
-	const rows = await db
-		.select({
-			generationAttemptId: generationAttempt.id,
-			conversationId: generationAttempt.conversationId,
-			agentId: conversation.agentId,
-			estimatedInputTokens: generationAttempt.estimatedInputTokens,
-			assistantText: sql<string>`CASE WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(${message.parts}) p WHERE p->>'type' = 'dynamic-tool') THEN ${message.parts}::text ELSE ${textProjection} END`,
-			provider: sql<string>`coalesce(${generationAttempt.provider}, 'unknown')`,
-			model: sql<string>`coalesce(${generationAttempt.model}, 'unknown')`,
-			outcome: generationAttempt.finalOutcome,
-			inputTokens: generationAttempt.usageInputTokens,
-			outputTokens: generationAttempt.usageOutputTokens,
-		})
-		.from(generationAttempt)
-		.innerJoin(conversation, eq(conversation.id, generationAttempt.conversationId))
-		.innerJoin(message, and(eq(message.generationAttemptId, generationAttempt.id), eq(message.role, "assistant")))
-		.where(
-			and(
-				eq(generationAttempt.providerInvoked, true),
-				isNotNull(generationAttempt.finalOutcome),
-				isNull(generationAttempt.usageRecordedAt),
-				id ? eq(generationAttempt.id, id) : undefined,
-			),
-		)
-		.orderBy(asc(generationAttempt.id))
-		.limit(limit)
-	return rows.map((row): PendingUsageFinalization => {
-		// The query filters null outcomes; this keeps the row type honest if that filter changes.
-		if (row.outcome === null) throw new Error(`Generation attempt ${row.generationAttemptId} has no outcome`)
-		return {
-			agentId: row.agentId,
-			assistantText: row.assistantText,
-			conversationId: row.conversationId,
-			estimatedInputTokens: row.estimatedInputTokens,
-			generationAttemptId: row.generationAttemptId,
-			inputTokens: row.inputTokens,
-			model: row.model,
-			outcome: row.outcome,
-			outputTokens: row.outputTokens,
-			provider: row.provider,
-		}
-	})
-}
-
-export async function stageRecoveredUsageCandidate(
-	generationAttemptId: string,
-	outcome: PendingUsageFinalization["outcome"],
-	inputTokens: number,
-	outputTokens: number,
-): Promise<void> {
-	await db
-		.update(generationAttempt)
-		.set({ usageInputTokens: inputTokens, usageOutputTokens: outputTokens, updatedAt: DATABASE_NOW })
-		.where(
-			and(
-				eq(generationAttempt.id, generationAttemptId),
-				eq(generationAttempt.finalOutcome, outcome),
-				eq(generationAttempt.providerInvoked, true),
-				isNull(generationAttempt.usageInputTokens),
-				isNull(generationAttempt.usageOutputTokens),
-				isNull(generationAttempt.usageRecordedAt),
-			),
-		)
-}
-
-export async function markUsageRecorded(input: {
-	generationAttemptId: string
-	inputTokens: number
-	outcome: PendingUsageFinalization["outcome"]
-	outputTokens: number
-}): Promise<void> {
-	await db
-		.update(generationAttempt)
-		.set({ usageRecordedAt: DATABASE_NOW, updatedAt: DATABASE_NOW })
-		.where(
-			and(
-				eq(generationAttempt.id, input.generationAttemptId),
-				eq(generationAttempt.finalOutcome, input.outcome),
-				eq(generationAttempt.usageInputTokens, input.inputTokens),
-				eq(generationAttempt.usageOutputTokens, input.outputTokens),
-				isNull(generationAttempt.usageRecordedAt),
-			),
-		)
 }
 
 export async function requestCancellation(

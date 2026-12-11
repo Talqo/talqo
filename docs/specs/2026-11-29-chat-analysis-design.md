@@ -160,7 +160,7 @@ Key embedding reuse by extracted normalized text, embedding model/configuration 
 
 Use the existing provider configuration: per-conversation extraction uses **Small text model** (`smallText`), inheriting the complete **Text model** selection, including reasoning effort, when no override is configured. An unusable explicit override is an error, not permission to silently use another model. Group verification and final synthesis use Text model. Embeddings use Embedding model. All analysis calls are background work for scheduling purposes, regardless of which model they use. Do not add analysis-specific model selectors or concurrency settings.
 
-The saved selections and admission policy exist; the analysis-facing inference contract is part of this implementation. Extend the `ai-provider` service to resolve small-text inference, mark text operations as background, expose opaque effective configuration identities, and return embedding usage and attribution alongside vectors without breaking existing callers. Keep model construction, reasoning options, credentials, admission, and provider retries inside `ai-provider`; analysis must not read its configuration tables or construct SDK models. Operation readiness checks resolve each role this run needs without requiring the operator to have permission to manage providers.
+The saved selections and admission policy exist; the analysis-facing inference contract is part of this implementation. Extend the `ai-provider` service to resolve small-text inference, mark text operations as background, expose opaque effective configuration identities, and capture text and embedding usage with caller-supplied attribution. Keep model construction, reasoning options, credentials, admission, and provider retries inside `ai-provider`; analysis must not read its configuration tables or construct SDK models. Operation readiness checks resolve each role this run needs without requiring the operator to have permission to manage providers.
 
 ### 1. Extract needs and observations
 
@@ -208,8 +208,8 @@ Add a singular `analysis` module under `apps/api/src/modules`. It owns report be
 | --- | --- |
 | `analysis` | Reports, saved selection/snapshots, extraction cache, needs, observations, embeddings, memberships, evidence, job progress, and orchestration. |
 | `conversation` | Authorized conversation selection and stable transcript snapshots through service operations. No direct analysis reads of its tables. |
-| `ai-provider` | Model resolution, compatible configuration identities, tool-free generation and embeddings, process-local connection concurrency limits, interactive-before-background admission, rate-limit handling, cancellation, and provider usage metadata. |
-| `usage` | Analysis usage recording, separate from chat generation-attempt records. |
+| `ai-provider` | Model resolution, compatible configuration identities, tool-free generation and embeddings, process-local connection concurrency limits, interactive-before-background admission, rate-limit handling, cancellation, and automatic provider-request usage capture. |
+| `usage` | Unified usage persistence, normalization, and agent-scoped aggregation for chat, analysis, knowledge-base work, and configuration tests. |
 | `roles` | New per-agent run capability and existing transcript-read access. |
 | Web analysis feature | Page workflow, query policy, expansion behavior, and shared-component composition. Routes own URL state and guards. |
 
@@ -249,7 +249,9 @@ Required lifecycle:
 
 Prepare tool-free provider operations without inventing chat sessions, public chat limits, or generation attempts. Capture the resolved extraction, verification/synthesis, and embedding model/configuration identities at run creation and never silently mix incompatible configurations within a run. Extraction reuse depends on the resolved extraction model, not an unrelated change to the synthesis model. If a changed configuration prevents compatible continuation, explain the failure and require a new run rather than silently switching models. Changes to scheduling limits do not invalidate completed extraction. Reuse credentials through the provider module; do not store provider secrets in reports.
 
-Add analysis-specific accounting through `usage`; its existing recording operation requires a chat generation attempt and cannot be reused as-is. Record text and embedding usage when available, including failed or cancelled calls that incurred usage. Use existing token normalization where applicable, but persist whether analysis token counts are provider-reported, estimated, or unavailable; current chat records do not preserve that distinction. Do not invent usage for lost provider results or describe these records as an exact billing ledger. Use retry-safe call identities and agent-scoped cleanup without creating chat attempts. Do not mix analysis usage into existing dashboard chat totals or require a separate analysis billing screen for v1.
+Capture consumption inside `ai-provider` at each actual text or embedding request, including retries and tool steps. Callers supply attribution; `usage` owns one ledger, token normalization, and aggregation. Preserve whether counts are reported, estimated, or unavailable. Record consumption before returning a successful provider response, independently of later parsing or report failures. Do not invent usage for lost provider results or describe these records as an exact billing ledger. Use request identities to prevent duplicate finalization without inventing chat attempts.
+
+Analysis and knowledge-base consumption contribute to dashboard input/output token totals, daily series, and per-agent breakdowns on the provider request's UTC date. They must not change conversation, message, active-chat, or chat-limit metrics. Cached work with no provider call adds no consumption. Configuration tests have no agent and remain outside the agent-scoped dashboard. Preserve historical usage when consolidating storage and remove caller-owned accounting and chat usage-recovery bookkeeping.
 
 ## Access and data lifecycle
 
@@ -284,7 +286,7 @@ Implement in this order:
 
 1. Validate grouping fit before committing to a dependency. Confirm capabilities of the resolved small text, chat text, and embedding models; measure neighbor construction as well as clustering.
 2. Add the owned schema, permission, snapshot service boundary, environment budget, and durable processing lifecycle.
-3. Extend the provider service for small-text/background inference, effective identities, and embedding usage; add analysis-specific usage accounting. Implement validated extraction, compatible reuse, embeddings, grouping, and evidence-preserving synthesis.
+3. Extend the provider service for small-text/background inference, effective identities, and automatic usage capture into the unified ledger. Implement validated extraction, compatible reuse, embeddings, grouping, and evidence-preserving synthesis.
 4. Add operator contracts and generated artifacts.
 5. Compose the dashboard using existing components. Extract the existing app pagination for reuse rather than copying it; link to the existing conversation page.
 6. Verify end-to-end behavior and update architecture/schema/requirements documentation only where the implementation makes those documents inaccurate.
