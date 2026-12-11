@@ -278,7 +278,7 @@ export type SeededAttempt = {
 
 type PlannedRows = {
 	conversations: Array<typeof conversation.$inferInsert & { createdAt: Date }>
-	attempts: Array<typeof generationAttempt.$inferInsert & { usageRecordedAt: Date }>
+	attempts: Array<typeof generationAttempt.$inferInsert>
 	messages: Array<typeof message.$inferInsert & { createdAt: Date }>
 	usages: Array<SeededAttempt>
 }
@@ -465,7 +465,6 @@ function planConversation(input: {
 			id: attemptId,
 			conversationId,
 			requestId: nextRequestId(),
-			estimatedInputTokens: estimateTokens(question.question),
 			networkHash: "seed-network",
 			leaseToken: nextId("lease"),
 			leaseExpiresAt: new Date(askedAt.getTime() + MILLISECONDS_PER_MINUTE),
@@ -474,9 +473,6 @@ function planConversation(input: {
 			provider: "seed",
 			model: "chat-model",
 			providerInvoked: true,
-			usageInputTokens: inputTokens,
-			usageOutputTokens: outputTokens,
-			usageRecordedAt: answeredAt,
 			createdAt: askedAt,
 			updatedAt: answeredAt,
 		})
@@ -839,7 +835,6 @@ export function transcriptRows(now: number) {
 				id: attemptId,
 				conversationId,
 				requestId: seedId("aaaaaaaa", attemptCount),
-				estimatedInputTokens: estimateTokens(turn.question),
 				status: turn.outcome,
 				finalOutcome: turn.outcome,
 				networkHash: "seed-network",
@@ -848,9 +843,6 @@ export function transcriptRows(now: number) {
 				provider: "openai-compatible",
 				model: "chat-model",
 				providerInvoked: true,
-				usageInputTokens: inputTokens,
-				usageOutputTokens: outputTokens,
-				usageRecordedAt: answeredAt,
 				createdAt: askedAt,
 				updatedAt: answeredAt,
 			})

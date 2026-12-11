@@ -84,9 +84,7 @@ describe("conversation seed traffic", () => {
 			const attempt = rows.attempts.find((row) => row.id === usage.generationAttemptId)
 			expect(attempt).toMatchObject({
 				conversationId: usage.conversationId,
-				usageInputTokens: usage.inputTokens,
-				usageOutputTokens: usage.outputTokens,
-				usageRecordedAt: usage.createdAt,
+				updatedAt: usage.createdAt,
 			})
 		}
 	})
@@ -132,9 +130,7 @@ describe("conversation seed traffic", () => {
 			rows.conversations.every((conversation) => conversation.createdAt.getTime() <= JUST_AFTER_MIDNIGHT.getTime()),
 		).toBe(true)
 		expect(rows.messages.every((message) => message.createdAt.getTime() <= JUST_AFTER_MIDNIGHT.getTime())).toBe(true)
-		expect(rows.attempts.every((attempt) => attempt.usageRecordedAt.getTime() <= JUST_AFTER_MIDNIGHT.getTime())).toBe(
-			true,
-		)
+		expect(rows.usages.every((usage) => usage.createdAt.getTime() <= JUST_AFTER_MIDNIGHT.getTime())).toBe(true)
 	})
 
 	it("includes website and backend tool calls in assistant messages", () => {
@@ -177,9 +173,7 @@ describe("conversation seed transcripts", () => {
 			const attempt = rows.attempts.find((row) => row.id === usage.generationAttemptId)
 			expect(attempt).toMatchObject({
 				finalOutcome: usage.outcome,
-				usageInputTokens: usage.inputTokens,
-				usageOutputTokens: usage.outputTokens,
-				usageRecordedAt: usage.createdAt,
+				updatedAt: usage.createdAt,
 			})
 			expect(usage.inputTokens).toBeGreaterThan(0)
 			expect(usage.outputTokens).toBeGreaterThanOrEqual(0)

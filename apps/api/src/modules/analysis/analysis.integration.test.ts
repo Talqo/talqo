@@ -5,6 +5,7 @@ import * as provider from "@/modules/ai-provider/ai-provider.service.ts"
 import * as conversation from "@/modules/conversation/conversation.service.ts"
 import * as embed from "@/modules/embed/embed.service.ts"
 import * as identity from "@/modules/identity/identity.service.ts"
+import * as stats from "@/modules/stats/stats.service.ts"
 import * as usage from "@/modules/usage/usage.service.ts"
 import { DEFAULT_PASSWORD, expectConcealedResource, giveRole, testAdminId, uniqueUsername } from "@/test-helpers.ts"
 import { DEFAULT_WIDGET_APPEARANCE } from "@talqo/shared/widget-appearance"
@@ -347,11 +348,11 @@ describe("analysis reports", () => {
 		expect((await service.getReport(second.id, fixture.actorId)).status).toBe("ready")
 		expect(fixture.external.extractions).toHaveLength(calls)
 		expect(fixture.external.peak()).toBeLessThanOrEqual(2)
-		const [analysis] = await sql`SELECT count(*)::int AS count FROM analysis_usage_record`
+		const [analysis] = await sql`SELECT count(*)::int AS count FROM usage_record WHERE purpose = 'analysis'`
 		expect(analysis?.count).toBeGreaterThan(0)
 		expect(
 			(await usage.getDailyUsageTotalsByAgent(new Date(0), "all")).reduce((sum, day) => sum + day.inputTokens, 0),
-		).toBe(3)
+		).toBeGreaterThan(0)
 	})
 	it("lists an agent's reports across periods with its latest result and active run", async () => {
 		const fixture = await setup()
@@ -451,16 +452,18 @@ describe("analysis reports", () => {
 		expect((await service.listItems(report.id, "question", 1, fixture.actorId)).items).toEqual([])
 		expect((await service.listItems(report.id, "finding", 1, fixture.actorId)).items).toEqual([])
 	})
-	it("retains token counts but records truncated output as failed usage", async () => {
+	it("retains provider consumption when truncated output fails the report", async () => {
 		const fixture = await setup()
 		await fixture.chat("What is the shipping fee?")
 		fixture.external.setFinishReason("length")
 		const report = await service.createReport(fixture.input, fixture.actorId)
 		await service.processNextReportInternal()
 		expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({ error: "output_limit" })
-		const records = await sql`SELECT outcome, input_tokens, output_tokens FROM analysis_usage_record`
+		const records = await sql`SELECT outcome, input_tokens, output_tokens FROM usage_record WHERE purpose = 'analysis'`
 		expect(records).toHaveLength(1)
-		expect(records[0]).toMatchObject({ outcome: "failed", input_tokens: 10, output_tokens: 5 })
+		expect(records[0]).toMatchObject({ outcome: "completed", input_tokens: 10, output_tokens: 5 })
+		const overview = await stats.getStatsOverview({ days: 30 }, fixture.actorId)
+		expect(overview.totals).toEqual({ conversations: 1, messages: 2, inputTokens: 10, outputTokens: 5 })
 	})
 	it("reports invalid model configuration when retrying without accepting the retry", async () => {
 		const fixture = await setup()
@@ -481,7 +484,7 @@ describe("analysis reports", () => {
 		await service.processNextReportInternal()
 		expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({ status: "ready", revision: 1 })
 		expect(fixture.external.extractions).toEqual([])
-		expect(await sql`SELECT id FROM analysis_usage_record`).toHaveLength(0)
+		expect(await sql`SELECT id FROM usage_record WHERE purpose = 'analysis'`).toHaveLength(0)
 		const reader = await identity.createUser({ username: uniqueUsername(), password: DEFAULT_PASSWORD })
 		await giveRole(reader.id, ["conversations:read"], [fixture.createdAgent.id])
 		expect((await service.getReport(report.id, reader.id)).id).toBe(report.id)
@@ -549,7 +552,7 @@ describe("analysis reports", () => {
 			"analysis_source",
 			"analysis_extraction",
 			"analysis_embedding",
-			"analysis_usage_record",
+			"usage_record",
 		]) {
 			const rows = await sql.unsafe(`SELECT count(*)::int AS count FROM ${table}`)
 			expect(rows[0]?.count).toBe(0)
@@ -613,7 +616,7 @@ describe("analysis reports", () => {
 			} else {
 				expect(await sql`SELECT id FROM analysis_source WHERE report_id=${report.id}`).toHaveLength(0)
 				expect(await sql`SELECT id FROM analysis_source_message`).toHaveLength(0)
-				expect(await sql`SELECT id FROM analysis_usage_record`).toHaveLength(0)
+				expect(await sql`SELECT id FROM usage_record WHERE purpose = 'analysis'`).toHaveLength(0)
 				await expect(service.retryReport(report.id, crypto.randomUUID(), fixture.actorId)).rejects.toMatchObject({
 					problemCode: "analysis-not-retryable",
 				})

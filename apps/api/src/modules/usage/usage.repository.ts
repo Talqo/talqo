@@ -1,63 +1,21 @@
 import { db } from "@/db/client.ts"
 import { and, eq, gte, inArray, sql } from "drizzle-orm"
 
-import { analysisUsageRecord, usageRecord } from "./usage.schema.ts"
+import { usageRecord } from "./usage.schema.ts"
 
-export type UsageRecord = typeof usageRecord.$inferInsert
-type AnalysisUsageRecord = typeof analysisUsageRecord.$inferInsert
+type UsageRecord = typeof usageRecord.$inferInsert
 
-export async function recordAnalysisUsage(value: AnalysisUsageRecord): Promise<void> {
+export async function startUsage(value: UsageRecord): Promise<void> {
+	await db.insert(usageRecord).values(value)
+}
+export async function finishUsage(
+	id: string,
+	value: Pick<UsageRecord, "outcome" | "inputTokens" | "outputTokens" | "source">,
+): Promise<void> {
 	await db
-		.insert(analysisUsageRecord)
-		.values(value)
-		.onConflictDoUpdate({
-			target: analysisUsageRecord.id,
-			set: {
-				outcome: value.outcome,
-				inputTokens: value.inputTokens,
-				outputTokens: value.outputTokens,
-				source: value.source,
-			},
-			setWhere: eq(analysisUsageRecord.outcome, "running"),
-		})
-}
-class UsageConflictError extends Error {}
-
-type StoredUsage = typeof usageRecord.$inferSelect
-
-function sameUsageSource(existing: StoredUsage, value: UsageRecord): boolean {
-	return (
-		existing.agentId === value.agentId &&
-		existing.conversationId === value.conversationId &&
-		existing.provider === value.provider &&
-		existing.model === value.model &&
-		existing.outcome === value.outcome
-	)
-}
-
-function sameUsageTokens(existing: StoredUsage, value: UsageRecord): boolean {
-	return existing.inputTokens === value.inputTokens && existing.outputTokens === value.outputTokens
-}
-
-function matchesPersistedUsage(existing: StoredUsage, value: UsageRecord): boolean {
-	return sameUsageSource(existing, value) && sameUsageTokens(existing, value)
-}
-
-export async function recordUsage(value: UsageRecord): Promise<void> {
-	const inserted = await db
-		.insert(usageRecord)
-		.values(value)
-		.onConflictDoNothing({ target: usageRecord.generationAttemptId })
-		.returning({ generationAttemptId: usageRecord.generationAttemptId })
-	if (inserted.length === 1) return
-	const [existing] = await db
-		.select()
-		.from(usageRecord)
-		.where(eq(usageRecord.generationAttemptId, value.generationAttemptId))
-		.limit(1)
-	if (!existing || !matchesPersistedUsage(existing, value)) {
-		throw new UsageConflictError("Generation attempt usage conflicts with its persisted finalization")
-	}
+		.update(usageRecord)
+		.set(value)
+		.where(and(eq(usageRecord.id, id), eq(usageRecord.outcome, "running")))
 }
 
 type DailyUsageTotals = {
@@ -81,14 +39,18 @@ export async function getDailyUsageTotalsByAgent(
 ): Promise<Array<AgentDailyUsageTotals>> {
 	return db
 		.select({
-			agentId: usageRecord.agentId,
+			agentId: sql<string>`${usageRecord.agentId}`,
 			date: usageDay,
 			inputTokens: usageInputTokens,
 			outputTokens: usageOutputTokens,
 		})
 		.from(usageRecord)
 		.where(
-			and(gte(usageRecord.createdAt, since), scope === "all" ? undefined : inArray(usageRecord.agentId, [...scope])),
+			and(
+				gte(usageRecord.createdAt, since),
+				sql`${usageRecord.agentId} IS NOT NULL`,
+				scope === "all" ? undefined : inArray(usageRecord.agentId, [...scope]),
+			),
 		)
 		.groupBy(usageRecord.agentId, usageDay)
 		.orderBy(usageRecord.agentId, usageDay)

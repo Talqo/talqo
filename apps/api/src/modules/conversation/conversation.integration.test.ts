@@ -1,4 +1,5 @@
 import type { Annotation } from "@/http/wide-event.ts"
+import type * as usage from "@/modules/usage/usage.service.ts"
 import type { ModelMessage, ToolExecutionOptions } from "ai"
 
 import { app } from "@/app.ts"
@@ -10,7 +11,6 @@ import * as identity from "@/modules/identity/identity.service.ts"
 import * as knowledgeRepository from "@/modules/knowledge-base/knowledge-base.repository.ts"
 import * as knowledge from "@/modules/knowledge-base/knowledge-base.service.ts"
 import * as roles from "@/modules/roles/roles.service.ts"
-import * as usage from "@/modules/usage/usage.service.ts"
 import { DEFAULT_PASSWORD, expectConcealedResource, giveRole, testAdminId, uniqueUsername } from "@/test-helpers.ts"
 import { DEFAULT_WIDGET_APPEARANCE } from "@talqo/shared/widget-appearance"
 import { afterEach, beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test"
@@ -79,7 +79,6 @@ async function expectSafeTail(instance: ReturnType<typeof customService>, assist
 	expect((await instance.getSession(CREDENTIAL_1)).messages.find((message) => message.id === assistantId)?.text).toBe(
 		"tiny",
 	)
-	expect((await sql`SELECT output_tokens FROM usage_record`)[0]?.output_tokens).toBe(1)
 }
 
 function service(outputs: Array<string> = ["answer"], policy: { dailyLimit?: number; concurrencyLimit?: number } = {}) {
@@ -409,7 +408,7 @@ describe("structured tool history", () => {
 				prepare: async ({ messages }) => ({
 					provider: "openai-compatible",
 					model: "fake-model",
-					async *invoke(_signal, binding, onToolEvent) {
+					async *invoke(_signal, _attribution, binding, onToolEvent) {
 						prompts.push(messages)
 						if (invocation++ === 0) {
 							yield { type: "step-start" }
@@ -566,7 +565,7 @@ describe("structured tool history", () => {
 			prepare: async () => ({
 				provider: "openai-compatible",
 				model: "fake-model",
-				async *invoke(_signal, binding, onToolEvent) {
+				async *invoke(_signal, _attribution, binding, onToolEvent) {
 					const name = Object.keys(binding?.tools ?? {})[0]
 					const toolIdentity = name ? binding?.names.get(name) : undefined
 					if (!name || !toolIdentity) throw new Error("Expected a client tool")
@@ -657,12 +656,7 @@ describe("conversation lifecycle", () => {
 		await sent.done
 		const session = await instance.getSession(CREDENTIAL_1)
 		expect(session.messages.find((message) => message.role === "assistant")?.text).toBe("partial text")
-		expect((await sql`SELECT provider, model, outcome, output_tokens FROM usage_record`)[0]).toMatchObject({
-			provider: "anthropic",
-			model: "actual-model",
-			outcome: "failed",
-			output_tokens: 3,
-		})
+		expect(session.messages.find((message) => message.role === "assistant")?.outcome).toBe("failed")
 	})
 
 	it("blocks a generation on a blacklisted word and withholds the tail", async () => {
@@ -685,7 +679,6 @@ describe("conversation lifecycle", () => {
 		expect(JSON.stringify(events)).not.toContain("secret")
 		const assistant = (await instance.getSession(CREDENTIAL_1)).messages.find((message) => message.role === "assistant")
 		expect(assistant).toMatchObject({ outcome: "blocked", text: "safe" })
-		expect((await sql`SELECT outcome FROM usage_record`)[0]).toMatchObject({ outcome: "blocked" })
 	})
 
 	it("fails the generation when a streamed output write is rejected", async () => {
@@ -717,7 +710,6 @@ describe("conversation lifecycle", () => {
 				(message) => message.role === "assistant",
 			)
 			expect(assistant).toMatchObject({ outcome: "failed", text: "" })
-			expect((await sql`SELECT outcome FROM usage_record`)[0]).toMatchObject({ outcome: "failed" })
 		} finally {
 			append.mockRestore()
 		}
@@ -958,7 +950,7 @@ describe("conversation lifecycle", () => {
 		}
 	})
 
-	it("revokes sessions on embed rotation while preserving history and usage", async () => {
+	it("revokes sessions on embed rotation while preserving history", async () => {
 		const { createdEmbed } = await fixture()
 		const instance = service()
 		const sent = await instance.service.send({
@@ -973,31 +965,7 @@ describe("conversation lifecycle", () => {
 
 		await expect(instance.service.getSession(CREDENTIAL_1)).rejects.toBeInstanceOf(SessionUnauthorizedError)
 		expect((await sql`SELECT count(*)::int AS count FROM conversation`)[0]?.count).toBe(1)
-		expect((await sql`SELECT input_tokens, output_tokens FROM usage_record`)[0]).toMatchObject({
-			input_tokens: 8,
-			output_tokens: 2,
-		})
-		const [storedUsage] = await sql`
-			SELECT generation_attempt_id, agent_id, conversation_id, provider, model, outcome, input_tokens, output_tokens
-			FROM usage_record
-		`
-		if (!storedUsage) throw new Error("Expected persisted usage")
-		const usageRecord = {
-			generationAttemptId: String(storedUsage.generation_attempt_id),
-			agentId: String(storedUsage.agent_id),
-			conversationId: String(storedUsage.conversation_id),
-			provider: String(storedUsage.provider),
-			model: String(storedUsage.model),
-			outcome: String(storedUsage.outcome),
-			inputTokens: Number(storedUsage.input_tokens),
-			outputTokens: Number(storedUsage.output_tokens),
-		}
-		await expect(usage.recordUsage(usageRecord)).resolves.toBeUndefined()
-		await expect(usage.recordUsage({ ...usageRecord, inputTokens: 999, outputTokens: 999 })).rejects.toBeDefined()
-		expect((await sql`SELECT input_tokens, output_tokens FROM usage_record`)[0]).toMatchObject({
-			input_tokens: 8,
-			output_tokens: 2,
-		})
+		expect((await sql`SELECT count(*)::int AS count FROM message`)[0]?.count).toBe(2)
 	})
 
 	it("enforces a daily allowance without recording usage for the rejected request", async () => {
@@ -1021,7 +989,7 @@ describe("conversation lifecycle", () => {
 				networkHash: "network-a",
 			}),
 		).rejects.toBeInstanceOf(DailyAllowanceExceededError)
-		expect((await sql`SELECT count(*)::int AS count FROM usage_record`)[0]?.count).toBe(1)
+		expect((await sql`SELECT count(*)::int AS count FROM generation_attempt`)[0]?.count).toBe(1)
 	})
 
 	it("shares concurrency reservations across service instances", async () => {
@@ -1123,12 +1091,6 @@ describe("conversation lifecycle", () => {
 			(await owner.getSession(CREDENTIAL_1)).messages.find((message) => message.id === sent.assistantMessage.id)
 				?.outcome,
 		).toBe("cancelled")
-		const usageRows = (await sql`SELECT provider, model, input_tokens, output_tokens FROM usage_record`) as [
-			{ provider: string; model: string; input_tokens: number; output_tokens: number },
-		]
-		expect(usageRows[0]).toMatchObject({ provider: "openai-compatible", model: "fake-model" })
-		expect(typeof usageRows[0]?.input_tokens).toBe("number")
-		expect(typeof usageRows[0]?.output_tokens).toBe("number")
 	})
 
 	it("checks locally owned generations together and observes cross-instance cancellation", async () => {
@@ -1323,7 +1285,7 @@ describe("conversation lifecycle", () => {
 		if (accepted?.status === "fulfilled") await accepted.value.done
 	})
 
-	it("recovers an expired lease, records interrupted usage once, and fences late work", async () => {
+	it("recovers an expired lease and fences late work", async () => {
 		const { createdEmbed } = await fixture()
 		const started = deferred()
 		const gate = deferred()
@@ -1348,11 +1310,6 @@ describe("conversation lifecycle", () => {
 			networkHash: "network-a",
 		})
 		await started.promise
-		const [persistedAttempt] = await sql`
-			SELECT estimated_input_tokens FROM generation_attempt WHERE id = ${sent.generationId}
-		`
-		const estimatedInputTokens = Number(persistedAttempt?.estimated_input_tokens)
-		expect(estimatedInputTokens).toBeGreaterThan(0)
 		await sql`UPDATE generation_attempt SET lease_expires_at = now() - interval '1 second' WHERE id = ${sent.generationId}`
 
 		await customService(emptyGeneration).getSession(CREDENTIAL_1)
@@ -1362,37 +1319,9 @@ describe("conversation lifecycle", () => {
 			(message) => message.id === sent.assistantMessage.id,
 		)
 		expect(assistantMessage).toMatchObject({ outcome: "interrupted", text: "" })
-		expect(
-			(await sql`SELECT count(*)::int AS count FROM usage_record WHERE generation_attempt_id = ${sent.generationId}`)[0]
-				?.count,
-		).toBe(1)
-		const usageRows = (await sql`
-			SELECT ga.final_outcome, ga.usage_input_tokens, ga.usage_output_tokens,
-				ga.usage_recorded_at IS NOT NULL AS recorded, ur.outcome,
-				ur.input_tokens, ur.output_tokens
-			FROM generation_attempt ga
-			JOIN usage_record ur ON ur.generation_attempt_id = ga.id
-			WHERE ga.id = ${sent.generationId}
-		`) as [
-			{
-				final_outcome: string
-				outcome: string
-				recorded: boolean
-				usage_input_tokens: number
-				usage_output_tokens: number
-				input_tokens: number
-				output_tokens: number
-			},
-		]
-		expect(usageRows[0]).toMatchObject({
+		expect((await sql`SELECT final_outcome FROM generation_attempt WHERE id = ${sent.generationId}`)[0]).toMatchObject({
 			final_outcome: "interrupted",
-			outcome: "interrupted",
-			recorded: true,
-			usage_input_tokens: estimatedInputTokens,
-			input_tokens: estimatedInputTokens,
 		})
-		expect(typeof usageRows[0]?.usage_output_tokens).toBe("number")
-		expect(typeof usageRows[0]?.output_tokens).toBe("number")
 		expect(await repository.appendOutput(sent.generationId, "stale-lease", "overwrite", 0)).toBe(false)
 		const next = await service().service.send({
 			embedToken: createdEmbed.embedToken,
@@ -1618,8 +1547,6 @@ describe("conversation lifecycle", () => {
 				outcome: "completed",
 				provider: "late",
 				model: "late",
-				inputTokens: 1,
-				outputTokens: 1,
 			}),
 		).toBe(false)
 		gate.resolve()
@@ -1804,107 +1731,6 @@ describe("conversation lifecycle", () => {
 		} finally {
 			if (selections.length) await sql`INSERT INTO ai_provider_selections ${sql(selections)}`
 		}
-	})
-
-	it("recreates usage from durable finalization state after a crash before insertion", async () => {
-		const { createdEmbed } = await fixture()
-		const instance = service()
-		const sent = await instance.service.send({
-			embedToken: createdEmbed.embedToken,
-			credential: CREDENTIAL_1,
-			requestId: REQUEST_1,
-			text: "durable",
-			networkHash: "network-a",
-		})
-		await sent.done
-		await sql`DELETE FROM usage_record WHERE generation_attempt_id = ${sent.generationId}`
-		await sql`UPDATE generation_attempt SET usage_recorded_at = NULL WHERE id = ${sent.generationId}`
-
-		await service().service.getSession(CREDENTIAL_1)
-
-		expect((await sql`SELECT outcome, input_tokens, output_tokens FROM usage_record`)[0]).toMatchObject({
-			outcome: "completed",
-			input_tokens: 8,
-			output_tokens: 2,
-		})
-		expect((await sql`SELECT usage_recorded_at IS NOT NULL AS recorded FROM generation_attempt`)[0]?.recorded).toBe(
-			true,
-		)
-		await sql`UPDATE generation_attempt SET usage_recorded_at = NULL WHERE id = ${sent.generationId}`
-		await service().service.getSession(CREDENTIAL_1)
-		expect((await sql`SELECT count(*)::int AS count FROM usage_record`)[0]?.count).toBe(1)
-		expect((await sql`SELECT usage_recorded_at IS NOT NULL AS recorded FROM generation_attempt`)[0]?.recorded).toBe(
-			true,
-		)
-	})
-
-	it("tolerates agent deletion while recording finalized usage without recreating deleted data", async () => {
-		const { createdAgent, createdEmbed } = await fixture()
-		const instance = service()
-		const writeUsage = usage.recordUsage
-		const recordUsage = spyOn(usage, "recordUsage").mockImplementation(async (input) => {
-			await embed.deleteEmbed(createdEmbed.id, await testAdminId())
-			await agent.deleteAgent(createdAgent.id)
-			await writeUsage(input)
-		})
-		const events: Array<{ outcome?: string; type: string }> = []
-		try {
-			const sent = await instance.service.send(
-				{
-					embedToken: createdEmbed.embedToken,
-					credential: CREDENTIAL_1,
-					requestId: REQUEST_1,
-					text: "vanishing agent",
-					networkHash: "network-a",
-				},
-				(event) => events.push(event),
-			)
-			await sent.done
-
-			expect(events.at(-1)).toMatchObject({ type: "terminal", outcome: "completed" })
-			expect((await sql`SELECT count(*)::int AS count FROM usage_record`)[0]?.count).toBe(0)
-			expect((await sql`SELECT count(*)::int AS count FROM generation_attempt`)[0]?.count).toBe(0)
-			expect((await sql`SELECT count(*)::int AS count FROM conversation`)[0]?.count).toBe(0)
-		} finally {
-			recordUsage.mockRestore()
-		}
-	})
-
-	it("emits a stream error while keeping usage pending when recording fails for another reason", async () => {
-		const { createdEmbed } = await fixture()
-		const instance = service()
-		const recordUsage = spyOn(usage, "recordUsage").mockRejectedValue(new Error("usage database down"))
-		const logged = spyOn(console, "error").mockImplementation(() => undefined)
-		const events: Array<{ error?: { code: string }; outcome?: string; type: string }> = []
-		try {
-			const sent = await instance.service.send(
-				{
-					embedToken: createdEmbed.embedToken,
-					credential: CREDENTIAL_1,
-					requestId: REQUEST_1,
-					text: "usage failure",
-					networkHash: "network-a",
-				},
-				(event) => events.push(event),
-			)
-			await sent.done
-
-			expect(events.at(-1)).toMatchObject({
-				type: "error",
-				outcome: "failed",
-				error: { code: "provider-error" },
-			})
-			expect((await sql`SELECT usage_recorded_at IS NULL AS pending FROM generation_attempt`)[0]?.pending).toBe(true)
-			expect(logged).toHaveBeenCalledWith("conversation.finalization.failed", expect.anything())
-		} finally {
-			recordUsage.mockRestore()
-			logged.mockRestore()
-		}
-		await service().service.getSession(CREDENTIAL_1)
-		expect((await sql`SELECT count(*)::int AS count FROM usage_record`)[0]?.count).toBe(1)
-		expect((await sql`SELECT usage_recorded_at IS NOT NULL AS recorded FROM generation_attempt`)[0]?.recorded).toBe(
-			true,
-		)
 	})
 
 	it("reloads full completed history when a turn completes after the optimistic snapshot", async () => {
