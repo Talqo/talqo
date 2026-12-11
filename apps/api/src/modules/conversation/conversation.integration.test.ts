@@ -6,6 +6,7 @@ import { app } from "@/app.ts"
 import { sql } from "@/db/client.ts"
 import * as agent from "@/modules/agent/agent.service.ts"
 import { type AiProviderId, ProviderContextLimitError } from "@/modules/ai-provider/ai-provider.service.ts"
+import { UsageRecordingError } from "@/modules/ai-provider/ai-provider.usage.ts"
 import * as embed from "@/modules/embed/embed.service.ts"
 import * as identity from "@/modules/identity/identity.service.ts"
 import * as knowledgeRepository from "@/modules/knowledge-base/knowledge-base.repository.ts"
@@ -1682,28 +1683,46 @@ describe("conversation lifecycle", () => {
 		await sent.done
 	})
 
-	it("persists a short safe tail when generation is cancelled", async () => {
-		const { createdEmbed } = await fixture()
-		const started = deferred()
-		const instance = customService(async function* (input) {
-			yield { type: "start", provider: "openai-compatible", model: "fake-model" } as const
-			yield { type: "text", text: "tiny" } as const
-			started.resolve()
-			yield* cancellationGeneration(input)
-		})
-		const sent = await instance.send({
-			embedToken: createdEmbed.embedToken,
-			credential: CREDENTIAL_1,
-			requestId: REQUEST_1,
-			text: "cancel",
-			networkHash: "network-a",
-		})
-		await started.promise
-		await instance.cancel(CREDENTIAL_1, sent.generationId)
-		await sent.done
+	it.each([false, true])(
+		"finalizes cancellation and its safe tail with a cleanup write failure: %s",
+		async (failUsage) => {
+			const { createdEmbed } = await fixture()
+			const started = deferred()
+			const instance = customService(async function* (input) {
+				yield { type: "start", provider: "openai-compatible", model: "fake-model" } as const
+				yield { type: "text", text: "tiny" } as const
+				started.resolve()
+				try {
+					yield* cancellationGeneration(input)
+				} finally {
+					if (failUsage) await Promise.reject(new UsageRecordingError(new Error("Usage database unavailable")))
+				}
+			})
+			const events: Array<ChatEvent> = []
+			const sent = await instance.send(
+				{
+					embedToken: createdEmbed.embedToken,
+					credential: CREDENTIAL_1,
+					requestId: REQUEST_1,
+					text: "cancel",
+					networkHash: "network-a",
+				},
+				(event) => events.push(event),
+			)
+			await started.promise
+			await instance.cancel(CREDENTIAL_1, sent.generationId)
+			await sent.done
 
-		await expectSafeTail(instance, sent.assistantMessage.id)
-	})
+			await expectSafeTail(instance, sent.assistantMessage.id)
+			expect(events.at(-1)).toMatchObject({ type: "terminal", outcome: "cancelled" })
+			expect(
+				(await sql`SELECT status, final_outcome FROM generation_attempt WHERE id = ${sent.generationId}`)[0],
+			).toEqual({
+				status: "cancelled",
+				final_outcome: "cancelled",
+			})
+		},
+	)
 
 	it("rejects unusable provider configuration before acceptance without charging or creating data", async () => {
 		const { createdEmbed } = await fixture()
