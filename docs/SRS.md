@@ -97,7 +97,7 @@ Talqo is related to these repos:
 | FR-2.6b | An operator with role-management permission can create, rename, change and delete roles, each a named set of permissions | Medium | Done |
 | FR-2.6c | An operator with role-management permission can assign several roles to an operator account; the account holds every permission of its roles | Medium | Done |
 | FR-2.6d | An operator cannot give or remove access they do not hold themselves, including on a specific agent; password resets and account deletion obey the same bound | High | Done |
-| FR-2.6e | An operator with role-management permission can give each role specific capabilities on individual agents: statistics, conversations, configuration, and deletion | High | Done |
+| FR-2.6e | An operator with role-management permission can give each role specific capabilities on individual agents: statistics, conversations, running analysis, configuration, and deletion | High | Done |
 | FR-2.6f | Invitations assign exactly their selected roles. The dashboard preselects an initially empty Default role, which can be deselected and edited but not deleted | Medium | Done |
 | FR-2.7 | Operator can embed the widget on their website via a script tag (framework-independence constraint: NFR-1.1) | High | Done |
 | FR-2.8 | Operator can rotate an embed's public token, which takes effect immediately: the old token stops working and existing chat sessions under that embed are revoked | Medium | Done |
@@ -156,6 +156,7 @@ Talqo is related to these repos:
 | FR-2.28 | Dashboard displays a breakdown of conversation categories (e.g. product inquiries, order issues, returns, general FAQ) | Low | Not started |
 | FR-2.29 | Dashboard displays satisfaction rating analytics | Low | Not started |
 | FR-2.30 | Dashboard displays general engagement metrics (total conversations, unique chat users, percentage of site visitors who used the widget) | Low | Not started |
+| FR-2.31 | An authorized operator can explicitly run read-only analysis for one agent and period, revisit saved reports of common questions and findings, inspect supporting conversations, and cancel or retry processing without changing the agent | Medium | Done |
 
 ### 3.3 Connection SDK (FR-3)
 
@@ -214,7 +215,7 @@ Talqo is related to these repos:
 
 | ID | Requirement | Notes | Priority | Completion |
 |----|-------------|-------|----------|------------|
-| NFR-5.1 | API must have integration tests covering all major modules with mocked external services | Integration tests use real DB; unit tests use in-memory repo | High | In progress (integration tests exist for 9 of 10 modules; usage is the exception) |
+| NFR-5.1 | API must have integration tests covering all major modules with mocked external services | Integration tests use real DB; unit tests use in-memory repo | High | In progress |
 | NFR-5.2 | Integration tests must run in CI pipeline on every PR | Separate job; Postgres started via Compose | High | Done |
 | NFR-5.3 | Core business logic across API and web apps has unit test coverage | | High | Done |
 | NFR-5.4 | Critical user flows are covered by end-to-end (E2E) tests | Playwright suite in `apps/e2e`; not run on PRs | High | Done |

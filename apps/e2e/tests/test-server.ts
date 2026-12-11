@@ -1,5 +1,6 @@
 import path from "node:path"
 
+import { analysisChatAnswer, analysisResponse, FIRST_ANALYSIS_QUESTION } from "./fixtures/analysis"
 import { orderAction } from "./fixtures/page-order"
 
 type ChatMessage = { content: unknown; role: string }
@@ -29,7 +30,10 @@ function isChatMessage(value: unknown): value is ChatMessage {
 }
 
 function text(message: ChatMessage | undefined): string {
-	return typeof message?.content === "string" ? message.content : ""
+	if (typeof message?.content !== "string") return ""
+	return message.role === "user"
+		? message.content.replace(/^Site context:\nCurrent page path: \/[^\n]*\n\n---\n/, "")
+		: message.content
 }
 
 function event(data: unknown): Uint8Array {
@@ -71,7 +75,7 @@ function waitForRelease(signal: AbortSignal, pendingStreams: Array<PendingStream
 }
 
 function answerFor(messages: Array<ChatMessage>): { chunks: Array<string>; delayed: boolean } {
-	const latest = text(messages.at(-1)).replace(/^Site context:\nCurrent page path: \/[^\n]*\n\n---\n/, "")
+	const latest = text(messages.at(-1))
 	if (messages.at(-1)?.role === "tool" || latest === "Remember the page result") {
 		const output = messages.find(
 			(message) =>
@@ -87,6 +91,7 @@ function answerFor(messages: Array<ChatMessage>): { chunks: Array<string>; delay
 		return { chunks: ["Cancellation partial output remains visible"], delayed: true }
 	}
 	if (latest === "Record this turn") return { chunks: ["Recorded answer."], delayed: false }
+	if (latest.startsWith(FIRST_ANALYSIS_QUESTION)) return { chunks: [analysisChatAnswer(latest)], delayed: false }
 	if (latest === "Prove you received the earlier turn") {
 		return { chunks: ["Second streamed answer."], delayed: false }
 	}
@@ -108,8 +113,9 @@ function streamCompletion(
 	const order = ordering ? orderAction(messages) : undefined
 	let clientTool: NonNullable<CompletionRequest["tools"]>[number] | undefined
 	if (ordering && order?.input)
-		clientTool = tools?.find((entry) => entry.function.description?.startsWith("Observe and operate"))
-	else if (asksForPage) clientTool = tools?.find((entry) => entry.function.description === "Read the host page text")
+		clientTool = tools?.find((entry) => entry.function.description?.includes("Observe and operate"))
+	else if (asksForPage)
+		clientTool = tools?.find((entry) => entry.function.description?.includes("Read the host page title"))
 	if (asksForPage && !clientTool) throw new Error("The SDK client tool manifest did not reach the provider")
 	const stockTool = asksForPage ? tools?.find((entry) => entry.function.name.endsWith("get_stock_level")) : undefined
 	let answer: ReturnType<typeof answerFor>
@@ -299,12 +305,19 @@ export async function createTestServer(): Promise<Bun.Server<undefined>> {
 					Array.isArray(completion.messages) &&
 					completion.messages.every(isChatMessage)
 				) {
+					const analysis = analysisResponse(completion.messages)
 					return Response.json({
 						id: "configuration-test",
 						object: "chat.completion",
 						created: 1,
 						model: completion.model,
-						choices: [{ index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
+						choices: [
+							{
+								index: 0,
+								message: { role: "assistant", content: analysis ? JSON.stringify(analysis) : "OK" },
+								finish_reason: "stop",
+							},
+						],
 						usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
 					})
 				}

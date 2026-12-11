@@ -4,6 +4,8 @@ This file is the single canonical internal architecture guide. `apps/docs` owns 
 
 Update this guide in the same change as any decision that changes architecture, boundaries, ownership, canonical structure, or the technology roles below. Add or supersede an ADR when the choice had credible alternatives with real tradeoffs.
 
+Describe how modules are structured and interact, not which business modules exist or what each one does. Adding a module or changing a feature's owner does not by itself require updating this guide.
+
 ## System Shape
 
 - Talqo is a modular monolith: one API process and one PostgreSQL database.
@@ -20,7 +22,7 @@ Update this guide in the same change as any decision that changes architecture, 
 | --- | --- | --- |
 | Bun | Runtime and toolchain | [ADR-0001](adr/0001-use-bun.md) |
 | PostgreSQL | Authoritative datastore | [ADR-0003](adr/0003-use-postgresql.md) |
-| pgvector | Knowledge chunk vectors in PostgreSQL | None |
+| pgvector | Vector storage in PostgreSQL | None |
 | Docling Serve | Upload conversion and chunking | [ADR-0015](adr/0015-convert-uploaded-files-with-docling-serve.md) |
 | Drizzle | Persistence and migrations | [ADR-0004](adr/0004-use-drizzle-for-relational-persistence.md) |
 | OpenAPI | External API contract | [ADR-0005](adr/0005-use-openapi-for-api-contracts.md) |
@@ -59,7 +61,7 @@ packages -X-> apps
 - `packages/ui` is presentation-only: neutral components, styles, and presentation helpers. It contains no product workflows, domain rules, API calls, query policy, or app configuration.
 - Generated API clients belong to their consumer and may use consumer-specific integrations. OpenAPI is the reusable boundary.
 - `packages/sdk` is the framework-independent browser chat SDK; the widget consumes its workspace source and stable releases publish its ESM JavaScript and declarations to npm as `@talqo/sdk`.
-- The SDK owns the authenticated WebSocket and browser-tool execution. `src/page-tool` owns the built-in `talqo_page` schema, model guidance, PageController integration, on-page feedback, approvals, styles, and chat-root exclusions. The agent owns website-action enablement and approval instructions, shared across its embeds and delivered through embed configuration. The API enforces enablement, binds client-advertised tools alongside MCP tools, and owns ordered message parts and turn continuity; it does not author page-tool instructions. Page-tool turns can reattach in the same tab after same-origin navigation, within the original deadline. The running API process retains the bounded stream during a short reconnect window; an API restart interrupts it. Reattachment reports pending actions as uncertain and never replays them. HTTP serves configuration, history, recovery, and cancellation without a live connection.
+- The SDK owns client-side transport and browser execution; the widget owns presentation. The API owns authorization and server-side state. Keep browser-specific behavior out of backend modules.
 - Apps do not import one another. Runtime communication crosses an explicit protocol boundary.
 - Package consumers use declared package exports, not package internals.
 - `apps/docs` is public documentation. Root `docs` is internal architecture, ADR, and contributor documentation.
@@ -109,14 +111,14 @@ Every role file and support directory is capability-triggered. Do not create emp
 - Synchronous service dependencies remain acyclic by default. The module that owns the user-visible operation orchestrates calls to other module services.
 - The module that owns an external integration owns its credentials and client lifecycle. Other modules call its service instead of reading that configuration or constructing vendor clients.
 - Cross-module transactions are not passed through service APIs. If an invariant truly requires atomic writes across owners, record the exception and orchestration owner before implementation.
-- Cross-owner foreign keys may enforce deletion invariants without granting runtime write ownership: agent deletion removes associated chat and usage data, while embed deletion preserves retained conversations.
-- Recorded exception: `conversation` reads `EMBED` directly, read-only, in exactly two places: the row-lock inside its acceptance transaction (embed validity, access version, and disabled flag must hold atomically at acceptance) and the join that validates the chat credential. These are the only permitted cross-module table reads.
+- Cross-owner foreign keys may enforce deletion invariants without granting runtime write ownership.
+- Document any exception to runtime persistence boundaries beside the affected code, including why a service call cannot preserve the required invariant and the exact scope of permitted access.
 
 ### Contracts And Routes
 
 - `<module>.contract.ts` owns Zod transport schemas and route/OpenAPI metadata for that module. Domain rules remain in services.
 - Every route declares its access in its contract by spreading one `access.*` entry from `src/http/access.ts`; that sets both OpenAPI `security` and enforcement. The global gate answers 500 for a route without one.
-- `access.permission(P)` gates global capabilities. Agent-scoped routes gate on access to an agent; resources owned by an agent, such as embeds, use that agent's access. Collections filter by the caller's scope before pagination or aggregation. The roles service rechecks access-management writes under a deployment-wide advisory lock, requiring the caller to hold every permission they give or remove, including on the same agent. This covers role membership, role deletion, and user password reset/deletion. Local queuing prevents lock waiters from exhausting the database pool. Ordinary resource routes keep request-time permission checks.
+- `access.permission(P)` gates global capabilities. Resource-scoped routes check access to the owning resource. Collections filter by the caller's scope before pagination or aggregation. Access-management writes recheck authority under a deployment-wide advisory lock, requiring the caller to hold every permission they give or remove within the same scope. Local queuing prevents lock waiters from exhausting the database pool. Ordinary resource routes keep request-time permission checks.
 - A schema shared only between one route and its service is not automatically an HTTP contract; keep transport and domain types distinct where their semantics differ.
 - Route registration is composed centrally in `app.ts`; modules do not create independent servers.
 - HTTP paths may use plural resources even though module directory and file stems are singular.
@@ -126,8 +128,6 @@ Every role file and support directory is capability-triggered. Do not create emp
 - `<module>.schema.ts` declares only tables, relations, indexes, and database constraints owned by that module. It contains no domain workflow.
 - `<module>.repository.ts` contains persistence operations for owned data. Services own invariants, sequencing, and application errors.
 - `src/db/client.ts` owns connection construction and lifecycle. Modules consume the configured client; they do not create pools.
-- The source-file module owns original files, ingestion state, and chunk vectors; its service coordinates their lifecycle. The API process polls durable pending files, holds one PostgreSQL advisory lock across the deployment, and embeds one file and one chunk at a time. Failed files require an explicit retry; provider/model/connection changes requeue them.
-- The `roles` module owns the admin grant, roles, global permissions, per-agent role permissions, role assignments, the invitation credential (token hash, expiry, redemption), first-run setup/bootstrap, and operator administration (password reset, operator deletion). Every access-management write runs under the deployment-wide access lock with fresh authority rechecks.
 - Drizzle configuration discovers distributed module schemas and emits one ordered application migration history under root `drizzle/`.
 - Edit owned schema source, generate migrations centrally, inspect generated SQL, and apply migrations through the centralized lifecycle.
 - Never hand-edit Drizzle metadata or an applied/shared migration. Correct it with a new migration. Use Drizzle's supported custom migration workflow when generated SQL cannot express an intentional change.

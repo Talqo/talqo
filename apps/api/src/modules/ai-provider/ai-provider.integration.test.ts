@@ -5,6 +5,7 @@ import { env } from "@/config/env.ts"
 import { sql } from "@/db/client.ts"
 import { PROBLEM_CODES } from "@/http/problem.ts"
 import { createCredentialVault } from "@/lib/credential-vault.ts"
+import * as agent from "@/modules/agent/agent.service.ts"
 import * as identity from "@/modules/identity/identity.service.ts"
 import * as roles from "@/modules/roles/roles.service.ts"
 import { DEFAULT_PASSWORD, uniqueUsername } from "@/test-helpers.ts"
@@ -48,9 +49,85 @@ function request(path: string, token: string, method = "GET", body?: unknown) {
 	})
 }
 
+function streamEvent(
+	choices: Array<unknown>,
+	usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number },
+) {
+	return `data: ${JSON.stringify({ id: "request", object: "chat.completion.chunk", created: 1, model: "text", choices, usage })}\n\n`
+}
+
 describe("AI provider management", () => {
 	beforeEach(async () => {
-		await sql`TRUNCATE ai_provider_selections, ai_provider_settings, ai_provider_connections, permission_grant, invitation, session, "user" CASCADE`
+		await sql`TRUNCATE usage_record, ai_provider_selections, ai_provider_settings, ai_provider_connections, permission_grant, invitation, session, "user" CASCADE`
+	})
+	it("persists consumption for generated text, streamed text, and embeddings through the provider boundary", async () => {
+		const external = Bun.serve({
+			port: 0,
+			async fetch(req) {
+				const body = (await req.json()) as { stream?: boolean }
+				if (req.url.endsWith("/embeddings"))
+					return Response.json({
+						data: [{ index: 0, embedding: [1, 0] }],
+						usage: { prompt_tokens: 2, total_tokens: 2 },
+					})
+				if (body.stream) {
+					return new Response(
+						streamEvent([{ index: 0, delta: { content: "Answer" }, finish_reason: null }]) +
+							streamEvent([{ index: 0, delta: {}, finish_reason: "stop" }]) +
+							streamEvent([], { prompt_tokens: 11, completion_tokens: 4, total_tokens: 15 }) +
+							"data: [DONE]\n\n",
+						{ headers: { "content-type": "text/event-stream" } },
+					)
+				}
+				return Response.json({
+					id: "request",
+					object: "chat.completion",
+					created: 1,
+					model: "text",
+					choices: [{ index: 0, message: { role: "assistant", content: "Answer" }, finish_reason: "stop" }],
+					usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 },
+				})
+			},
+		})
+		try {
+			const connection = await service.createConnection({
+				...input,
+				providerId: "openai-compatible",
+				settings: { baseURL: `${external.url.origin}/v1` },
+			})
+			await service.saveConfiguration(models(connection.id))
+			const owner = await agent.createAgent({ name: "Usage shop", systemPrompt: "Answer", wordBlacklist: [] })
+			const attribution = { purpose: "configuration" as const }
+			const text = await service.prepareBackgroundTextOperation({ role: "text", timeoutMs: 2000 })
+			expect(
+				(await text.generate({ messages: [{ role: "user", content: "Question" }], maxOutputTokens: 20 }, attribution))
+					.text,
+			).toBe("Answer")
+			const stream = await service.prepareTextOperation({
+				messages: [{ role: "user", content: "Question" }],
+				maxOutputTokens: 20,
+				timeoutMs: 2000,
+				sessionId: "usage-test",
+			})
+			expect(
+				(await Array.fromAsync(stream.invoke(new AbortController().signal, attribution))).filter(
+					(part) => part.type === "text",
+				),
+			).toEqual([{ type: "text", text: "Answer" }])
+			const embedding = await service.prepareEmbeddingOperation()
+			expect(
+				await embedding.embed("Question", { purpose: "knowledge-base", agentId: owner.id, stage: "retrieval" }),
+			).toEqual([1, 0])
+			expect([
+				...(await sql`SELECT purpose, source, outcome, input_tokens, output_tokens FROM usage_record ORDER BY input_tokens`),
+			]).toEqual([
+				{ purpose: "knowledge-base", source: "reported", outcome: "completed", input_tokens: 2, output_tokens: 0 },
+				{ purpose: "configuration", source: "reported", outcome: "completed", input_tokens: 7, output_tokens: 3 },
+				{ purpose: "configuration", source: "reported", outcome: "completed", input_tokens: 11, output_tokens: 4 },
+			])
+		} finally {
+			await external.stop(true)
+		}
 	})
 	it("protects every management endpoint with the existing permission", async () => {
 		const token = await cookie(false)

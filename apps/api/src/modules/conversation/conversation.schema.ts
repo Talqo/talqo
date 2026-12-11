@@ -1,18 +1,7 @@
 import { agent } from "@/modules/agent/agent.schema.ts"
 import { embed } from "@/modules/embed/embed.schema.ts"
 import { sql } from "drizzle-orm"
-import {
-	boolean,
-	check,
-	index,
-	integer,
-	jsonb,
-	pgEnum,
-	pgTable,
-	text,
-	timestamp,
-	uniqueIndex,
-} from "drizzle-orm/pg-core"
+import { boolean, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core"
 
 import type { MessagePart } from "./conversation.messages.ts"
 
@@ -66,7 +55,6 @@ export const generationAttempt = pgTable(
 			.references(() => conversation.id, { onDelete: "cascade" }),
 		requestId: text("request_id").notNull(),
 		clientManifestFingerprint: text("client_manifest_fingerprint"),
-		estimatedInputTokens: integer("estimated_input_tokens").notNull(),
 		status: generationAttemptStatus("status").notNull().default("accepted"),
 		networkHash: text("network_hash").notNull(),
 		leaseToken: text("lease_token").notNull(),
@@ -76,9 +64,6 @@ export const generationAttempt = pgTable(
 		model: text("model"),
 		providerInvoked: boolean("provider_invoked").notNull().default(false),
 		finalOutcome: generationAttemptFinalOutcome("final_outcome"),
-		usageInputTokens: integer("usage_input_tokens"),
-		usageOutputTokens: integer("usage_output_tokens"),
-		usageRecordedAt: timestamp("usage_recorded_at", { withTimezone: true, mode: "date" }),
 		createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
 		updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
 	},
@@ -89,11 +74,6 @@ export const generationAttempt = pgTable(
 		index("generation_attempt_recovery_idx")
 			.on(table.leaseExpiresAt)
 			.where(sql`${table.status} in ('accepted', 'running')`),
-		index("generation_attempt_usage_pending_idx").on(table.providerInvoked, table.usageRecordedAt),
-		check(
-			"generation_attempt_usage_candidate_pair_check",
-			sql`(${table.usageInputTokens} IS NULL) = (${table.usageOutputTokens} IS NULL)`,
-		),
 	],
 )
 

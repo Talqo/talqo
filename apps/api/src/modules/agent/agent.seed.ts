@@ -1,6 +1,6 @@
 import * as repo from "./agent.repository.ts"
 
-const SEED_AGENT_ID = "11111111-1111-4111-8111-111111111111"
+export const SEED_AGENT_ID = "11111111-1111-4111-8111-111111111111"
 
 // Extra agents keep the development dashboard filter and breakdown worth exploring.
 const SEED_AGENTS = [

@@ -321,7 +321,7 @@ test("filters the summary to the chosen agents and restores all agents", async (
 
 	expect(breakdownRows()).toEqual([["Billing helper", "4", "10", "30"]])
 	expect(searches.at(-1)?.agents).toEqual(["agent-2"])
-	expect(host.textContent).toContain(t("dashboard.agentsSelected", { selected: 1, total: 2, count: 2 }))
+	expect(combobox(t("dashboard.agentsLabel")).textContent).toContain("Billing helper")
 
 	if (document.querySelector("[role=listbox]") === null) await click(combobox(t("dashboard.agentsLabel")))
 	await click(button(t("dashboard.selectAll")))

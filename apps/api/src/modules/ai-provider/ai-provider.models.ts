@@ -163,11 +163,12 @@ function openCodeGoFetch(fetchImpl: typeof fetch = fetch): typeof fetch {
 }
 
 function openCodeGoModel(context: ModelBuilderContext): LanguageModelV4 | EmbeddingModelV4 {
+	const sessionId = context.configuration.role === "text" ? (context.sessionId ?? crypto.randomUUID()) : undefined
 	return openAiCompatibleModel({
 		...context,
 		baseUrl: OPENCODE_GO_BASE_URL,
 		fetch: openCodeGoFetch(context.fetch),
-		headers: context.sessionId ? { "x-opencode-session": context.sessionId } : undefined,
+		headers: sessionId ? { "x-opencode-session": sessionId } : undefined,
 		name: "opencode-go",
 	})
 }

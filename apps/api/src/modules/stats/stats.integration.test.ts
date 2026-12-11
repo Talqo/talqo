@@ -69,9 +69,9 @@ async function seedChatHistory(agentA: string, agentB: string): Promise<void> {
 		attempts.map(
 			(row) => sql`
 				INSERT INTO generation_attempt
-					(id, conversation_id, request_id, estimated_input_tokens, network_hash, lease_token, lease_expires_at, created_at)
+					(id, conversation_id, request_id, network_hash, lease_token, lease_expires_at, created_at)
 				VALUES
-					(${row.attemptId}, ${row.id}, ${crypto.randomUUID()}, 1, 'network', ${crypto.randomUUID()},
+					(${row.attemptId}, ${row.id}, ${crypto.randomUUID()}, 'network', ${crypto.randomUUID()},
 						${row.createdAt}, ${row.createdAt})
 			`,
 		),
@@ -90,9 +90,9 @@ async function seedChatHistory(agentA: string, agentB: string): Promise<void> {
 		attempts.map(
 			(row) => sql`
 				INSERT INTO usage_record
-					(generation_attempt_id, agent_id, conversation_id, provider, model, outcome, input_tokens, output_tokens, created_at)
+					(id, purpose, source, generation_attempt_id, agent_id, conversation_id, provider, model, outcome, input_tokens, output_tokens, created_at)
 				VALUES
-					(${row.attemptId}, ${row.agentId}, ${row.id}, 'fake', 'chat-model', 'completed',
+					(${row.attemptId}, 'chat', 'reported', ${row.attemptId}, ${row.agentId}, ${row.id}, 'fake', 'chat-model', 'completed',
 						${row.inputTokens}, ${row.outputTokens}, ${row.createdAt})
 			`,
 		),

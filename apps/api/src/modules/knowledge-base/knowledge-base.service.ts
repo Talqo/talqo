@@ -300,7 +300,12 @@ export async function searchKnowledge(agentId: string, text: string, signal?: Ab
 	// Without indexed files there is nothing to match, so skip the paid embedding call.
 	if (!(await repository.hasReadyFiles(agentId))) return []
 	const operation = await aiProvider.prepareEmbeddingOperation()
-	return repository.search(agentId, await operation.embed(text, signal), operation.key, RETRIEVAL_TOP_K)
+	return repository.search(
+		agentId,
+		await operation.embed(text, { purpose: "knowledge-base", agentId, stage: "retrieval" }, signal),
+		operation.key,
+		RETRIEVAL_TOP_K,
+	)
 }
 
 async function recoverAgentUploads(agentId: string): Promise<void> {
@@ -384,10 +389,10 @@ function ingestionDependencies(model: EmbeddingOperation, connection: WorkerConn
 			return repository.claim(model.key)
 		},
 		convert,
-		embed: async (text) => {
+		embed: async (text, job) => {
 			await connection`SELECT 1`
 			try {
-				return await model.embed(text)
+				return await model.embed(text, { purpose: "knowledge-base", agentId: job.agentId, stage: "ingestion" })
 			} catch (error) {
 				throw new IngestionError("provider-error", {
 					cause: error,

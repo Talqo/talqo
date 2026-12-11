@@ -1,0 +1,890 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Talqo analysis, compact report</title>
+		<style>
+			/* Standalone values from packages/ui/src/styles/globals.css. */
+			:root {
+				color-scheme: light;
+				--font-sans: "Inter Variable", Inter, system-ui, sans-serif;
+				--background: oklch(0.98 0 0);
+				--foreground: oklch(0.1 0 0);
+				--card: oklch(0.98 0 0);
+				--primary: oklch(0.53 0.15 150);
+				--primary-foreground: oklch(0.98 0 0);
+				--secondary: oklch(0.95 0 0);
+				--secondary-foreground: oklch(0.15 0 0);
+				--muted: oklch(0.95 0 0);
+				--muted-foreground: oklch(0.5 0 0);
+				--border: oklch(0.9 0 0);
+				--ring: oklch(0.63 0.16 150);
+				--radius: 0.625rem;
+				--warning: oklch(0.48 0.15 85);
+				--warning-surface: oklch(0.97 0.03 85);
+				--info: oklch(0.42 0.18 250);
+				--info-surface: oklch(0.97 0.02 250);
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				max-width: 1100px;
+				margin: 0 auto;
+				padding: 24px;
+				font: 14px/1.5 var(--font-sans);
+				color: var(--foreground);
+				background: var(--background);
+			}
+			button,
+			select,
+			a {
+				font: inherit;
+				color: inherit;
+			}
+			button,
+			select,
+			summary {
+				cursor: pointer;
+			}
+			button,
+			select {
+				min-height: 36px;
+				padding: 7px 11px;
+				background: var(--card);
+				border: 1px solid var(--border);
+				border-radius: var(--radius);
+			}
+			button:hover,
+			summary:hover {
+				background: var(--secondary);
+			}
+			button:disabled {
+				opacity: 0.4;
+				cursor: default;
+			}
+			button:focus-visible,
+			select:focus-visible,
+			summary:focus-visible,
+			a:focus-visible {
+				outline: 2px solid var(--ring);
+				outline-offset: 3px;
+			}
+			h1,
+			h2,
+			p {
+				margin: 0;
+			}
+			h1 {
+				font-size: 26px;
+				font-weight: 650;
+				letter-spacing: -0.6px;
+			}
+			h2 {
+				font-size: 16px;
+				font-weight: 550;
+				letter-spacing: -0.2px;
+			}
+			small,
+			.muted {
+				color: var(--muted-foreground);
+			}
+			small {
+				font-size: 12px;
+			}
+			svg {
+				height: 16px;
+				width: 16px;
+				stroke: currentColor;
+				stroke-width: 1.75;
+				fill: none;
+				stroke-linecap: round;
+				stroke-linejoin: round;
+				flex-shrink: 0;
+				vertical-align: middle;
+			}
+			.sr-only {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				padding: 0;
+				margin: -1px;
+				overflow: hidden;
+				clip: rect(0, 0, 0, 0);
+				white-space: nowrap;
+				border: 0;
+			}
+			.prototype {
+				display: flex;
+				align-items: center;
+				gap: 10px;
+				flex-wrap: wrap;
+				border-bottom: 1px dashed var(--border);
+				padding-bottom: 14px;
+				margin-bottom: 25px;
+				font-size: 11px;
+				color: var(--muted-foreground);
+			}
+			.prototype select {
+				font-size: 11px;
+				min-height: 30px;
+				padding: 4px 8px;
+			}
+			.prototype > span {
+				margin-left: auto;
+			}
+			.page-header {
+				margin-bottom: 22px;
+			}
+			.filters {
+				display: flex;
+				align-items: center;
+				gap: 10px;
+				flex-wrap: wrap;
+			}
+			.filters select {
+				min-width: 140px;
+			}
+			.primary {
+				background: var(--primary);
+				color: var(--primary-foreground);
+				border-color: var(--primary);
+				font-weight: 550;
+			}
+			.primary:hover {
+				background: var(--primary);
+				opacity: 0.9;
+			}
+			#top-run {
+				margin-left: auto;
+			}
+			.report-meta {
+				display: flex;
+				align-items: center;
+				flex-wrap: wrap;
+				gap: 10px;
+				margin: 21px 0 27px;
+				font-size: 12px;
+				color: var(--muted-foreground);
+			}
+			.report-meta select {
+				font-size: 12px;
+				min-height: 32px;
+				max-width: 100%;
+			}
+			.more-examples > summary {
+				width: fit-content;
+				text-decoration: underline;
+				text-underline-offset: 3px;
+			}
+			.section + .section {
+				margin-top: 29px;
+			}
+			.section-title {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				margin-bottom: 11px;
+			}
+			.section-title > span {
+				font-size: 12px;
+				color: var(--muted-foreground);
+			}
+			.panel {
+				background: var(--card);
+				border: 1px solid var(--border);
+				border-radius: var(--radius);
+				overflow: hidden;
+			}
+			.finding + .finding {
+				border-top: 1px solid var(--border);
+			}
+			.finding > summary {
+				list-style: none;
+				display: grid;
+				grid-template-columns: 99px minmax(0, 1fr) 44px 14px;
+				align-items: center;
+				gap: 11px;
+				min-height: 61px;
+				padding: 13px 16px;
+			}
+			summary::-webkit-details-marker {
+				display: none;
+			}
+			.badge {
+				display: inline-flex;
+				justify-self: start;
+				align-items: center;
+				gap: 4px;
+				font-size: 10px;
+				font-weight: 550;
+				padding: 3px 6px;
+				line-height: 1.4;
+				border-radius: var(--radius);
+				color: var(--warning);
+				background: var(--warning-surface);
+			}
+			.badge.request {
+				color: var(--info);
+				background: var(--info-surface);
+			}
+			.badge.unclear {
+				color: var(--secondary-foreground);
+				background: var(--secondary);
+			}
+			.row-title {
+				font-size: 13px;
+				font-weight: 500;
+			}
+			.row-count {
+				font-size: 13px;
+				text-align: right;
+				white-space: nowrap;
+				font-variant-numeric: tabular-nums;
+			}
+			.chevron {
+				color: var(--muted-foreground);
+				height: 14px;
+				width: 14px;
+				transition: transform 0.15s;
+			}
+			details[open] > summary .chevron {
+				transform: rotate(90deg);
+			}
+			details[open] > summary {
+				background: var(--secondary);
+			}
+			.expanded {
+				padding: 15px 16px 18px;
+				border-top: 1px solid var(--border);
+				font-size: 13px;
+			}
+			.expanded > p {
+				max-width: 590px;
+			}
+			.evidence {
+				margin-top: 14px;
+				padding-left: 12px;
+				border-left: 2px solid var(--border);
+				font-size: 12px;
+				color: var(--muted-foreground);
+			}
+			.evidence p + p {
+				margin-top: 7px;
+			}
+			.evidence strong {
+				color: var(--foreground);
+				font-weight: 500;
+			}
+			.more-examples {
+				margin-top: 8px;
+				color: var(--muted-foreground);
+				font-size: 12px;
+			}
+			.text-button {
+				display: inline-flex;
+				align-items: center;
+				gap: 6px;
+				border: 0;
+				background: transparent;
+				min-height: 32px;
+				padding: 5px 0;
+				margin-top: 10px;
+				font-size: 12px;
+				color: var(--muted-foreground);
+				text-decoration: none;
+			}
+			.text-button:hover {
+				background: transparent;
+				color: var(--foreground);
+				text-decoration: underline;
+				text-underline-offset: 3px;
+			}
+			.pagination {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 8px;
+				margin-top: 12px;
+				font-size: 13px;
+			}
+			.pagination > span {
+				color: var(--muted-foreground);
+			}
+			.pagination button {
+				display: inline-flex;
+				align-items: center;
+				gap: 6px;
+			}
+			.list-header {
+				display: grid;
+				grid-template-columns: minmax(0, 1fr) 44px 14px;
+				gap: 11px;
+				padding: 9px 16px;
+				font-size: 11px;
+				color: var(--muted-foreground);
+				background: var(--secondary);
+			}
+			.list-header .numeric {
+				text-align: right;
+			}
+			.question + .question {
+				border-top: 1px solid var(--border);
+			}
+			.question summary {
+				display: grid;
+				grid-template-columns: 24px minmax(0, 1fr) 44px 14px;
+				align-items: center;
+				gap: 11px;
+				list-style: none;
+				min-height: 57px;
+				padding: 12px 16px;
+			}
+			.rank {
+				color: var(--muted-foreground);
+				font-size: 11px;
+				font-variant-numeric: tabular-nums;
+			}
+			.notice {
+				display: flex;
+				gap: 11px;
+				align-items: center;
+				margin: 0 0 21px;
+				padding: 12px 14px;
+				border: 1px solid var(--border);
+				border-radius: var(--radius);
+				background: var(--card);
+				font-size: 12px;
+			}
+			.notice > p {
+				flex: 1;
+			}
+			.notice > svg {
+				color: var(--warning);
+			}
+			.notice button {
+				font-size: 12px;
+				min-height: 32px;
+			}
+			.empty {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 12px;
+				text-align: center;
+				padding: 40px 24px;
+				margin-top: 26px;
+				border: 1px dashed var(--border);
+				border-radius: var(--radius);
+			}
+			.empty-icon {
+				border-radius: 50%;
+				background: var(--muted);
+				color: var(--muted-foreground);
+				padding: 11px;
+			}
+			.empty-icon svg {
+				width: 20px;
+				height: 20px;
+			}
+			.empty-title {
+				font-size: 14px;
+				font-weight: 550;
+			}
+			.empty-description {
+				margin-top: 4px;
+				color: var(--muted-foreground);
+				font-size: 13px;
+			}
+			.empty > button {
+				margin-top: 4px;
+			}
+			#run-status .notice {
+				margin: 16px 0 0;
+			}
+			#run-status svg {
+				color: var(--muted-foreground);
+			}
+			@media (max-width: 530px) {
+				.prototype > span {
+					width: 100%;
+					margin-left: 0;
+				}
+				.filters {
+					display: grid;
+					grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+					gap: 8px;
+				}
+				.filters select {
+					min-width: 0;
+					width: 100%;
+				}
+				#top-run {
+					grid-column: 1 / -1;
+					justify-self: end;
+					margin-left: 0;
+				}
+				.report-meta {
+					margin-bottom: 23px;
+				}
+				.finding > summary {
+					grid-template-columns: minmax(0, 1fr) 44px 14px;
+					gap: 6px 8px;
+					padding: 12px;
+				}
+				.finding .badge {
+					grid-column: 1;
+					grid-row: 1;
+				}
+				.finding .row-title {
+					grid-column: 1;
+					grid-row: 2;
+				}
+				.finding .row-count {
+					grid-column: 2;
+					grid-row: 1 / 3;
+				}
+				.finding .chevron {
+					grid-column: 3;
+					grid-row: 1 / 3;
+				}
+				.question summary {
+					grid-template-columns: 17px minmax(0, 1fr) 44px 14px;
+					gap: 8px;
+					padding-left: 12px;
+					padding-right: 12px;
+				}
+				.list-header {
+					gap: 8px;
+					padding-left: 12px;
+					padding-right: 12px;
+				}
+				.pagination {
+					font-size: 12px;
+				}
+				.pagination button {
+					padding: 7px 9px;
+					gap: 4px;
+				}
+				.notice {
+					align-items: start;
+					flex-wrap: wrap;
+				}
+				.notice > p {
+					min-width: 180px;
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				.chevron {
+					transition: none;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<div class="prototype">
+			<label for="state">Prototype state</label>
+			<select id="state">
+				<option value="ready">Saved report</option>
+				<option value="empty">First visit</option>
+				<option value="running">Processing</option>
+				<option value="incomplete">Incomplete report</option>
+				<option value="clear">No findings</option>
+			</select>
+			<button id="finish-run" hidden>Simulate completion</button>
+			<span>Fictional content · click rows and pagination</span>
+		</div>
+		<main id="analysis">
+			<header class="page-header"><h1>Analysis</h1></header>
+			<div class="filters">
+				<label class="sr-only" for="agent">Agent</label>
+				<select id="agent">
+					<option>Store assistant</option>
+					<option>Wholesale assistant</option>
+				</select>
+				<label class="sr-only" for="period">Period</label>
+				<select id="period">
+					<option>Last 30 days</option>
+					<option>Last 7 days</option>
+					<option>Last 6 months</option>
+					<option>Last year</option>
+					<option>All time</option>
+				</select>
+				<button id="top-run" class="primary">Run analysis</button>
+			</div>
+			<div id="run-status"></div>
+			<div id="content"></div>
+			<div class="sr-only" id="announcement" aria-live="polite"></div>
+		</main>
+		<section id="conversation" hidden>
+			<button id="back-to-analysis">Back to analysis</button>
+			<h2 id="conversation-heading" tabindex="-1">Conversation</h2>
+			<p>This stands in for the existing conversation page.</p>
+		</section>
+		<script>
+			const icons = {
+				right: '<path d="m9 6 6 6-6 6"/>',
+				left: '<path d="m15 6-6 6 6 6"/>',
+				chat: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/>',
+				analysis: '<path d="M3 3v18h18M8 15v-4M13 15V7M18 15v-7"/>',
+				warning: '<path d="m12 3 10 18H2L12 3ZM12 9v4M12 17h.01"/>',
+				clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+			}
+			function icon(name, className = "") {
+				return `<svg viewBox="0 0 24 24" aria-hidden="true" class="${className}">${icons[name]}</svg>`
+			}
+			const findings = [
+				{
+					type: "No answer",
+					kind: "",
+					title: "Sale-item returns go unanswered",
+					count: 27,
+					detail: "The assistant explains the return window but does not answer whether discounted items qualify.",
+					user: "Can I return shoes I bought in the sale?",
+					reply: "Our return window is 30 days. Contact support to arrange a return.",
+					followup: "Does that include sale items?",
+					source: "sale-returns",
+					more: [
+						{
+							user: "Are clearance jackets final sale?",
+							reply: "You can start a return from your order page.",
+							source: "clearance-jacket",
+						},
+						{
+							user: "Can I send back a dress I bought with a discount?",
+							reply: "Returns must be sent within 30 days.",
+							source: "discounted-dress",
+						},
+					],
+				},
+				{
+					type: "Unclear answer",
+					kind: "unclear",
+					title: "Delivery estimates lack preparation time",
+					count: 18,
+					detail:
+						"Customers ask about arrival dates. Replies give shipping times without clarifying when that period starts.",
+					user: "Will my order arrive before Friday?",
+					reply: "Standard shipping takes 3 to 5 business days.",
+					followup: "Is that from today or when you send it?",
+				},
+				{
+					type: "Customer request",
+					kind: "request",
+					title: "Customers want parcel pickup added",
+					count: 12,
+					detail:
+						"Customers express interest in collecting orders. These conversations do not establish whether pickup is available.",
+					user: "Could you add pickup points? I'm rarely home for deliveries.",
+					reply: "I don't have information about pickup options.",
+				},
+				{
+					type: "No answer",
+					kind: "",
+					title: "Order changes end with a support referral",
+					count: 9,
+					detail: "The assistant directs customers to support without explaining how to request an address change.",
+					user: "I entered the wrong address. How do I change it?",
+					reply: "Please contact our support team for help with your order.",
+				},
+				{
+					type: "No answer",
+					kind: "",
+					title: "Size advice misses the customer's measurements",
+					count: 7,
+					detail:
+						"Customers provide measurements, but the assistant responds with general sizing advice rather than addressing them.",
+					user: "My foot is 25 cm. Which size should I choose?",
+					reply: "We recommend checking the size guide for the best fit.",
+				},
+				{
+					type: "Customer request",
+					kind: "request",
+					title: "Customers want restock notifications",
+					count: 6,
+					detail: "Customers ask to be notified when unavailable items return.",
+					user: "Could you add a back-in-stock email option for the blue one?",
+					reply: "I can't sign you up for a notification here.",
+				},
+				{
+					type: "No answer",
+					kind: "",
+					title: "Warranty answers omit how to make a claim",
+					count: 5,
+					detail: "Replies mention warranty coverage but leave the claims process unexplained.",
+					user: "The zip broke. How do I make a warranty claim?",
+					reply: "Our products come with a warranty.",
+				},
+				{
+					type: "Customer request",
+					kind: "request",
+					title: "Gift packaging is requested",
+					count: 4,
+					detail: "Customers ask whether orders can be gift-wrapped.",
+					user: "Could you offer gift wrapping at checkout?",
+					reply: "I don't have information about gift packaging.",
+				},
+				{
+					type: "Unclear answer",
+					kind: "unclear",
+					title: "Care instructions are too general",
+					count: 3,
+					detail: "The assistant gives generic cleaning advice when customers ask about a specific material.",
+					user: "Can I machine-wash the wool version?",
+					reply: "Please follow the care instructions on your product.",
+				},
+				{
+					type: "No answer",
+					kind: "",
+					title: "Invoice requests lack a clear contact",
+					count: 2,
+					detail: "A support referral does not tell customers where to request a corrected invoice.",
+					user: "Who should I contact to correct the company name on my invoice?",
+					reply: "Support can help you with invoice questions.",
+				},
+				{
+					type: "Customer request",
+					kind: "request",
+					title: "A customer asks about a spare part",
+					count: 1,
+					detail: "A customer asks to buy a replacement buckle. The transcript does not establish availability.",
+					user: "Could you start selling replacement buckles for this bag?",
+					reply: "I don't have information about spare parts.",
+				},
+				{
+					type: "No answer",
+					kind: "",
+					title: "A shopper can't confirm step-free access",
+					count: 1,
+					detail:
+						"The shopper says they use a wheelchair and asks whether they can enter the shop. The reply does not answer.",
+					user: "I use a wheelchair. Does the shop have a step-free entrance?",
+					reply: "Please contact the shop directly for accessibility information.",
+					source: "step-free-access",
+				},
+			]
+			const questions = [
+				{ title: "When will my order arrive?", count: 184, user: "Will my order arrive before Friday?" },
+				{ title: "How do I return an item?", count: 126, user: "Where do I go to start a return?" },
+				{ title: "Which size should I choose?", count: 91, user: "My foot is 25 cm. Which size should I choose?" },
+				{ title: "Is this item coming back in stock?", count: 64, user: "Will you restock the blue one?" },
+				{
+					title: "Can discounted items be returned?",
+					count: 42,
+					user: "Can I return shoes I bought in the sale?",
+					source: "sale-returns",
+				},
+				{
+					title: "Can I change my delivery address?",
+					count: 31,
+					user: "I entered the wrong address. How do I change it?",
+				},
+				{ title: "Can I collect my order?", count: 24, user: "Can I collect this at a pickup point?" },
+				{ title: "How do I make a warranty claim?", count: 19, user: "The zip broke. How do I make a warranty claim?" },
+				{ title: "Is gift wrapping available?", count: 12, user: "Could you wrap this as a gift?" },
+				{ title: "How should I clean this item?", count: 8, user: "Can I machine-wash the wool version?" },
+				{
+					title: "Can I get a corrected invoice?",
+					count: 5,
+					user: "Who should I contact to correct the company name on my invoice?",
+				},
+			]
+			const state = document.getElementById("state")
+			const analysis = document.getElementById("analysis")
+			const conversation = document.getElementById("conversation")
+			const content = document.getElementById("content")
+			const runStatus = document.getElementById("run-status")
+			const topRun = document.getElementById("top-run")
+			const finishRun = document.getElementById("finish-run")
+			const announcement = document.getElementById("announcement")
+			const pageSize = 5
+			let findingPage = 0
+			let questionPage = 0
+			let reportIndex = 0
+			let reportState = "ready"
+			let runState = "idle"
+			let sourceLink
+			let reportScroll = 0
+			const reports = [
+				{ interval: "Oct 31 to Nov 29, 2026", run: 1 },
+				{ interval: "Oct 30 to Nov 28, 2026", run: 1 },
+				{ interval: "Oct 24 to Nov 22, 2026", run: 1 },
+			]
+
+			function evidence(example, fallbackSource) {
+				return `<div class="evidence"><p><strong>Customer</strong> ${example.user}</p>${example.reply ? `<p><strong>Assistant</strong> ${example.reply}</p>` : ""}${example.followup ? `<p><strong>Customer</strong> ${example.followup}</p>` : ""}</div><a class="text-button" href="/dashboard/conversations/${example.source ?? fallbackSource}" data-source-link title="Prototype link to a fictional conversation">${icon("chat")} Open conversation ${icon("right")}</a>`
+			}
+			function chatCount(count) {
+				return `<span class="row-count" aria-label="${count} ${count === 1 ? "chat" : "chats"}">${count}</span>`
+			}
+			function listHeader(label) {
+				return `<div class="list-header" aria-hidden="true"><span>${label}</span><span class="numeric">Chats</span><span></span></div>`
+			}
+			function pagination(kind, page, length) {
+				const pages = Math.ceil(length / pageSize)
+				if (pages <= 1) return ""
+				return `<nav class="pagination" aria-label="${kind === "finding" ? "Findings" : "Questions"} pages"><button data-page="${kind}" data-step="-1" ${page === 0 ? "disabled" : ""}>${icon("left")} Previous</button><span>Page ${page + 1} of ${pages}</span><button data-page="${kind}" data-step="1" ${page + 1 >= pages ? "disabled" : ""}>Next ${icon("right")}</button></nav>`
+			}
+			function findingsSection() {
+				if (reportState === "clear")
+					return `<section class="section"><div class="section-title"><h2>Findings</h2></div><div class="panel" style="padding:20px"><p class="muted" style="font-size:13px">No notable findings in this report.</p></div></section>`
+				const rows = findings
+					.slice(findingPage * pageSize, (findingPage + 1) * pageSize)
+					.map((f, offset) => {
+						const index = findingPage * pageSize + offset
+						const more = f.more
+							? `<details class="more-examples"><summary>More examples</summary>${f.more.map((example) => evidence(example)).join("")}</details>`
+							: ""
+						return `<details class="finding" name="finding"><summary><span class="badge ${f.kind}">${f.type}</span><span class="row-title">${f.title}</span>${chatCount(f.count)}${icon("right", "chevron")}</summary><div class="expanded"><p>${f.detail}</p>${evidence(f, `finding-${index + 1}`)}${more}</div></details>`
+					})
+					.join("")
+				return `<section class="section" aria-labelledby="findings-heading"><div class="section-title"><h2 id="findings-heading" tabindex="-1">Findings</h2><span>${findings.length}</span></div><div class="panel">${listHeader("Finding")}${rows}</div>${pagination("finding", findingPage, findings.length)}</section>`
+			}
+			function questionsSection() {
+				const rows = questions
+					.slice(questionPage * pageSize, (questionPage + 1) * pageSize)
+					.map((q, offset) => {
+						const rank = questionPage * pageSize + offset + 1
+						return `<details class="question" name="question"><summary><span class="rank">${rank}</span><span class="row-title">${q.title}</span>${chatCount(q.count)}${icon("right", "chevron")}</summary><div class="expanded">${evidence(q, `question-${rank}`)}</div></details>`
+					})
+					.join("")
+				return `<section class="section" aria-labelledby="questions-heading"><div class="section-title"><h2 id="questions-heading" tabindex="-1">Common questions</h2><span>${questions.length}</span></div><div class="panel">${listHeader("Question")}${rows}</div>${pagination("question", questionPage, questions.length)}</section>`
+			}
+			function renderReport() {
+				if (reportState === "empty") {
+					content.innerHTML = `<section class="empty"><span class="empty-icon">${icon("analysis")}</span><div><p class="empty-title">No analysis yet</p><p class="empty-description">Find common questions and gaps in answers.</p></div><button class="primary" id="empty-run">Run analysis</button></section>`
+					return
+				}
+				const report = reports[reportIndex]
+				const notice =
+					reportState === "incomplete"
+						? `<div class="notice">${icon("warning")}<p>Report incomplete. Some conversations could not be processed.</p><button id="retry">Retry</button></div>`
+						: ""
+				const reportOptions = reports.map((saved, index) => {
+					const repeatedInterval = reports.some((other) => other !== saved && other.interval === saved.interval)
+					const runLabel = repeatedInterval ? ` · Run ${saved.run}` : ""
+					return `<option value="${index}" ${index === reportIndex ? "selected" : ""}>${saved.interval}${runLabel}${index === 0 ? " · Latest" : ""}</option>`
+				})
+				content.innerHTML = `<div class="report-meta"><label class="sr-only" for="history">Saved report</label><select id="history">${reportOptions.join("")}</select></div>${notice}${findingsSection()}${questionsSection()}`
+			}
+
+			function renderRunStatus() {
+				const running = runState === "running"
+				topRun.disabled = runState !== "idle"
+				finishRun.hidden = !running
+				content.hidden = reportState === "empty" && runState !== "idle"
+				const retry = document.getElementById("retry")
+				if (retry) retry.disabled = runState !== "idle"
+				if (running) {
+					runStatus.innerHTML = `<div class="notice">${icon("clock")}<p>Grouping questions. You can leave this page.</p><button id="cancel">Cancel</button></div>`
+				} else if (runState === "finished") {
+					runStatus.innerHTML = `<div class="notice"><p>New report ready.</p><button id="view-report">View new report</button></div>`
+				} else {
+					runStatus.innerHTML = ""
+				}
+			}
+
+			function showReport() {
+				findingPage = 0
+				questionPage = 0
+				renderReport()
+				renderRunStatus()
+			}
+
+			function startRun() {
+				runState = "running"
+				renderRunStatus()
+				document.getElementById("cancel").focus()
+				announcement.textContent = "Analysis started."
+			}
+
+			function showSource() {
+				const viewingSource = location.hash === "#conversation"
+				analysis.hidden = viewingSource
+				conversation.hidden = !viewingSource
+				if (viewingSource) {
+					document.getElementById("conversation-heading").focus()
+				} else if (sourceLink?.isConnected) {
+					sourceLink.focus({ preventScroll: true })
+					window.scrollTo(0, reportScroll)
+				}
+			}
+
+			window.addEventListener("popstate", showSource)
+			document.getElementById("back-to-analysis").addEventListener("click", () => {
+				if (history.state?.fromAnalysis) history.back()
+				else {
+					history.replaceState(null, "", "#analysis")
+					showSource()
+				}
+			})
+			state.addEventListener("change", () => {
+				reportIndex = 0
+				reportState = state.value === "running" ? "ready" : state.value
+				runState = state.value === "running" ? "running" : "idle"
+				showReport()
+			})
+			finishRun.addEventListener("click", () => {
+				runState = "finished"
+				renderRunStatus()
+				document.getElementById("view-report").focus()
+				announcement.textContent = "New report ready."
+			})
+			topRun.addEventListener("click", startRun)
+			for (const id of ["agent", "period"])
+				document.getElementById(id).addEventListener("change", () => {
+					state.value = "empty"
+					reportState = "empty"
+					showReport()
+				})
+			runStatus.addEventListener("click", (event) => {
+				if (event.target.closest("#cancel")) {
+					runState = "idle"
+					if (reportState === "empty") renderReport()
+					renderRunStatus()
+					;(document.getElementById("empty-run") || document.getElementById("retry") || topRun).focus()
+					announcement.textContent = "Analysis cancelled."
+				}
+				if (event.target.closest("#view-report")) {
+					const latest = reports[0]
+					reports.unshift({ ...latest, run: latest.run + 1 })
+					reportIndex = 0
+					reportState = "ready"
+					runState = "idle"
+					state.value = "ready"
+					showReport()
+					document.getElementById("history").focus()
+				}
+			})
+			content.addEventListener("click", (event) => {
+				if (event.target.closest("#empty-run, #retry")) startRun()
+				const pageButton = event.target.closest("[data-page]")
+				if (pageButton) {
+					const kind = pageButton.dataset.page
+					if (kind === "finding") findingPage += Number(pageButton.dataset.step)
+					else questionPage += Number(pageButton.dataset.step)
+					pageButton.closest("section").outerHTML = kind === "finding" ? findingsSection() : questionsSection()
+					document.getElementById(kind === "finding" ? "findings-heading" : "questions-heading").focus()
+				}
+				const link = event.target.closest("[data-source-link]")
+				if (link) {
+					event.preventDefault()
+					sourceLink = link
+					reportScroll = window.scrollY
+					history.pushState({ fromAnalysis: true }, "", "#conversation")
+					showSource()
+				}
+			})
+			content.addEventListener("change", (event) => {
+				if (event.target.id === "history") {
+					reportIndex = Number(event.target.value)
+					showReport()
+					document.getElementById("history").focus()
+				}
+			})
+			showReport()
+			showSource()
+		</script>
+	</body>
+</html>

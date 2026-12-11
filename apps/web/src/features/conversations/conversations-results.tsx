@@ -1,13 +1,14 @@
 import type { ConversationList } from "@/api/generated/models/conversationList.zod.ts"
 import type { ConversationSummary } from "@/api/generated/models/conversationSummary.zod.ts"
 
+import { PagePagination } from "@/components/page-pagination"
 import { ProblemAlert } from "@/components/problem-alert"
 import { formatDay, formatTime } from "@/lib/format-date"
 import { Button } from "@talqo/ui/components/button"
 import { EmptyState } from "@talqo/ui/components/empty-state"
 import { Skeleton } from "@talqo/ui/components/skeleton"
 import { Link } from "@tanstack/react-router"
-import { ChevronLeft, ChevronRight, MessagesSquare } from "lucide-react"
+import { ChevronRight, MessagesSquare } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import type { ConversationsSearch } from "./conversations-search"
@@ -116,31 +117,6 @@ function ConversationGroups({
 	)
 }
 
-function ConversationPagination({
-	page,
-	pageCount,
-	onPageChange,
-}: {
-	page: number
-	pageCount: number
-	onPageChange: (page: number) => void
-}) {
-	const { t } = useTranslation()
-	return (
-		<nav aria-label={t("conversations.pagination")} className="flex items-center justify-between gap-2">
-			<Button variant="outline" onClick={() => onPageChange(page - 1)} disabled={page <= 1}>
-				<ChevronLeft className="size-4" aria-hidden="true" />
-				{t("conversations.previousPage")}
-			</Button>
-			<span className="text-muted-foreground text-sm">{t("conversations.pageOf", { page, pages: pageCount })}</span>
-			<Button variant="outline" onClick={() => onPageChange(page + 1)} disabled={page >= pageCount}>
-				{t("conversations.nextPage")}
-				<ChevronRight className="size-4" aria-hidden="true" />
-			</Button>
-		</nav>
-	)
-}
-
 function NoResults({ filtered, onFirstPage, page }: { filtered: boolean; onFirstPage: () => void; page: number }) {
 	if (page > 1) return <PageOutOfRange onFirstPage={onFirstPage} />
 	return <NoConversations filtered={filtered} />
@@ -189,7 +165,14 @@ export function ConversationResults({
 				language={language}
 				search={search}
 			/>
-			{pageCount > 1 && <ConversationPagination onPageChange={onPageChange} page={page} pageCount={pageCount} />}
+			{pageCount > 1 && (
+				<PagePagination
+					onPageChange={onPageChange}
+					page={page}
+					pageCount={pageCount}
+					label={t("conversations.pagination")}
+				/>
+			)}
 		</>
 	)
 }

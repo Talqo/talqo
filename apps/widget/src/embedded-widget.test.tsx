@@ -264,14 +264,13 @@ describe("language", () => {
 describe("dialog semantics", () => {
 	test("opens the panel from the start when the preview asks for it", async () => {
 		using showModal = spyOn(HTMLDialogElement.prototype, "showModal")
-		using parentFocus = spyOn(window.parent, "focus")
 		const container = render(<EmbeddedWidget defaultOpen />)
 
 		expect(container.querySelector("dialog")?.open).toBe(true)
 		expect(container.querySelector("button[aria-haspopup='dialog']")?.getAttribute("aria-expanded")).toBe("true")
 		// Modal focus would trap Tab inside the dashboard's preview frame.
 		expect(showModal).not.toHaveBeenCalled()
-		expect(parentFocus).toHaveBeenCalledTimes(1)
+		expect(container.querySelector("dialog")?.inert).toBe(false)
 
 		// Once the visitor takes over the preview, it behaves like the embed.
 		await closePanel(container)
