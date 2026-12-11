@@ -75,6 +75,16 @@ export function captureUsageStream(
 			outcome: signal.aborted ? "cancelled" : "failed",
 			...(outputText ? { result: { inputText, outputText } } : {}),
 		})
+	async function capturePart(value: LanguageModelV4StreamPart) {
+		if (value.type === "text-delta" || value.type === "reasoning-delta") outputText += value.delta
+		if (value.type === "tool-call") outputText += value.input
+		if (value.type === "error") failed = true
+		if (value.type === "finish")
+			await finish({
+				outcome: failed ? "failed" : "completed",
+				result: { inputText, outputText, usage: textUsage(value.usage) },
+			})
+	}
 	return new ReadableStream<LanguageModelV4StreamPart>({
 		async pull(controller) {
 			try {
@@ -84,14 +94,7 @@ export function captureUsageStream(
 					controller.close()
 					return
 				}
-				if (value.type === "text-delta" || value.type === "reasoning-delta") outputText += value.delta
-				if (value.type === "tool-call") outputText += value.input
-				if (value.type === "error") failed = true
-				if (value.type === "finish")
-					await finish({
-						outcome: failed ? "failed" : "completed",
-						result: { inputText, outputText, usage: textUsage(value.usage) },
-					})
+				await capturePart(value)
 				controller.enqueue(value)
 			} catch (error) {
 				try {
