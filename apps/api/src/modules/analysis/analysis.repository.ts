@@ -1,7 +1,7 @@
 import type { AnalysisSourceBatch } from "@/modules/conversation/conversation.service.ts"
 
 import { db, sql as client } from "@/db/client.ts"
-import { and, asc, count, desc, eq, gt, inArray, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, getTableColumns, gt, inArray, notExists, sql } from "drizzle-orm"
 
 import type { Extraction } from "./analysis.extraction.ts"
 import type { ItemKind, PublishedItem, ReportStage, SourceItem } from "./analysis.types.ts"
@@ -11,6 +11,7 @@ import * as schema from "./analysis.schema.ts"
 import { ACTIVE_REPORT_STATUSES, StaleAnalysisWorkerError } from "./analysis.types.ts"
 
 export type StoredReport = typeof schema.analysisReport.$inferSelect
+export type StoredReportView = StoredReport & { empty: boolean }
 type StoredSource = typeof schema.analysisSource.$inferSelect
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
 type Job = { id: string; leaseToken: string }
@@ -20,6 +21,16 @@ const CANDIDATES = 50
 const SEARCH_CANDIDATES = 100
 const INSERT_BATCH = 200
 const MIN_QUESTION_CHATS = 2
+function reportViewFields() {
+	const source = db
+		.select({ id: sql`1` })
+		.from(schema.analysisSource)
+		.where(eq(schema.analysisSource.reportId, schema.analysisReport.id))
+	return {
+		...getTableColumns(schema.analysisReport),
+		empty: sql<boolean>`${schema.analysisReport.snapshotReady} AND ${notExists(source)}`,
+	}
+}
 
 function owned(job: Job) {
 	return and(
@@ -34,7 +45,10 @@ async function guard(tx: Transaction, job: Job) {
 	return report
 }
 export async function findReport(id: string) {
-	const [report] = await db.select().from(schema.analysisReport).where(eq(schema.analysisReport.id, id))
+	const [report] = await db
+		.select(reportViewFields())
+		.from(schema.analysisReport)
+		.where(eq(schema.analysisReport.id, id))
 	return report
 }
 export async function findSubmission(agentId: string, requestId: string) {
@@ -46,7 +60,7 @@ export async function findSubmission(agentId: string, requestId: string) {
 }
 export async function listReports(agentId: string, page: number, pageSize: number) {
 	const reports = await db
-		.select()
+		.select(reportViewFields())
 		.from(schema.analysisReport)
 		.where(eq(schema.analysisReport.agentId, agentId))
 		.orderBy(desc(schema.analysisReport.createdAt), desc(schema.analysisReport.id))
@@ -57,13 +71,13 @@ export async function listReports(agentId: string, page: number, pageSize: numbe
 		.from(schema.analysisReport)
 		.where(eq(schema.analysisReport.agentId, agentId))
 	const [latest] = await db
-		.select()
+		.select(reportViewFields())
 		.from(schema.analysisReport)
 		.where(and(eq(schema.analysisReport.agentId, agentId), gt(schema.analysisReport.revision, 0)))
 		.orderBy(desc(schema.analysisReport.createdAt), desc(schema.analysisReport.id))
 		.limit(1)
 	const [active] = await db
-		.select()
+		.select(reportViewFields())
 		.from(schema.analysisReport)
 		.where(
 			and(eq(schema.analysisReport.agentId, agentId), inArray(schema.analysisReport.status, ACTIVE_REPORT_STATUSES)),
@@ -255,17 +269,6 @@ export async function sources(reportId: string) {
 		.from(schema.analysisSource)
 		.where(eq(schema.analysisSource.reportId, reportId))
 		.orderBy(asc(schema.analysisSource.id))
-}
-export async function hasSources(reportId: string) {
-	return (
-		(
-			await db
-				.select({ id: schema.analysisSource.id })
-				.from(schema.analysisSource)
-				.where(eq(schema.analysisSource.reportId, reportId))
-				.limit(1)
-		).length > 0
-	)
 }
 export async function sourceMessages(sourceId: string) {
 	return db

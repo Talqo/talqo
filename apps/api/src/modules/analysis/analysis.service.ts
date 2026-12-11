@@ -24,7 +24,7 @@ class AnalysisNotRetryableError extends ApiError {
 		super(PROBLEM_CODES.ANALYSIS_NOT_RETRYABLE, HTTP_STATUS.CONFLICT)
 	}
 }
-async function view(report: repository.StoredReport): Promise<ReportView> {
+function view(report: repository.StoredReportView): ReportView {
 	return {
 		id: report.id,
 		agentId: report.agentId,
@@ -38,7 +38,7 @@ async function view(report: repository.StoredReport): Promise<ReportView> {
 		revision: report.revision,
 		retryable: report.retryable,
 		error: report.error,
-		empty: report.snapshotReady && !(await repository.hasSources(report.id)),
+		empty: report.empty,
 	}
 }
 async function requireRead(id: string, actorId: string) {
@@ -60,12 +60,12 @@ export async function listReports(input: { agentId: string; page: number }, acto
 	await roles.requireAgentPermission(actorId, input.agentId, roles.AgentPermission.ConversationsRead)
 	const result = await repository.listReports(input.agentId, input.page, ANALYSIS_PAGE_SIZE)
 	return {
-		reports: await Promise.all(result.reports.map(view)),
+		reports: result.reports.map(view),
 		page: input.page,
 		pageSize: ANALYSIS_PAGE_SIZE,
 		total: result.total,
-		latest: result.latest ? await view(result.latest) : null,
-		active: result.active ? await view(result.active) : null,
+		latest: result.latest ? view(result.latest) : null,
+		active: result.active ? view(result.active) : null,
 	}
 }
 export async function getReport(id: string, actorId: string): Promise<ReportView> {
