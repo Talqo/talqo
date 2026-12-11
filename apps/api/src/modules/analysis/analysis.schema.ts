@@ -21,7 +21,6 @@ export const analysisReport = pgTable(
 		from: timestamp("from_at", { withTimezone: true, mode: "date" }),
 		until: timestamp("until_at", { withTimezone: true, mode: "date" }).notNull(),
 		cutoff: timestamp("cutoff", { withTimezone: true, mode: "date" }),
-		budget: integer("budget").notNull(),
 		status: text("status").$type<ReportStatus>().notNull().default("queued"),
 		stage: text("stage").$type<ReportStage>().notNull().default("snapshot"),
 		snapshotReady: boolean("snapshot_ready").notNull().default(false),

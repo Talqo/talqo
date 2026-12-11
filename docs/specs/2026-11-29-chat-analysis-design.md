@@ -217,7 +217,7 @@ Keep synchronous service dependencies acyclic. Do not introduce a generic analyt
 
 The persistence design needs these logical records; final table names and consolidation are implementation decisions:
 
-- Report/run metadata: agent, creator, language, fixed interval/cutoff, selected budget and configuration/version identities, status, stage, timestamps, failure information, and cancellation state.
+- Report/run metadata: agent, creator, language, fixed interval/cutoff, configuration/version identities, status, stage, timestamps, failure information, and cancellation state.
 - Selected conversation membership and immutable message snapshots, with per-conversation processing state.
 - Reusable extraction, individual needs/observations, and compatible embeddings.
 - Report-specific question/finding records, their source memberships, and evidence referencing saved source messages.

@@ -1,5 +1,5 @@
 {
-	"id": "3fa5bd93-df10-4e06-9720-5c558ab156e3",
+	"id": "16ad7d2c-3a35-40fd-814e-95197bb7a63c",
 	"prevId": "c603af4d-dfef-4cd4-a2e6-06df8bb6610f",
 	"version": "7",
 	"dialect": "postgresql",
@@ -837,12 +837,6 @@
 					"type": "timestamp with time zone",
 					"primaryKey": false,
 					"notNull": false
-				},
-				"budget": {
-					"name": "budget",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": true
 				},
 				"status": {
 					"name": "status",

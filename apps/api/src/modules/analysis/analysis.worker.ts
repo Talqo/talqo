@@ -1,3 +1,4 @@
+import { env } from "@/config/env.ts"
 import * as aiProvider from "@/modules/ai-provider/ai-provider.service.ts"
 import * as conversation from "@/modules/conversation/conversation.service.ts"
 import * as usage from "@/modules/usage/usage.service.ts"
@@ -76,7 +77,7 @@ async function ensureSnapshot(report: repository.StoredReport, job: Job, signal:
 	await repository.setStage(job, "snapshot")
 	try {
 		const cutoff = await conversation.captureAnalysisSourceInternal(
-			{ agentId: report.agentId, from: report.from, until: report.until, limit: report.budget },
+			{ agentId: report.agentId, from: report.from, until: report.until, limit: env.TALQO_ANALYSIS_MAX_CONVERSATIONS },
 			async (batch) => {
 				signal.throwIfAborted()
 				await repository.saveSnapshotBatch(job, batch)

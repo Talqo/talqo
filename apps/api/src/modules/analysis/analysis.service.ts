@@ -1,6 +1,5 @@
 import type { SupportedLanguage } from "@talqo/shared"
 
-import { env } from "@/config/env.ts"
 import { ApiError, PROBLEM_CODES } from "@/http/problem.ts"
 import { HTTP_STATUS } from "@/http/status.ts"
 import { isForeignKeyViolation } from "@/lib/pg-error.ts"
@@ -101,7 +100,6 @@ export async function createReport(
 				period: input.period,
 				from,
 				until,
-				budget: env.TALQO_ANALYSIS_MAX_CONVERSATIONS,
 				extractionKey: models.extraction.key,
 				textKey: models.text.key,
 				embeddingKey: models.embedding.identity,
