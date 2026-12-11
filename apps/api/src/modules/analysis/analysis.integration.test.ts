@@ -1,4 +1,4 @@
-import { sql } from "@/db/client.ts"
+import { db, sql } from "@/db/client.ts"
 import { seed } from "@/db/seed.ts"
 import * as agent from "@/modules/agent/agent.service.ts"
 import * as provider from "@/modules/ai-provider/ai-provider.service.ts"
@@ -383,6 +383,36 @@ describe("analysis reports", () => {
 			latest: { id: second.id, period: "7" },
 			active: null,
 		})
+	})
+	it("loads source availability for full history pages without per-report queries", async () => {
+		const fixture = await setup()
+		await fixture.chat("What is the shipping fee?")
+		const first = await service.createReport(fixture.input, fixture.actorId)
+		await service.processNextReportInternal()
+		await sql`
+			INSERT INTO analysis_report
+				(id, agent_id, language, period, until_at, extraction_key, text_key, embedding_key,
+				 pipeline_version, status, snapshot_ready, revision)
+			SELECT ${first.id} || '-' || i, agent_id, language, period, until_at,
+				extraction_key, text_key, embedding_key, pipeline_version, 'ready', true, 1
+			FROM analysis_report CROSS JOIN generate_series(1, 20) AS i WHERE id = ${first.id}
+		`
+		const active = await service.createReport({ ...fixture.input, requestId: crypto.randomUUID() }, fixture.actorId)
+		const queries = spyOn(db, "select")
+		try {
+			await service.listReports({ agentId: fixture.createdAgent.id, page: 999 }, fixture.actorId)
+			const emptyPageQueries = queries.mock.calls.length
+			queries.mockClear()
+			const history = await service.listReports({ agentId: fixture.createdAgent.id, page: 1 }, fixture.actorId)
+			expect(queries.mock.calls.length).toBe(emptyPageQueries)
+			expect(history.reports).toHaveLength(20)
+			expect(history.latest).toMatchObject({ empty: true })
+			expect(history.active).toMatchObject({ id: active.id, empty: false })
+			expect(history.reports.filter((report) => report.id !== active.id).every((report) => report.empty)).toBe(true)
+			expect(await service.getReport(first.id, fixture.actorId)).toMatchObject({ empty: false })
+		} finally {
+			queries.mockRestore()
+		}
 	})
 	it("shows one supporting observation per example in source-message order", async () => {
 		const fixture = await setup()
