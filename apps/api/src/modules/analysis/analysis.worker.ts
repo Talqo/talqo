@@ -1,7 +1,6 @@
 import { env } from "@/config/env.ts"
 import * as aiProvider from "@/modules/ai-provider/ai-provider.service.ts"
 import * as conversation from "@/modules/conversation/conversation.service.ts"
-import * as usage from "@/modules/usage/usage.service.ts"
 
 import type { Extraction } from "./analysis.extraction.ts"
 
@@ -97,29 +96,11 @@ async function requestEmbedding(
 	report: repository.StoredReport,
 	signal: AbortSignal,
 ) {
-	const call = {
-		id: crypto.randomUUID(),
-		reportId: report.id,
-		agentId: report.agentId,
-		stage: "embedding",
-		provider: operation.provider,
-		model: operation.model,
-	}
-	await usage.recordAnalysisUsage({ ...call, outcome: "running" })
-	try {
-		const result = await operation.embedWithUsage(normalized, signal)
-		await usage.recordAnalysisUsage({
-			...call,
-			provider: result.provider,
-			model: result.model,
-			outcome: "completed",
-			result: { inputText: normalized, outputText: "", usage: result.usage },
-		})
-		return result.embedding
-	} catch (error) {
-		await usage.recordAnalysisUsage({ ...call, outcome: signal.aborted ? "cancelled" : "failed" })
-		throw error
-	}
+	return operation.embed(
+		normalized,
+		{ purpose: "analysis", reportId: report.id, agentId: report.agentId, stage: "embedding" },
+		signal,
+	)
 }
 function validateEmbedding(vector: Array<number>) {
 	if (
@@ -182,38 +163,19 @@ export async function processReport(report: repository.StoredReport) {
 		if (!models) return
 		async function generate(operation: AnalysisModels["text"], prompt: string, input: string, stage: string) {
 			signal.throwIfAborted()
-			const call = {
-				id: crypto.randomUUID(),
-				reportId: report.id,
-				agentId: report.agentId,
-				stage,
-				provider: operation.provider,
-				model: operation.model,
-			}
-			await usage.recordAnalysisUsage({ ...call, outcome: "running" })
-			try {
-				const result = await operation.generate(
-					{
-						messages: [
-							{ role: "system", content: prompt },
-							{ role: "user", content: input },
-						],
-						maxOutputTokens: MAX_OUTPUT_TOKENS,
-					},
-					signal,
-				)
-				await usage.recordAnalysisUsage({
-					...call,
-					outcome: result.finishReason === "stop" ? "completed" : "failed",
-					result: { inputText: prompt + input, outputText: result.text, usage: result.usage },
-				})
-				if (result.finishReason !== "stop") throw new OutputLimitError()
-				return result.text
-			} catch (error) {
-				if (!(error instanceof OutputLimitError))
-					await usage.recordAnalysisUsage({ ...call, outcome: signal.aborted ? "cancelled" : "failed" })
-				throw error
-			}
+			const result = await operation.generate(
+				{
+					messages: [
+						{ role: "system", content: prompt },
+						{ role: "user", content: input },
+					],
+					maxOutputTokens: MAX_OUTPUT_TOKENS,
+				},
+				{ purpose: "analysis", reportId: report.id, agentId: report.agentId, stage },
+				signal,
+			)
+			if (result.finishReason !== "stop") throw new OutputLimitError()
+			return result.text
 		}
 		await repository.setStage(job, "extraction")
 		await bounded(

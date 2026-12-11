@@ -215,7 +215,7 @@ Talqo is related to these repos:
 
 | ID | Requirement | Notes | Priority | Completion |
 |----|-------------|-------|----------|------------|
-| NFR-5.1 | API must have integration tests covering all major modules with mocked external services | Integration tests use real DB; unit tests use in-memory repo | High | In progress (integration tests exist for 9 of 10 modules; usage is the exception) |
+| NFR-5.1 | API must have integration tests covering all major modules with mocked external services | Integration tests use real DB; unit tests use in-memory repo | High | In progress |
 | NFR-5.2 | Integration tests must run in CI pipeline on every PR | Separate job; Postgres started via Compose | High | Done |
 | NFR-5.3 | Core business logic across API and web apps has unit test coverage | | High | Done |
 | NFR-5.4 | Critical user flows are covered by end-to-end (E2E) tests | Playwright suite in `apps/e2e`; not run on PRs | High | Done |

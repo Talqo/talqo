@@ -119,20 +119,35 @@ CREATE TABLE "analysis_submission" (
 	CONSTRAINT "analysis_submission_agent_id_request_id_pk" PRIMARY KEY("agent_id","request_id")
 );
 --> statement-breakpoint
-CREATE TABLE "analysis_usage_record" (
-	"id" text PRIMARY KEY NOT NULL,
-	"report_id" text NOT NULL,
-	"agent_id" text NOT NULL,
-	"stage" text NOT NULL,
-	"provider" text NOT NULL,
-	"model" text NOT NULL,
-	"outcome" text NOT NULL,
-	"input_tokens" integer,
-	"output_tokens" integer,
-	"source" text NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+ALTER TABLE "generation_attempt" DROP CONSTRAINT "generation_attempt_usage_candidate_pair_check";--> statement-breakpoint
+DROP INDEX "generation_attempt_usage_pending_idx";--> statement-breakpoint
+ALTER TABLE "usage_record" DROP CONSTRAINT "usage_record_pkey";--> statement-breakpoint
+ALTER TABLE "usage_record" ALTER COLUMN "generation_attempt_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "usage_record" ALTER COLUMN "agent_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "usage_record" ALTER COLUMN "conversation_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "usage_record" ALTER COLUMN "input_tokens" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "usage_record" ALTER COLUMN "output_tokens" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "usage_record" ADD COLUMN "id" text;--> statement-breakpoint
+ALTER TABLE "usage_record" ADD COLUMN "purpose" text;--> statement-breakpoint
+ALTER TABLE "usage_record" ADD COLUMN "report_id" text;--> statement-breakpoint
+ALTER TABLE "usage_record" ADD COLUMN "stage" text;--> statement-breakpoint
+ALTER TABLE "usage_record" ADD COLUMN "source" text;--> statement-breakpoint
+-- Historical chat rows did not distinguish reported counts from estimates.
+UPDATE "usage_record" SET "id" = "generation_attempt_id", "purpose" = 'chat', "source" = 'estimated';--> statement-breakpoint
+INSERT INTO "usage_record" ("id", "purpose", "source", "generation_attempt_id", "agent_id", "conversation_id", "provider", "model", "outcome", "input_tokens", "output_tokens", "created_at")
+SELECT ga."id", 'chat',
+	CASE WHEN ga."usage_input_tokens" IS NULL THEN 'unavailable' ELSE 'estimated' END,
+	ga."id", c."agent_id", ga."conversation_id",
+	coalesce(ga."provider", 'unknown'), coalesce(ga."model", 'unknown'), ga."final_outcome"::text,
+	ga."usage_input_tokens", ga."usage_output_tokens", ga."updated_at"
+FROM "generation_attempt" ga
+JOIN "conversation" c ON c."id" = ga."conversation_id"
+WHERE ga."provider_invoked" AND ga."final_outcome" IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM "usage_record" ur WHERE ur."generation_attempt_id" = ga."id");--> statement-breakpoint
+ALTER TABLE "usage_record" ALTER COLUMN "id" SET NOT NULL;--> statement-breakpoint
+ALTER TABLE "usage_record" ADD PRIMARY KEY ("id");--> statement-breakpoint
+ALTER TABLE "usage_record" ALTER COLUMN "purpose" SET NOT NULL;--> statement-breakpoint
+ALTER TABLE "usage_record" ALTER COLUMN "source" SET NOT NULL;--> statement-breakpoint
 ALTER TABLE "analysis_embedding" ADD CONSTRAINT "analysis_embedding_agent_id_agent_id_fk" FOREIGN KEY ("agent_id") REFERENCES "public"."agent"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "analysis_extracted_evidence" ADD CONSTRAINT "analysis_extracted_evidence_item_id_analysis_extracted_item_id_fk" FOREIGN KEY ("item_id") REFERENCES "public"."analysis_extracted_item"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "analysis_extracted_evidence" ADD CONSTRAINT "analysis_extracted_evidence_source_message_id_analysis_source_message_id_fk" FOREIGN KEY ("source_message_id") REFERENCES "public"."analysis_source_message"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -158,8 +173,6 @@ ALTER TABLE "analysis_source_message" ADD CONSTRAINT "analysis_source_message_so
 ALTER TABLE "analysis_source_message" ADD CONSTRAINT "analysis_source_message_message_id_message_id_fk" FOREIGN KEY ("message_id") REFERENCES "public"."message"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "analysis_submission" ADD CONSTRAINT "analysis_submission_agent_id_agent_id_fk" FOREIGN KEY ("agent_id") REFERENCES "public"."agent"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "analysis_submission" ADD CONSTRAINT "analysis_submission_report_id_analysis_report_id_fk" FOREIGN KEY ("report_id") REFERENCES "public"."analysis_report"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "analysis_usage_record" ADD CONSTRAINT "analysis_usage_record_report_id_analysis_report_id_fk" FOREIGN KEY ("report_id") REFERENCES "public"."analysis_report"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "analysis_usage_record" ADD CONSTRAINT "analysis_usage_record_agent_id_agent_id_fk" FOREIGN KEY ("agent_id") REFERENCES "public"."agent"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "analysis_embedding_cache_idx" ON "analysis_embedding" USING btree ("agent_id","key");--> statement-breakpoint
 CREATE INDEX "analysis_extracted_evidence_item_idx" ON "analysis_extracted_evidence" USING btree ("item_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "analysis_extracted_item_local_idx" ON "analysis_extracted_item" USING btree ("extraction_id","kind","local_id");--> statement-breakpoint
@@ -171,4 +184,16 @@ CREATE UNIQUE INDEX "analysis_source_report_conversation_idx" ON "analysis_sourc
 CREATE INDEX "analysis_source_conversation_idx" ON "analysis_source" USING btree ("conversation_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "analysis_source_message_position_idx" ON "analysis_source_message" USING btree ("source_id","position");--> statement-breakpoint
 CREATE INDEX "analysis_source_message_original_idx" ON "analysis_source_message" USING btree ("message_id");--> statement-breakpoint
-CREATE INDEX "analysis_usage_record_agent_idx" ON "analysis_usage_record" USING btree ("agent_id");
+ALTER TABLE "usage_record" ADD CONSTRAINT "usage_record_report_id_analysis_report_id_fk" FOREIGN KEY ("report_id") REFERENCES "public"."analysis_report"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "usage_record_generation_attempt_id_idx" ON "usage_record" USING btree ("generation_attempt_id");--> statement-breakpoint
+CREATE INDEX "usage_record_report_id_idx" ON "usage_record" USING btree ("report_id");--> statement-breakpoint
+ALTER TABLE "generation_attempt" DROP COLUMN "usage_input_tokens";--> statement-breakpoint
+ALTER TABLE "generation_attempt" DROP COLUMN "estimated_input_tokens";--> statement-breakpoint
+ALTER TABLE "generation_attempt" DROP COLUMN "usage_output_tokens";--> statement-breakpoint
+ALTER TABLE "generation_attempt" DROP COLUMN "usage_recorded_at";--> statement-breakpoint
+ALTER TABLE "usage_record" ADD CONSTRAINT "usage_record_attribution_check" CHECK ((
+				("usage_record"."purpose" = 'chat' AND "usage_record"."agent_id" IS NOT NULL AND "usage_record"."conversation_id" IS NOT NULL AND "usage_record"."generation_attempt_id" IS NOT NULL AND "usage_record"."report_id" IS NULL AND "usage_record"."stage" IS NULL)
+				OR ("usage_record"."purpose" = 'analysis' AND "usage_record"."agent_id" IS NOT NULL AND "usage_record"."report_id" IS NOT NULL AND "usage_record"."stage" IS NOT NULL AND "usage_record"."conversation_id" IS NULL AND "usage_record"."generation_attempt_id" IS NULL)
+				OR ("usage_record"."purpose" = 'knowledge-base' AND "usage_record"."agent_id" IS NOT NULL AND "usage_record"."stage" IN ('ingestion', 'retrieval') AND "usage_record"."stage" IS NOT NULL AND "usage_record"."report_id" IS NULL AND "usage_record"."conversation_id" IS NULL AND "usage_record"."generation_attempt_id" IS NULL)
+				OR ("usage_record"."purpose" = 'configuration' AND "usage_record"."agent_id" IS NULL AND "usage_record"."stage" IS NULL AND "usage_record"."report_id" IS NULL AND "usage_record"."conversation_id" IS NULL AND "usage_record"."generation_attempt_id" IS NULL)
+			));

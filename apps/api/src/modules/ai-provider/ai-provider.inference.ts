@@ -6,6 +6,9 @@ import { RetryError } from "ai"
 
 import type { createAdmission } from "./ai-provider.admission.ts"
 import type { AiProviderId } from "./ai-provider.registry.ts"
+import type { UsageContext } from "./ai-provider.usage.ts"
+
+import { beginUsage, captureUsageStream, textUsage } from "./ai-provider.usage.ts"
 
 const portableEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const
 
@@ -52,13 +55,21 @@ export function isRetryableProviderError(error: unknown): boolean {
 	if (RetryError.isInstance(error)) return error.errors.some(isRetryableProviderError)
 	return true
 }
-type AdmissionContext = { admission: Admission; connectionId: string; signal: AbortSignal; background?: boolean }
+type AdmissionContext = {
+	admission: Admission
+	connectionId: string
+	signal: AbortSignal
+	background?: boolean
+	usage: UsageContext
+}
 
 function admittedStream<T>(stream: ReadableStream<T>, release: () => void, signal: AbortSignal): ReadableStream<T> {
 	const reader = stream.getReader()
+	let cancellation: Promise<void> | undefined
 	const abort = () => {
-		void reader.cancel(signal.reason).catch(() => undefined)
-		finish()
+		cancellation ??= reader.cancel(signal.reason)
+		// The stream's pull/cancel path observes the rejection.
+		void cancellation.then(finish, finish)
 	}
 	const finish = () => {
 		signal.removeEventListener("abort", abort)
@@ -71,6 +82,7 @@ function admittedStream<T>(stream: ReadableStream<T>, release: () => void, signa
 			try {
 				const result = await reader.read()
 				if (result.done) {
+					await cancellation
 					finish()
 					controller.close()
 				} else controller.enqueue(result.value)
@@ -81,7 +93,7 @@ function admittedStream<T>(stream: ReadableStream<T>, release: () => void, signa
 		},
 		async cancel(reason) {
 			try {
-				await reader.cancel(reason)
+				await (cancellation ?? reader.cancel(reason))
 			} finally {
 				finish()
 			}
@@ -99,7 +111,22 @@ export function admittedTextModel(model: LanguageModelV4, context: AdmissionCont
 			const release = await context.admission.acquire(context.connectionId, context.signal, context.background)
 			try {
 				context.signal.throwIfAborted()
-				return await model.doGenerate({ ...options, abortSignal: context.signal })
+				const finish = await beginUsage(context.usage)
+				try {
+					const result = await model.doGenerate({ ...options, abortSignal: context.signal })
+					await finish({
+						outcome: "completed",
+						result: {
+							inputText: JSON.stringify([options.prompt, options.tools]),
+							outputText: JSON.stringify(result.content),
+							usage: textUsage(result.usage),
+						},
+					})
+					return result
+				} catch (error) {
+					await finish({ outcome: context.signal.aborted ? "cancelled" : "failed" })
+					throw error
+				}
 			} finally {
 				release()
 			}
@@ -108,8 +135,20 @@ export function admittedTextModel(model: LanguageModelV4, context: AdmissionCont
 			const release = await context.admission.acquire(context.connectionId, context.signal, context.background)
 			try {
 				context.signal.throwIfAborted()
-				const result = await model.doStream({ ...options, abortSignal: context.signal })
-				return { ...result, stream: admittedStream(result.stream, release, context.signal) }
+				const finish = await beginUsage(context.usage)
+				try {
+					const result = await model.doStream({ ...options, abortSignal: context.signal })
+					const stream = captureUsageStream(
+						result.stream,
+						finish,
+						JSON.stringify([options.prompt, options.tools]),
+						context.signal,
+					)
+					return { ...result, stream: admittedStream(stream, release, context.signal) }
+				} catch (error) {
+					await finish({ outcome: context.signal.aborted ? "cancelled" : "failed" })
+					throw error
+				}
 			} catch (error) {
 				release()
 				throw error
@@ -129,7 +168,22 @@ export function admittedEmbeddingModel(model: EmbeddingModelV4, context: Admissi
 			const release = await context.admission.acquire(context.connectionId, context.signal, context.background)
 			try {
 				context.signal.throwIfAborted()
-				return await model.doEmbed({ ...options, abortSignal: context.signal })
+				const finish = await beginUsage(context.usage)
+				try {
+					const result = await model.doEmbed({ ...options, abortSignal: context.signal })
+					await finish({
+						outcome: "completed",
+						result: {
+							inputText: options.values.join("\n"),
+							outputText: "",
+							usage: { inputTokens: result.usage?.tokens, outputTokens: 0 },
+						},
+					})
+					return result
+				} catch (error) {
+					await finish({ outcome: context.signal.aborted ? "cancelled" : "failed" })
+					throw error
+				}
 			} finally {
 				release()
 			}
