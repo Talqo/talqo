@@ -68,7 +68,7 @@ export function ResizeHandle({
 				aria-hidden="true"
 				className={cn(
 					"tw:pointer-events-none tw:absolute tw:-top-1.5 tw:size-8 tw:drop-shadow-sm tw:transition-colors",
-					position === "bottom-left" ? "tw:-left-2.5 tw:-scale-x-100" : "tw:-left-1.5",
+					position === "bottom-left" ? "tw:-right-1.5 tw:-scale-x-100" : "tw:-left-1.5",
 					resizing ? "tw:text-primary" : "tw:text-primary-foreground",
 				)}
 			>

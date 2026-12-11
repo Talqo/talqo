@@ -454,6 +454,9 @@ describe("EmbeddedWidget resize", () => {
 
 		await act(async () => root.render(<EmbeddedWidget appearance={{ position: "bottom-left" }} />))
 		expect(handle?.className).toContain("tw:cursor-nesw-resize!")
+		// Mirrored anchor keeps the arc on the corner instead of over the close button.
+		expect(handle?.querySelector("span")?.className).toContain("tw:-right-1.5")
+		expect(handle?.querySelector("span")?.className).toContain("tw:-scale-x-100")
 	})
 
 	test("hides resize handles when the pointer is coarse", async () => {
