@@ -146,7 +146,6 @@ export async function seed(captured: AnalysisSourceBatch): Promise<void> {
 			from,
 			until: now,
 			cutoff: now,
-			budget: sources.length,
 			status: "ready",
 			stage: "finished",
 			snapshotReady: true,
