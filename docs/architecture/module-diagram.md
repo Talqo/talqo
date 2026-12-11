@@ -7,7 +7,7 @@ Solid arrows show runtime service dependencies from services and workers. Dashed
 ## Module Dependency Graph
 
 ```mermaid
-graph LR
+graph TD
     subgraph "Identity & Access"
         identity[identity]
         roles[roles]
