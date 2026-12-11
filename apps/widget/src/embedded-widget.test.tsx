@@ -272,7 +272,8 @@ describe("dialog semantics", () => {
 		// Modal focus would trap Tab inside the dashboard's preview frame.
 		expect(showModal).not.toHaveBeenCalled()
 		expect(parentFocus).toHaveBeenCalledTimes(1)
-
+		// A focused grip stays visible with no hover, so focus must land on the composer.
+		expect(document.activeElement).toBe(container.querySelector("input[aria-label='Message']"))
 		// Once the visitor takes over the preview, it behaves like the embed.
 		await closePanel(container)
 		await openPanel(container)
