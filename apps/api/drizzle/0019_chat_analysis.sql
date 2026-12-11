@@ -53,7 +53,6 @@ CREATE TABLE "analysis_report" (
 	"from_at" timestamp with time zone,
 	"until_at" timestamp with time zone NOT NULL,
 	"cutoff" timestamp with time zone,
-	"budget" integer NOT NULL,
 	"status" text DEFAULT 'queued' NOT NULL,
 	"stage" text DEFAULT 'snapshot' NOT NULL,
 	"snapshot_ready" boolean DEFAULT false NOT NULL,
