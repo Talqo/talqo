@@ -1,8 +1,8 @@
 # Module Architecture
 
-Talqo is a modular monolith: one API process (`apps/api`), one PostgreSQL database. Business capabilities live in modules under `apps/api/src/modules/<module>`, each owning its own tables and exposing behavior only through a service. Modules call each other's services directly (in-process), never each other's repositories or tables.
+Talqo is a modular monolith: one API process (`apps/api`), one PostgreSQL database. Business capabilities live in modules under `apps/api/src/modules/<module>`, each owning its own tables and exposing behavior through a service. Structural rules belong in [the architecture guide](../architecture.md); this document maps the implemented modules.
 
-We want a **small, explicit, acyclic** dependency graph: every arrow below is a real service call, and most modules have at most one outgoing dependency (on `roles`).
+Solid arrows show runtime service dependencies from services and workers. Dashed arrows show additional route-level service dependencies. Type-only imports, permission metadata, schema foreign keys, seeds, and tests are omitted.
 
 ## Module Dependency Graph
 
@@ -23,12 +23,12 @@ graph LR
 
     subgraph "Runtime"
         conversation[conversation]
+        analysis[analysis]
     end
 
     subgraph "Observability"
         usage[usage]
         stats[stats]
-        audit[audit]
     end
 
     roles --> identity
@@ -36,6 +36,7 @@ graph LR
     agent --> roles
     agent --> knowledge_base
     embed --> roles
+    embed --> agent
     embed --> ai_provider
     knowledge_base --> ai_provider
 
@@ -47,20 +48,23 @@ graph LR
     conversation --> roles
     conversation --> knowledge_base
 
+    analysis --> roles
+    analysis --> conversation
+    analysis --> ai_provider
+
+    ai_provider --> usage
+
     stats --> conversation
     stats --> usage
     stats --> agent
     stats --> roles
 
-    roles --> audit
-    agent --> audit
-    mcp --> audit
-    ai_provider --> audit
-    usage --> audit
-    conversation --> audit
+    identity -.-> roles
+    roles -.-> agent
+    knowledge_base -.-> agent
 ```
 
-`identity` and `audit` are leaves: they never call another module. `audit` only ever receives calls (a write sink for activity log entries). `conversation` orchestrates sending messages. `stats` owns no tables: it composes the operator statistics read model from other modules' services. Separately, `knowledge-base` owns source-file lifecycle and serial ingestion, calling the configured embedding provider.
+`conversation` orchestrates chat replies. `analysis` orchestrates saved reports using conversation snapshots and provider operations. `knowledge-base` owns source-file lifecycle, ingestion, and retrieval. `ai-provider` captures consumption at the provider boundary through `usage`, which owns the unified ledger. `stats` owns no tables and composes operator statistics from other services.
 
 ## Modules
 
@@ -70,12 +74,12 @@ graph LR
 | `roles` | `ROLE`, `ROLE_PERMISSION`, `ROLE_AGENT_PERMISSION`, `USER_ROLE`, `INVITATION`, `INVITATION_ROLE`, `PERMISSION_GRANT` | Roles and their assignments, the single admin grant, and the invite flow — owns "who can do what." |
 | `agent` | `AGENT`, `BLACKLIST_WORD` | Deployment-owned agent branding, persona, and content policy. |
 | `embed` | `EMBED` | Embeddable surfaces: appearance, public embed token, and the agent each one serves. One agent serves many embeds. |
-| `ai-provider` | `AI_PROVIDER_CONFIG` | Deployment-wide model-provider credentials and model selection (a singleton, not per agent). |
+| `ai-provider` | `ai_provider_connections`, `ai_provider_settings`, `ai_provider_selections` | Deployment-wide provider connections, model selection, inference execution, admission, and automatic request-level usage capture. |
 | `mcp` | `MCP_SERVER` | Per-agent tool-server integrations over Streamable HTTP or stdio, with encrypted credentials and tool resolution during chat. One agent serves many connections. |
 | `knowledge-base` | `agent_file`, `agent_file_chunk`; original uploads on disk | Agent source-file lifecycle, durable serial ingestion, Docling conversion/chunking, and per-agent pgvector storage, and chat retrieval. |
 | `conversation` | `CONVERSATION`, `GENERATION_ATTEMPT`, `MESSAGE`, `CONVERSATION_DAILY_COUNTER` | Chat runtime; orchestrates a reply using agent config, knowledge retrieval, and the AI provider. Serves operators read-only transcripts by an operator-facing ID, never the visitor credential. |
-| `usage` | `USAGE_RECORD` | Meters tokens per generation attempt; limit enforcement lives in `conversation`. |
+| `analysis` | `analysis_report`, `analysis_submission`, `analysis_source`, `analysis_source_message`, `analysis_extraction`, `analysis_source_extraction`, `analysis_extracted_item`, `analysis_observation_need`, `analysis_extracted_evidence`, `analysis_embedding`, `analysis_item_embedding`, `analysis_report_item`, `analysis_report_item_source` | Saved reports, transcript snapshots, extraction and embedding reuse, findings, evidence, and durable report processing. |
+| `usage` | `USAGE_RECORD` | Unified provider-request token ledger and agent-scoped aggregation for chat, analysis, knowledge-base work, and configuration tests. Configuration tests have no agent and stay outside agent-scoped statistics. Chat-limit enforcement remains in `conversation`. |
 | `stats` | No tables. Reads from `conversation`, `usage`, `agent` | Operator statistics at `GET /api/stats`. |
-| `audit` | `AUDIT_LOG` | Sink module: records actions performed by other modules. No outgoing dependencies. |
 
-Every entity in [`docs/ERD.md`](../ERD.md) is owned by exactly one module, matching the "a module writes only its own tables" rule.
+This table maps implemented persistence ownership. The [conceptual ERD](../ERD.md) describes business entities rather than physical tables and also includes desired concepts that have no implemented module.
