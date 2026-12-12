@@ -1,11 +1,28 @@
-import { expect } from "@playwright/test"
+import { expect, type Locator } from "@playwright/test"
 
 import { test as applicationTest } from "./application"
+import { widget } from "./i18n"
 import { WIDGET_APPEARANCE } from "./widget-appearance"
 
 export const test = applicationTest.extend<{
 	chatEmbed: { agentId: string; agentName: string; embedId: string; widgetUrl: string; providerControlOrigin: string }
+	widgetChat: { dialog: Locator; messageInput: Locator; send(text: string): Promise<void> }
 }>({
+	widgetChat: async ({ page, chatEmbed }, use) => {
+		await page.goto(chatEmbed.widgetUrl)
+		await page.getByRole("button", { name: widget("openChat") }).click()
+		const dialog = page.getByRole("dialog")
+		const messageInput = dialog.getByRole("textbox", { name: widget("messageLabel") })
+		await expect(messageInput).toBeVisible()
+		await use({
+			dialog,
+			messageInput,
+			send: async (text) => {
+				await messageInput.fill(text)
+				await dialog.getByRole("button", { name: widget("send") }).click()
+			},
+		})
+	},
 	chatEmbed: async ({ adminRequest: request, application }, use) => {
 		const agentName = `Chat ${crypto.randomUUID()}`
 		const systemPrompt = "You are the support assistant on our company website."

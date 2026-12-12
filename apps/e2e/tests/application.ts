@@ -1,4 +1,4 @@
-import { type APIRequestContext, expect, request as apiRequest, test as base } from "@playwright/test"
+import { type APIRequestContext, expect, type Page, request as apiRequest, test as base } from "@playwright/test"
 import { $, type Subprocess } from "bun"
 import { mkdir, open } from "node:fs/promises"
 import path from "node:path"
@@ -25,10 +25,15 @@ export const test = base.extend<
 		agent: { id: string; name: string }
 		application: Application
 		adminRequest: APIRequestContext
+		adminPage: Page
 	},
 	{ stdioAllowed: boolean }
 >({
 	stdioAllowed: [true, { scope: "worker", option: true }],
+	adminPage: async ({ page, adminRequest }, use) => {
+		await page.context().addCookies((await adminRequest.storageState()).cookies)
+		await use(page)
+	},
 	adminRequest: [
 		async ({ application }, use) => {
 			const request = await apiRequest.newContext({ baseURL: application.origin })

@@ -2,7 +2,6 @@ import { expect } from "@playwright/test"
 
 import { test } from "./application"
 import { web } from "./i18n"
-import { ADMIN, openDashboard } from "./log-in"
 
 test.afterEach(async ({ adminRequest: request }) => {
 	const current = (await (await request.get("/api/ai-provider-configuration")).json()) as { revision: number }
@@ -30,8 +29,11 @@ test.afterEach(async ({ adminRequest: request }) => {
 	}
 })
 
-test("operator saves providers independently and model selections together", async ({ page, application }) => {
-	await openDashboard(page, ADMIN, "/dashboard/ai-configuration")
+test("operator saves providers independently and model selections together", async ({
+	adminPage: page,
+	application,
+}) => {
+	await page.goto("/dashboard/ai-configuration")
 	const text = page
 		.locator("section")
 		.filter({ has: page.getByRole("heading", { name: web("aiConfiguration.textTitle"), exact: true }) })
@@ -87,20 +89,20 @@ test("operator saves providers independently and model selections together", asy
 	await expect(small).toContainText("custom-effort")
 })
 
-test("the configuration page renders connections with an unfamiliar provider", async ({ page }) => {
+test("the configuration page renders connections with an unfamiliar provider", async ({ adminPage: page }) => {
 	await page.route("**/api/ai-provider-connections", async (route) => {
 		const response = await route.fetch()
 		const data = (await response.json()) as { connections: Array<{ providerId: string }> }
 		for (const connection of data.connections) connection.providerId = "future-provider"
 		await route.fulfill({ response, json: data })
 	})
-	await openDashboard(page, ADMIN, "/dashboard/ai-configuration")
+	await page.goto("/dashboard/ai-configuration")
 	await expect(page.getByText("Production", { exact: true }).first()).toBeVisible()
 	await expect(page.getByRole("button", { name: web("aiConfiguration.addProvider"), exact: true })).toBeVisible()
 })
 
-test("embedding changes require confirmation and persist after reload", async ({ page }) => {
-	await openDashboard(page, ADMIN, "/dashboard/ai-configuration")
+test("embedding changes require confirmation and persist after reload", async ({ adminPage: page }) => {
+	await page.goto("/dashboard/ai-configuration")
 	const embedding = page
 		.locator("section")
 		.filter({ has: page.getByRole("heading", { name: web("aiConfiguration.embeddingTitle"), exact: true }) })

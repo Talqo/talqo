@@ -1,22 +1,7 @@
-import { type APIRequestContext, expect, type Locator, type Page } from "@playwright/test"
+import { type APIRequestContext, expect, type Locator } from "@playwright/test"
 
 import { test } from "./chat-embed"
 import { widget } from "./i18n"
-
-async function openChat(page: Page, url: string) {
-	await page.goto(url)
-	await page.getByRole("button", { name: widget("openChat") }).click()
-	const dialog = page.getByRole("dialog")
-	const messageInput = dialog.getByRole("textbox", { name: widget("messageLabel") })
-	return {
-		dialog,
-		messageInput,
-		send: async (text: string) => {
-			await messageInput.fill(text)
-			await dialog.getByRole("button", { name: widget("send") }).click()
-		},
-	}
-}
 
 async function sendFirstAnswer(
 	dialog: Locator,
@@ -94,11 +79,11 @@ test("widget fetches and paints its palette across origins", async ({ page, chat
 	expect(errors).toEqual([])
 })
 
-test("widget streams a multi-turn chat and verifies history", async ({ page, request, chatEmbed }) => {
+test("widget streams a multi-turn chat and verifies history", async ({ page, request, chatEmbed, widgetChat }) => {
 	const { providerControlOrigin } = chatEmbed
 	const firstRawTurn = "Site context:\nCurrent page path: /\n\n---\nGive me the first answer"
 	const secondRawTurn = "Site context:\nCurrent page path: /product/guitar\n\n---\nProve you received the earlier turn"
-	const { dialog, send } = await openChat(page, chatEmbed.widgetUrl)
+	const { dialog, send } = widgetChat
 
 	await sendFirstAnswer(dialog, send, request, providerControlOrigin)
 	await expect(dialog.getByText("Give me the first answer", { exact: true })).toBeVisible()
@@ -137,9 +122,10 @@ test("widget cancels a stream and starts a new chat preserving history", async (
 	request,
 	application,
 	chatEmbed,
+	widgetChat,
 }) => {
 	const { providerControlOrigin } = chatEmbed
-	const { dialog, send } = await openChat(page, chatEmbed.widgetUrl)
+	const { dialog, send } = widgetChat
 
 	await sendFirstAnswer(dialog, send, request, providerControlOrigin)
 
@@ -183,9 +169,9 @@ test("widget cancels a stream and starts a new chat preserving history", async (
 	)
 })
 
-test("widget enforces daily chat allowance across new chats", async ({ page, request, chatEmbed }) => {
+test("widget enforces daily chat allowance across new chats", async ({ request, chatEmbed, widgetChat }) => {
 	const { providerControlOrigin } = chatEmbed
-	const { dialog, messageInput } = await openChat(page, chatEmbed.widgetUrl)
+	const { dialog, messageInput } = widgetChat
 	const sendUntilAnswered = async () => {
 		await messageInput.fill("Give me the first answer")
 		await dialog.getByRole("button", { name: widget("send") }).click()

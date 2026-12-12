@@ -2,7 +2,6 @@ import { expect, type Page } from "@playwright/test"
 
 import { test } from "./application"
 import { web } from "./i18n"
-import { ADMIN, logInThroughApi } from "./log-in"
 
 async function openToolsTab(page: Page, agentId: string) {
 	await page.goto(`/dashboard/agent/${agentId}?tab=mcp`)
@@ -10,7 +9,6 @@ async function openToolsTab(page: Page, agentId: string) {
 }
 
 async function openConnectionDialog(page: Page, agentId: string) {
-	await logInThroughApi(page, ADMIN)
 	await openToolsTab(page, agentId)
 	await page
 		.locator('[data-slot="empty-state"]')
@@ -27,7 +25,11 @@ async function removeConnection(page: Page, name: string) {
 	await expect(page.getByText(name)).toHaveCount(0)
 }
 
-test("operator adds an unavailable http connection, edits it, and removes it", async ({ page, application, agent }) => {
+test("operator adds an unavailable http connection, edits it, and removes it", async ({
+	adminPage: page,
+	application,
+	agent,
+}) => {
 	const agentId = agent.id
 	const name = `e2e_http_${Date.now()}`
 	const dialog = await openConnectionDialog(page, agentId)
@@ -53,7 +55,10 @@ test("operator adds an unavailable http connection, edits it, and removes it", a
 	await removeConnection(page, `${name}_2`)
 })
 
-test("operator adds a stdio connection with tools and the toggle survives reload", async ({ page, agent }) => {
+test("operator adds a stdio connection with tools and the toggle survives reload", async ({
+	adminPage: page,
+	agent,
+}) => {
 	const agentId = agent.id
 	const name = `e2e_stdio_${Date.now()}`
 	const dialog = await openConnectionDialog(page, agentId)
@@ -106,7 +111,12 @@ test("operator adds a stdio connection with tools and the toggle survives reload
 	await removeConnection(page, name)
 })
 
-test("a stored header survives an edit that leaves its value blank", async ({ page, request, application, agent }) => {
+test("a stored header survives an edit that leaves its value blank", async ({
+	adminPage: page,
+	request,
+	application,
+	agent,
+}) => {
 	const agentId = agent.id
 	const name = `e2e_secret_${Date.now()}`
 	const dialog = await openConnectionDialog(page, agentId)

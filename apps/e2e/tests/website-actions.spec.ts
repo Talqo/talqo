@@ -2,10 +2,12 @@ import { expect } from "@playwright/test"
 
 import { test } from "./chat-embed"
 import { web } from "./i18n"
-import { ADMIN, openDashboard } from "./log-in"
 
-test("website-action instructions are prefilled, editable, and restored explicitly", async ({ page, chatEmbed }) => {
-	await openDashboard(page, ADMIN, `/dashboard/agent/${chatEmbed.agentId}?tab=mcp`)
+test("website-action instructions are prefilled, editable, and restored explicitly", async ({
+	adminPage: page,
+	chatEmbed,
+}) => {
+	await page.goto(`/dashboard/agent/${chatEmbed.agentId}?tab=mcp`)
 	const enabled = page.getByRole("switch", { name: web("pageControl.title") })
 	const instructions = page.getByRole("textbox", { name: web("pageControl.instructions") })
 	const save = page.getByRole("button", { name: web("agentConfig.save"), exact: true })

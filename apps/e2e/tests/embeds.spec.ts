@@ -2,12 +2,7 @@ import { expect, type Page } from "@playwright/test"
 
 import { test } from "./application"
 import { web, widget } from "./i18n"
-import { logInThroughApi } from "./log-in"
 import { WIDGET_APPEARANCE } from "./widget-appearance"
-
-test.beforeEach(async ({ page }) => {
-	await logInThroughApi(page)
-})
 
 async function createEmbed(page: Page, agentId: string) {
 	const response = await page.request.post("/api/embeds", {
@@ -27,7 +22,10 @@ async function saveEmbed(page: Page, embedId: string) {
 	expect((await saved).ok()).toBe(true)
 }
 
-test("embed configuration waits for agent permissions before showing editable controls", async ({ page, agent }) => {
+test("embed configuration waits for agent permissions before showing editable controls", async ({
+	adminPage: page,
+	agent,
+}) => {
 	const embed = await createEmbed(page, agent.id)
 	const release = Promise.withResolvers<void>()
 	await page.route("**/api/agents", async (route) => {
@@ -48,7 +46,7 @@ test("embed configuration waits for agent permissions before showing editable co
 	}
 })
 
-test("operator creates, names, and permanently deletes an embed", async ({ page, agent }) => {
+test("operator creates, names, and permanently deletes an embed", async ({ adminPage: page, agent }) => {
 	const agentId = agent.id
 	await page.goto(`/dashboard/agent/${agentId}?tab=embeds`)
 	const responsePromise = page.waitForResponse(
@@ -91,7 +89,7 @@ test("operator creates, names, and permanently deletes an embed", async ({ page,
 	expect((await page.request.get(`/api/embeds/${embed.id}`)).status()).toBe(404)
 })
 
-test("operator previews and saves independent light and dark palettes", async ({ page, agent }) => {
+test("operator previews and saves independent light and dark palettes", async ({ adminPage: page, agent }) => {
 	const embed = await createEmbed(page, agent.id)
 	await page.goto(`/dashboard/embeds/${embed.id}`)
 	const launcher = page.frameLocator("iframe").getByRole("button", { name: widget("closeChat"), expanded: true })
@@ -123,7 +121,7 @@ test("operator previews and saves independent light and dark palettes", async ({
 	await expect(launcher).toHaveCSS("background-color", "rgb(14, 165, 233)")
 })
 
-test("operator disables and re-enables an installed embed", async ({ page, agent }) => {
+test("operator disables and re-enables an installed embed", async ({ adminPage: page, agent }) => {
 	const agentId = agent.id
 	const embed = await createEmbed(page, agent.id)
 	await page.goto(`/dashboard/agent/${agentId}?tab=embeds`)
@@ -166,7 +164,10 @@ test("operator disables and re-enables an installed embed", async ({ page, agent
 	await expect(page).toHaveURL(`/dashboard/embeds/${embed.id}`)
 })
 
-test("operator rotates an embed token and receives a working replacement snippet", async ({ page, agent }) => {
+test("operator rotates an embed token and receives a working replacement snippet", async ({
+	adminPage: page,
+	agent,
+}) => {
 	const embed = await createEmbed(page, agent.id)
 	await page.goto(`/dashboard/embeds/${embed.id}`)
 	const tokenInput = page.getByLabel(web("embedSetup.embedToken"), { exact: true })

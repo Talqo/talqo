@@ -6,19 +6,13 @@ import { openDashboard } from "./log-in"
 
 const WEBSITE_ASSISTANT_ID = "11111111-1111-4111-8111-111111111111"
 
-test("a recorded chat appears in the dashboard statistics after login", async ({ page, chatEmbed }) => {
-	const { agentName, widgetUrl } = chatEmbed
-
-	// Chat through the real widget; the fake provider answers immediately.
-	await page.goto(widgetUrl)
-	await page.getByRole("button", { name: widget("openChat") }).click()
-	const dialog = page.getByRole("dialog")
-	await dialog.getByRole("textbox", { name: widget("messageLabel") }).fill("Record this turn")
-	await dialog.getByRole("button", { name: widget("send") }).click()
+test("a recorded chat appears in the dashboard statistics after login", async ({ page, chatEmbed, widgetChat }) => {
+	const { agentName } = chatEmbed
+	const { dialog, send } = widgetChat
+	await send("Record this turn")
 	await expect(dialog.getByText("Recorded answer.", { exact: true })).toBeVisible()
 	await expect(dialog.getByRole("button", { name: widget("stopGenerating") })).toHaveCount(0)
 
-	// Log in through the real web app; the landing page must show the recorded statistics.
 	await openDashboard(page)
 	const agentRow = page.getByRole("row", { name: new RegExp(`^${RegExp.escape(agentName)}`) })
 	await expect(agentRow.getByRole("rowheader")).toHaveText(agentName)
@@ -33,8 +27,8 @@ test("a recorded chat appears in the dashboard statistics after login", async ({
 	expect(Date.now() - Date.parse(updatedAtAttribute ?? "")).toBeLessThan(60_000)
 })
 
-test("the agent filter and time range scope the dashboard and ride in the URL", async ({ page }) => {
-	await openDashboard(page)
+test("the agent filter and time range scope the dashboard and ride in the URL", async ({ adminPage: page }) => {
+	await page.goto("/dashboard")
 
 	const websiteAssistantRow = page.getByRole("row", { name: /^Website Assistant/ })
 	await expect(websiteAssistantRow).toBeVisible()
