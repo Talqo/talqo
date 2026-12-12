@@ -28,18 +28,19 @@ function pick<T>(value: unknown, guard: (candidate: unknown) => candidate is T, 
 
 /** Per-field fallback: one invalid hex in a `var()` blanks every declaration that uses it. */
 export function resolveAppearance(appearance: WidgetAppearanceInput | undefined): WidgetAppearance {
+	const input = appearance ?? {}
 	return {
-		light: resolveScheme(appearance?.light, DEFAULT_WIDGET_APPEARANCE.light),
-		dark: resolveScheme(appearance?.dark, DEFAULT_WIDGET_APPEARANCE.dark),
-		position: pick(appearance?.position, isWidgetPosition, DEFAULT_WIDGET_APPEARANCE.position),
-		launcherSize: pick(appearance?.launcherSize, isWidgetLauncherSize, DEFAULT_WIDGET_APPEARANCE.launcherSize),
-		theme: pick(appearance?.theme, isWidgetTheme, DEFAULT_WIDGET_APPEARANCE.theme),
+		light: resolveScheme(input.light, DEFAULT_WIDGET_APPEARANCE.light),
+		dark: resolveScheme(input.dark, DEFAULT_WIDGET_APPEARANCE.dark),
+		position: pick(input.position, isWidgetPosition, DEFAULT_WIDGET_APPEARANCE.position),
+		launcherSize: pick(input.launcherSize, isWidgetLauncherSize, DEFAULT_WIDGET_APPEARANCE.launcherSize),
+		theme: pick(input.theme, isWidgetTheme, DEFAULT_WIDGET_APPEARANCE.theme),
 		themeToggle: pick(
-			appearance?.themeToggle,
+			input.themeToggle,
 			(value): value is boolean => typeof value === "boolean",
 			DEFAULT_WIDGET_APPEARANCE.themeToggle,
 		),
-		language: pick(appearance?.language, isSupportedLanguage, DEFAULT_WIDGET_APPEARANCE.language),
+		language: pick(input.language, isSupportedLanguage, DEFAULT_WIDGET_APPEARANCE.language),
 	}
 }
 
