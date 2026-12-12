@@ -303,12 +303,16 @@ async function expectRecoveredPageTurn(mode: "resume" | "reject" | "socket-dies"
 	const root = document.createElement("main")
 	document.body.replaceChildren(root)
 	const options = { apiUrl, embedToken, storage, pageControl: { exclude: [root] }, recoveryDelays: [0] }
+	const resumed = mode !== "reject"
 	const firstClient = createChatClient(options)
-	const client = mode === "reject" ? firstClient : createChatClient(options)
+	const client = resumed ? createChatClient(options) : firstClient
 	const recoveryExhausted = Promise.withResolvers<void>()
-	const unsubscribeFirst = firstClient.subscribe(() => {
-		if (firstClient.getSnapshot().activity === "blocked") recoveryExhausted.resolve()
-	})
+	const unsubscribeFirst =
+		mode === "socket-dies"
+			? firstClient.subscribe(() => {
+					if (firstClient.getSnapshot().activity === "blocked") recoveryExhausted.resolve()
+				})
+			: undefined
 	const replyCompleted = Promise.withResolvers<void>()
 	const unsubscribe = client.subscribe(() => {
 		if (
@@ -328,7 +332,7 @@ async function expectRecoveredPageTurn(mode: "resume" | "reject" | "socket-dies"
 		} else if (mode === "resume") {
 			await firstResume.promise
 		}
-		if (mode !== "reject") {
+		if (resumed) {
 			firstClient.dispose()
 			await client.initialize()
 			const result = await toolReply.promise
@@ -341,9 +345,9 @@ async function expectRecoveredPageTurn(mode: "resume" | "reject" | "socket-dies"
 			{ id: assistantMessage.id, role: "assistant", text: "Already stored", outcome: "completed" },
 		])
 	} finally {
-		unsubscribeFirst()
+		unsubscribeFirst?.()
 		unsubscribe()
-		if (mode !== "reject") firstClient.dispose()
+		if (resumed) firstClient.dispose()
 		client.dispose()
 		sessionStorage.removeItem(continuationKey)
 		await server.stop(true)

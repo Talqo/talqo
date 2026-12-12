@@ -56,10 +56,6 @@ function sendInput(apiUrl: string) {
 	}
 }
 
-async function settlesWithin(promise: Promise<unknown>, milliseconds: number): Promise<boolean> {
-	return Promise.race([promise.then(() => true), Bun.sleep(milliseconds).then(() => false)])
-}
-
 async function startedTurn(apiUrl: string, options: { cancelTimeoutMs?: number } = {}) {
 	const transport = createWebSocketChatTransport(captureClientTools(), options)
 	const input = sendInput(apiUrl)
@@ -416,7 +412,7 @@ test("does not start a turn when the handshake finishes after a cancel", async (
 		const cancelling = transport.cancelResponse(input)
 		releaseUpgrade.resolve()
 		await cancelling
-		expect(await settlesWithin(handshakeSettled.promise, 5000)).toBe(true)
+		await handshakeSettled.promise
 
 		expect(frames).not.toContain("start")
 		expect(await sending).toMatchObject({ name: "ChatTransportError" })

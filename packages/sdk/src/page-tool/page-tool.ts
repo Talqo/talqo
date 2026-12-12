@@ -229,6 +229,7 @@ export function createPageTool(options: {
 	let controller: PageController | undefined
 	let panel: HTMLElement | undefined
 	let themeObserver: MutationObserver | undefined
+	let themeRootObserver: MutationObserver | undefined
 	let highlight: HTMLElement | undefined
 	let snapshot: { id: string; content: string; url: string } | undefined
 	let busy = false
@@ -295,6 +296,8 @@ export function createPageTool(options: {
 		highlight = undefined
 		themeObserver?.disconnect()
 		themeObserver = undefined
+		themeRootObserver?.disconnect()
+		themeRootObserver = undefined
 		snapshot = undefined
 		validateAction = undefined
 		restoreModalDialogs()
@@ -328,12 +331,10 @@ export function createPageTool(options: {
 			highlight.style.borderColor = getComputedStyle(panel).getPropertyValue("--talqo-primary-input")
 	}
 
-	function watchTheme(): void {
-		const themeRoot = options.themeRoot?.()
-		if (!themeRoot) return
-		themeObserver?.disconnect()
+	function watchTheme(themeRoot: Element): void {
 		const sync = () => syncTheme(themeRoot)
 		sync()
+		themeObserver?.disconnect()
 		themeObserver = new MutationObserver(sync)
 		themeObserver.observe(themeRoot, { attributes: true, attributeFilter: ["style", "class", "data-scheme"] })
 	}
@@ -352,9 +353,18 @@ export function createPageTool(options: {
 		document.body.append(panel)
 		if (options.themeRoot) {
 			// A resumed turn can run before a lazy-loaded chat mounts its palette.
-			themeObserver = new MutationObserver(watchTheme)
-			themeObserver.observe(document.body, { childList: true, subtree: true })
-			watchTheme()
+			const attachTheme = () => {
+				const themeRoot = options.themeRoot?.()
+				if (!themeRoot) return
+				themeRootObserver?.disconnect()
+				themeRootObserver = undefined
+				watchTheme(themeRoot)
+			}
+			attachTheme()
+			if (!themeObserver) {
+				themeRootObserver = new MutationObserver(attachTheme)
+				themeRootObserver.observe(document.body, { childList: true, subtree: true })
+			}
 		}
 		highlight = createHighlight(shadow)
 		const { PageController: Controller } = await import("@talqo/page-controller")
