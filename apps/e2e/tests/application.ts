@@ -38,7 +38,7 @@ export const test = base.extend<
 	{ stdioAllowed: boolean }
 >({
 	stdioAllowed: [true, { scope: "worker", option: true }],
-	// Commit at navigation start and let assertions wait for the app. Firefox reports a navigation the router supersedes during load as aborted.
+	// Firefox reports a navigation the router supersedes during load as aborted.
 	page: async ({ page }, use) => {
 		const navigate = page.goto.bind(page)
 		page.goto = (url, options) => tolerateAbortedNavigation(navigate(url, { ...options, waitUntil: "commit" }))

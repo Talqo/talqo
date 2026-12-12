@@ -6,7 +6,6 @@ const isCI = Boolean(process.env.CI)
 const CI_RETRIES = 2
 // Capped by postgres-test's 200 connections at 10 per API process.
 const MAX_E2E_WORKERS = 16
-// Each worker runs one browser and isolated application at a time.
 const CORES_PER_WORKER = 2
 const ROOT = path.resolve(import.meta.dirname, "../..")
 const postgresContainer = process.env.E2E_POSTGRES_CONTAINER ?? `talqo-e2e-${crypto.randomUUID()}`
