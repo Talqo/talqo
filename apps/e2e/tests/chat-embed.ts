@@ -1,8 +1,18 @@
-import { expect, type Locator } from "@playwright/test"
+import { expect, type Locator, type Page } from "@playwright/test"
 
 import { test as applicationTest } from "./application"
 import { widget } from "./i18n"
 import { WIDGET_APPEARANCE } from "./widget-appearance"
+
+/** Hold the lazy chat bundle until the returned release is called, so a test can act before the chat mounts. */
+export async function holdWidgetChatBundle(page: Page, shouldHold: () => boolean = () => true): Promise<() => void> {
+	const gate = Promise.withResolvers<void>()
+	await page.route("**/widget-chat.js", async (route) => {
+		if (shouldHold()) await gate.promise
+		await route.continue()
+	})
+	return gate.resolve
+}
 
 export const test = applicationTest.extend<{
 	chatEmbed: { agentId: string; agentName: string; embedId: string; widgetUrl: string; providerControlOrigin: string }

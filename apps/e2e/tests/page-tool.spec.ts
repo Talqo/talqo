@@ -1,20 +1,11 @@
 import { expect, type Locator, type Page } from "@playwright/test"
 
-import { test } from "./chat-embed"
+import { holdWidgetChatBundle, test } from "./chat-embed"
 import { widget } from "./i18n"
 import { WIDGET_APPEARANCE } from "./widget-appearance"
 
 const JOURNEY_TIMEOUT = 30_000
 const REQUEST = "Buy two large T-shirts. Deliver to Alex Example, 12 Market Street."
-
-async function delayReviewChat(page: Page): Promise<() => void> {
-	const chat = Promise.withResolvers<void>()
-	await page.route("**/widget-chat.js", async (route) => {
-		if (new URL(page.url()).searchParams.get("shop") === "review") await chat.promise
-		await route.continue()
-	})
-	return chat.resolve
-}
 
 async function openShopChat(page: Page, widgetUrl: string, ui: "widget" | "sdk" = "widget"): Promise<Locator> {
 	const url = new URL(widgetUrl)
@@ -280,7 +271,7 @@ test("page approvals follow the widget palette, including theme changes", async 
 			data: { agentId: chatEmbed.agentId, name: "Chat test", appearance: { ...WIDGET_APPEARANCE, themeToggle: true } },
 		}),
 	).toBeOK()
-	const releaseChat = await delayReviewChat(page)
+	const releaseChat = await holdWidgetChatBundle(page, () => new URL(page.url()).searchParams.get("shop") === "review")
 	let approval: Locator
 	try {
 		approval = await startPurchase(page, chatEmbed.widgetUrl)

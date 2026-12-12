@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test"
 
 import { test } from "./application"
+import { holdWidgetChatBundle } from "./chat-embed"
 import { web, widget } from "./i18n"
 import { WIDGET_APPEARANCE } from "./widget-appearance"
 
@@ -91,22 +92,18 @@ test("operator creates, names, and permanently deletes an embed", async ({ admin
 
 test("a late preview preserves focus on the invalid embed name", async ({ adminPage: page, agent }) => {
 	const embed = await createEmbed(page, agent.id)
-	const release = Promise.withResolvers<void>()
-	await page.route("**/widget-chat.js", async (route) => {
-		await release.promise
-		await route.continue()
-	})
+	const release = await holdWidgetChatBundle(page)
 	try {
 		await page.goto(`/dashboard/embeds/${embed.id}`)
 		const name = page.getByLabel(web("embedSetup.nameLabel"), { exact: true })
 		await name.fill("")
 		await page.getByRole("button", { name: web("embedSetup.save") }).click()
 		await expect(name).toBeFocused()
-		release.resolve()
+		release()
 		await expect(page.frameLocator("iframe").getByRole("dialog")).toBeVisible()
 		await expect(name).toBeFocused()
 	} finally {
-		release.resolve()
+		release()
 		await page.unroute("**/widget-chat.js")
 	}
 })
