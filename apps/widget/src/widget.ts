@@ -11,6 +11,7 @@ import logoUrl from "@talqo/ui/assets/logo.svg"
 import { activeScheme, resolveAppearance } from "./lib/appearance"
 import { type ChatBoot, type ChatModule, widgetGlobals } from "./lib/chat-bridge"
 import { apiOrigin, appearanceFromDataset, isPageContextEnabled, mergeAppearance } from "./lib/embed-config"
+import { launcherSizeDimensions } from "./lib/launcher-size"
 import { launcherText } from "./lib/launcher-text"
 
 import "./launcher.css"
@@ -152,6 +153,9 @@ function applyLauncher(button: HTMLButtonElement, appearance: WidgetAppearance, 
 	button.setAttribute("aria-busy", String(loading))
 	button.setAttribute("aria-label", loadFailed ? text.errorTransport : text.openChat)
 	button.title = loadFailed ? text.errorTransport : ""
+	const dimensions = launcherSizeDimensions(appearance.launcherSize)
+	button.style.setProperty("--talqo-loader-size", dimensions.size)
+	button.style.setProperty("--talqo-loader-mark-size", dimensions.markSize)
 	button.style.setProperty("--talqo-loader-logo", `url("${logoUrl}")`)
 }
 

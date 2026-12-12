@@ -145,6 +145,7 @@ Talqo is related to these repos:
 | FR-2.22 | Operator can set the embed's display language | Low | Done |
 | FR-2.23 | Operator can set the embed's avatar image | Low | Not started |
 | FR-2.24 | Operator can set the embed's on-page position (e.g. bottom-right, bottom-left) | Low | Done |
+| FR-2.24a | Operator can set the embed's chat button size (small, medium, large) | Low | Done |
 
 #### 3.2.6 Analytics (FR-2f)
 

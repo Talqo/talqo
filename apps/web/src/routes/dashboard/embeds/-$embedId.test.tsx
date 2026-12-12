@@ -39,6 +39,7 @@ const INITIAL_EMBED: Embed = {
 			text: "#fafafa",
 		},
 		position: "bottom-right",
+		launcherSize: "medium",
 		theme: "system",
 		themeToggle: false,
 		language: "en",
@@ -313,6 +314,7 @@ describe("embed appearance saving", () => {
 					text: "#fafafa",
 				},
 				position: "bottom-right",
+				launcherSize: "medium",
 				theme: "system",
 				themeToggle: false,
 				language: "en",
@@ -681,6 +683,8 @@ describe("embed appearance controls", () => {
 		await renderPage()
 
 		expect(host.querySelector('label[for="widget-position"]')?.textContent).toBe(t("embedSetup.position"))
+		expect(host.querySelector('label[for="widget-launcher-size"]')?.textContent).toBe(t("embedSetup.launcherSize"))
+		expect(input("#widget-launcher-size").getAttribute("aria-valuetext")).toBe(t("embedSetup.launcherSizeMedium"))
 		expect(host.querySelector('label[for="widget-theme"]')?.textContent).toBe(t("embedSetup.theme"))
 		expect(host.querySelector('label[for="widget-language"]')?.textContent).toBe(t("embedSetup.language"))
 	})
@@ -693,13 +697,14 @@ describe("embed appearance controls", () => {
 		expect(input("#color-dark-primary").disabled).toBe(false)
 	})
 
-	test("saves the selected position, theme, language, and theme toggle", async () => {
+	test("saves the selected position, launcher size, theme, language, and theme toggle", async () => {
 		await renderPage()
 		expect(host.querySelector("#widget-position")?.textContent).toContain(t("embedSetup.positionBottomRight"))
 		expect(host.querySelector("#widget-theme")?.textContent).toContain(t("embedSetup.themeSystem"))
 		expect(host.querySelector("#widget-language")?.textContent).toContain(supportedLanguages.en)
 		await typeInto(input("#widget-name"), "Storefront")
 		await choose("#widget-position", t("embedSetup.positionBottomLeft"))
+		await typeInto(input("#widget-launcher-size"), "2")
 		await choose("#widget-theme", t("embedSetup.themeDark"))
 		await choose("#widget-language", supportedLanguages.cs)
 		const themeToggle = host.querySelector<HTMLElement>("[role='switch']")
@@ -715,6 +720,7 @@ describe("embed appearance controls", () => {
 			appearance: {
 				...INITIAL_EMBED.appearance,
 				position: "bottom-left",
+				launcherSize: "large",
 				theme: "dark",
 				themeToggle: true,
 				language: "cs",

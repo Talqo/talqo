@@ -5,8 +5,8 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 3rem;
-	height: 3rem;
+	width: var(--talqo-loader-size);
+	height: var(--talqo-loader-size);
 	padding: 0;
 	border: 0;
 	border-radius: 9999px;
@@ -31,16 +31,16 @@
 }
 
 .talqo-widget-loader-mark {
-	width: 1.75rem;
-	height: 1.75rem;
+	width: var(--talqo-loader-mark-size);
+	height: var(--talqo-loader-mark-size);
 	background: currentColor;
 	-webkit-mask: var(--talqo-loader-logo) center / contain no-repeat;
 	mask: var(--talqo-loader-logo) center / contain no-repeat;
 }
 
 .talqo-widget-loader[data-loading="true"] .talqo-widget-loader-mark {
-	width: 1.25rem;
-	height: 1.25rem;
+	width: calc(var(--talqo-loader-mark-size) * 0.72);
+	height: calc(var(--talqo-loader-mark-size) * 0.72);
 	background: transparent;
 	border: 2px solid currentColor;
 	border-right-color: transparent;

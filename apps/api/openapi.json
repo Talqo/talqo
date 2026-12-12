@@ -2187,6 +2187,14 @@
               "bottom-left"
             ]
           },
+          "launcherSize": {
+            "type": "string",
+            "enum": [
+              "small",
+              "medium",
+              "large"
+            ]
+          },
           "theme": {
             "type": "string",
             "enum": [
@@ -2206,6 +2214,7 @@
           "light",
           "dark",
           "position",
+          "launcherSize",
           "theme",
           "themeToggle",
           "language"
@@ -7576,6 +7585,14 @@
                           "bottom-left"
                         ]
                       },
+                      "launcherSize": {
+                        "type": "string",
+                        "enum": [
+                          "small",
+                          "medium",
+                          "large"
+                        ]
+                      },
                       "theme": {
                         "type": "string",
                         "enum": [
@@ -7599,6 +7616,7 @@
                       "light",
                       "dark",
                       "position",
+                      "launcherSize",
                       "theme",
                       "themeToggle",
                       "language"
@@ -7888,6 +7906,14 @@
                           "bottom-left"
                         ]
                       },
+                      "launcherSize": {
+                        "type": "string",
+                        "enum": [
+                          "small",
+                          "medium",
+                          "large"
+                        ]
+                      },
                       "theme": {
                         "type": "string",
                         "enum": [
@@ -7911,6 +7937,7 @@
                       "light",
                       "dark",
                       "position",
+                      "launcherSize",
                       "theme",
                       "themeToggle",
                       "language"

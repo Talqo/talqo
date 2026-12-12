@@ -24,6 +24,7 @@ import { ChatPanelContent } from "./components/chat-panel"
 import { resolveAppearance } from "./lib/appearance"
 import { mergeAppearance } from "./lib/embed-config"
 import { createWidgetI18n } from "./lib/i18n"
+import { launcherSizeDimensions } from "./lib/launcher-size"
 import { useOutcomeAnnouncement } from "./lib/use-outcome-announcement"
 import { useResizablePanel } from "./lib/use-resizable-panel"
 import { useStickyTranscript } from "./lib/use-sticky-transcript"
@@ -75,8 +76,8 @@ const positionClasses: Record<WidgetPosition, string> = {
 
 // showModal() moves the panel into the top layer, so it no longer inherits the launcher wrapper's position.
 const panelPositionClasses: Record<WidgetPosition, string> = {
-	"bottom-right": "tw:right-4 tw:bottom-[4.75rem] tw:left-auto tw:top-auto",
-	"bottom-left": "tw:bottom-[4.75rem] tw:left-4 tw:right-auto tw:top-auto",
+	"bottom-right": "tw:right-4 tw:bottom-(--talqo-panel-bottom) tw:left-auto tw:top-auto",
+	"bottom-left": "tw:bottom-(--talqo-panel-bottom) tw:left-4 tw:right-auto tw:top-auto",
 }
 
 function closeOnBackdropPointerDown(event: ReactPointerEvent<HTMLDialogElement>, onClose: () => void) {
@@ -274,7 +275,8 @@ function WidgetChat({
 	const chat = chatView(snapshot, i18n.language)
 	const { open: chatOpen, toggle, close, launcherRef, panelRef, inputRef } = useChatDialog(defaultOpen, openStateKey)
 	const scheme = useChatScheme(appearance, forcedScheme)
-	const panel = useResizablePanel(appearance.position, panelRef, openStateKey)
+	const launcherDimensions = launcherSizeDimensions(appearance.launcherSize)
+	const panel = useResizablePanel(appearance.position, panelRef, launcherDimensions.resizeHeightMargin, openStateKey)
 	const panelStyle: CSSProperties = panel.size ? { width: panel.size.width, height: panel.size.height } : {}
 	const { announcement, clearAnnouncement } = useOutcomeAnnouncement(chat.messages, chatOpen, t)
 	const transcript = useStickyTranscript(chatOpen)
@@ -299,6 +301,10 @@ function WidgetChat({
 		"--talqo-background-input": scheme.active.background,
 		"--talqo-surface-input": scheme.active.surface,
 		"--talqo-text-input": scheme.active.text,
+		"--talqo-launcher-size": launcherDimensions.size,
+		"--talqo-launcher-mark-size": launcherDimensions.markSize,
+		"--talqo-panel-bottom": launcherDimensions.panelBottom,
+		"--talqo-panel-clearance": launcherDimensions.panelClearance,
 	} as CSSProperties
 
 	return (
@@ -313,12 +319,11 @@ function WidgetChat({
 			lang={appearance.language}
 		>
 			{chatOpen && (
-				// Anchored 4.75rem above the viewport bottom (offset + launcher + gap); max-h keeps 1rem above.
 				<dialog
 					aria-label={title ?? t("defaultTitle")}
 					ref={panelRef}
 					className={cn(
-						"tw:group tw:fixed tw:m-0 tw:flex tw:h-96 tw:w-80 tw:max-h-[calc(100dvh-5.75rem)] tw:max-w-[calc(100vw-2rem)] tw:flex-col tw:overflow-visible tw:rounded-overlay tw:border tw:border-border tw:bg-background tw:p-0 tw:text-foreground tw:shadow-lg",
+						"tw:group tw:fixed tw:m-0 tw:flex tw:h-96 tw:w-80 tw:max-h-[calc(100dvh-var(--talqo-panel-clearance))] tw:max-w-[calc(100vw-2rem)] tw:flex-col tw:overflow-visible tw:rounded-overlay tw:border tw:border-border tw:bg-background tw:p-0 tw:text-foreground tw:shadow-lg",
 						panelPositionClasses[appearance.position],
 					)}
 					style={panelStyle}
@@ -358,11 +363,11 @@ function WidgetChat({
 				aria-label={chatOpen ? t("closeChat") : t("openChat")}
 				aria-expanded={chatOpen}
 				aria-haspopup="dialog"
-				className="tw:flex tw:size-12 tw:items-center tw:justify-center tw:rounded-full tw:bg-primary tw:text-primary-foreground tw:shadow-lg tw:transition-transform tw:hover:scale-105"
+				className="tw:flex tw:size-(--talqo-launcher-size) tw:items-center tw:justify-center tw:rounded-full tw:bg-primary tw:text-primary-foreground tw:shadow-lg tw:transition-transform tw:hover:scale-105"
 			>
 				<span
 					aria-hidden="true"
-					className="tw:size-7 tw:bg-current tw:mask-(--talqo-logo) tw:mask-contain tw:mask-center tw:mask-no-repeat"
+					className="tw:size-(--talqo-launcher-mark-size) tw:bg-current tw:mask-(--talqo-logo) tw:mask-contain tw:mask-center tw:mask-no-repeat"
 					style={LOGO_MASK}
 				/>
 			</button>

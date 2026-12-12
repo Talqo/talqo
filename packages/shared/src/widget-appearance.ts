@@ -2,9 +2,11 @@ import type { SupportedLanguage } from "./languages"
 
 export const WIDGET_POSITIONS = ["bottom-right", "bottom-left"] as const
 export const WIDGET_THEMES = ["system", "light", "dark"] as const
+export const WIDGET_LAUNCHER_SIZES = ["small", "medium", "large"] as const
 
 export type WidgetPosition = (typeof WIDGET_POSITIONS)[number]
 export type WidgetTheme = (typeof WIDGET_THEMES)[number]
+export type WidgetLauncherSize = (typeof WIDGET_LAUNCHER_SIZES)[number]
 
 /** The only five colors a widget paints with; nothing else derives a tone or hue from them. */
 export type WidgetScheme = {
@@ -20,6 +22,7 @@ export type WidgetAppearance = {
 	light: WidgetScheme
 	dark: WidgetScheme
 	position: WidgetPosition
+	launcherSize: WidgetLauncherSize
 	theme: WidgetTheme
 	themeToggle: boolean
 	language: SupportedLanguage
@@ -55,6 +58,7 @@ export const DEFAULT_WIDGET_APPEARANCE: WidgetAppearance = {
 	light: DEFAULT_LIGHT_SCHEME,
 	dark: DEFAULT_DARK_SCHEME,
 	position: "bottom-right",
+	launcherSize: "medium",
 	theme: "system",
 	themeToggle: false,
 	language: "en",
@@ -76,6 +80,10 @@ export function isWidgetPosition(value: unknown): value is WidgetPosition {
 
 export function isWidgetTheme(value: unknown): value is WidgetTheme {
 	return WIDGET_THEMES.includes(value as WidgetTheme)
+}
+
+export function isWidgetLauncherSize(value: unknown): value is WidgetLauncherSize {
+	return WIDGET_LAUNCHER_SIZES.includes(value as WidgetLauncherSize)
 }
 
 const HEX_RADIX = 16

@@ -41,6 +41,7 @@ export const UpdateEmbedBody = zod.object({
   "text": zod.string().regex(updateEmbedBodyAppearanceDarkTextRegExp)
 }),
   "position": zod.enum(['bottom-right', 'bottom-left']),
+  "launcherSize": zod.enum(['small', 'medium', 'large']),
   "theme": zod.enum(['system', 'light', 'dark']),
   "themeToggle": zod.boolean(),
   "language": zod.enum(['en', 'cs'])

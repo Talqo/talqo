@@ -56,6 +56,7 @@ const EMBED = {
 		light: { primary: "#000000", textOnPrimary: "#ffffff", background: "#ffffff", surface: "#ffffff", text: "#000000" },
 		dark: { primary: "#ffffff", textOnPrimary: "#000000", background: "#000000", surface: "#000000", text: "#ffffff" },
 		position: "bottom-right",
+		launcherSize: "medium",
 		theme: "system",
 		themeToggle: false,
 		language: "en",

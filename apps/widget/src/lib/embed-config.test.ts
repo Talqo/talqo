@@ -49,8 +49,16 @@ describe("appearanceFromDataset", () => {
 	})
 
 	test("passes enum-like values through unvalidated for resolveAppearance to judge", () => {
-		expect(appearanceFromDataset({ talqoPosition: "top-left", talqoTheme: "neon", talqoLanguage: "xx" })).toEqual({
+		expect(
+			appearanceFromDataset({
+				talqoPosition: "top-left",
+				talqoLauncherSize: "huge",
+				talqoTheme: "neon",
+				talqoLanguage: "xx",
+			}),
+		).toEqual({
 			position: "top-left",
+			launcherSize: "huge",
 			theme: "neon",
 			language: "xx",
 		})

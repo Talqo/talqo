@@ -2,6 +2,7 @@ import { isSupportedLanguage } from "@talqo/shared"
 import {
 	DEFAULT_WIDGET_APPEARANCE,
 	isHexColor,
+	isWidgetLauncherSize,
 	isWidgetPosition,
 	isWidgetTheme,
 	type WidgetAppearance,
@@ -31,6 +32,7 @@ export function resolveAppearance(appearance: WidgetAppearanceInput | undefined)
 		light: resolveScheme(appearance?.light, DEFAULT_WIDGET_APPEARANCE.light),
 		dark: resolveScheme(appearance?.dark, DEFAULT_WIDGET_APPEARANCE.dark),
 		position: pick(appearance?.position, isWidgetPosition, DEFAULT_WIDGET_APPEARANCE.position),
+		launcherSize: pick(appearance?.launcherSize, isWidgetLauncherSize, DEFAULT_WIDGET_APPEARANCE.launcherSize),
 		theme: pick(appearance?.theme, isWidgetTheme, DEFAULT_WIDGET_APPEARANCE.theme),
 		themeToggle: pick(
 			appearance?.themeToggle,

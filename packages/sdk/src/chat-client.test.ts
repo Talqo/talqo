@@ -274,6 +274,7 @@ describe("createChatClient", () => {
 							text: "#ffffff",
 						},
 						position: "bottom-right",
+						launcherSize: "medium",
 						theme: "system",
 						themeToggle: true,
 						language: "en",
