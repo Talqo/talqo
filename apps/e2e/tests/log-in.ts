@@ -18,6 +18,7 @@ export async function openDashboard(page: Page, account = ADMIN, path = "/dashbo
 export async function logOut(page: Page): Promise<void> {
 	await page.getByRole("button", { name: web("header.logout") }).click()
 	await expect(page).toHaveURL("/login")
+	await expect(page.getByRole("button", { name: web("auth.login.submit") })).toBeVisible()
 }
 
 export async function logIn(page: Page, account = ADMIN): Promise<void> {

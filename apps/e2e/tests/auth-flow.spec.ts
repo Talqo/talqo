@@ -36,6 +36,7 @@ test("admin selects invitation roles and the member lands signed in with that ac
 	await page.keyboard.press("Escape")
 	await logOut(page)
 	await page.goto(inviteUrl)
+	await expect(page).toHaveURL(/\/accept-invite\?/)
 	await page.getByLabel(web("auth.credentialsForm.username")).fill(memberUsername)
 	await page.getByLabel(web("auth.credentialsForm.password"), { exact: true }).fill(memberPassword)
 	await page.getByLabel(web("auth.credentialsForm.confirmPassword")).fill(memberPassword)
