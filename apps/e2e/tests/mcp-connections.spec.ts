@@ -135,11 +135,16 @@ test("a stored header survives an edit that leaves its value blank", async ({
 	}
 	const server = servers.servers.find(({ name: candidate }) => candidate === name)
 	expect(server?.headers).toEqual([{ hasValue: true, name: "X-E2E-Key" }])
-	const before = (await (await request.get(`${application.providerOrigin}/control/mcp-headers`)).json()) as {
-		headers: Array<string>
+	async function mcpHeaderValues() {
+		return (
+			(await (await request.get(`${application.providerOrigin}/control/mcp-headers`)).json()) as {
+				headers: Array<string>
+			}
+		).headers
 	}
-	expect(before.headers.length).toBeGreaterThan(0)
-	expect(before.headers.every((value) => value === "s3cret")).toBe(true)
+	const before = await mcpHeaderValues()
+	expect(before.length).toBeGreaterThan(0)
+	expect(before.every((value) => value === "s3cret")).toBe(true)
 
 	await page
 		.getByTestId("mcp-server-card")
@@ -159,11 +164,9 @@ test("a stored header survives an edit that leaves its value blank", async ({
 	expect(reread.servers.find(({ name: candidate }) => candidate === name)?.headers).toEqual([
 		{ hasValue: true, name: "X-E2E-Key" },
 	])
-	const after = (await (await request.get(`${application.providerOrigin}/control/mcp-headers`)).json()) as {
-		headers: Array<string>
-	}
-	expect(after.headers.length).toBeGreaterThan(before.headers.length)
-	expect(after.headers.slice(before.headers.length).every((value) => value === "s3cret")).toBe(true)
+	const after = await mcpHeaderValues()
+	expect(after.length).toBeGreaterThan(before.length)
+	expect(after.slice(before.length).every((value) => value === "s3cret")).toBe(true)
 
 	await removeConnection(page, name)
 })

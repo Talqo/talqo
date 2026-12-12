@@ -104,7 +104,6 @@ test("a late preview preserves focus on the invalid embed name", async ({ adminP
 		await expect(name).toBeFocused()
 	} finally {
 		release()
-		await page.unroute("**/widget-chat.js")
 	}
 })
 

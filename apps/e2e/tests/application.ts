@@ -18,6 +18,14 @@ type Application = {
 	logPath: string
 }
 
+function tolerateAbortedNavigation<T>(navigation: Promise<T>): Promise<T | null> {
+	return navigation.catch((error: unknown) => {
+		const message = String(error)
+		if (!message.includes("NS_BINDING_ABORTED") && !message.includes("<unknown error>")) throw error
+		return null
+	})
+}
+
 export const test = base.extend<
 	{
 		localNetwork: void
@@ -33,19 +41,9 @@ export const test = base.extend<
 	// Commit at navigation start and let assertions wait for the app. Firefox reports a navigation the router supersedes during load as aborted.
 	page: async ({ page }, use) => {
 		const navigate = page.goto.bind(page)
-		page.goto = async (url, options) =>
-			navigate(url, { waitUntil: "commit", ...options }).catch((error: unknown) => {
-				const message = String(error)
-				if (!message.includes("NS_BINDING_ABORTED") && !message.includes("<unknown error>")) throw error
-				return null
-			})
+		page.goto = (url, options) => tolerateAbortedNavigation(navigate(url, { ...options, waitUntil: "commit" }))
 		const reload = page.reload.bind(page)
-		page.reload = async (options) =>
-			reload({ waitUntil: "commit", ...options }).catch((error: unknown) => {
-				const message = String(error)
-				if (!message.includes("NS_BINDING_ABORTED") && !message.includes("<unknown error>")) throw error
-				return null
-			})
+		page.reload = (options) => tolerateAbortedNavigation(reload({ ...options, waitUntil: "commit" }))
 		await use(page)
 	},
 	adminPage: async ({ page, adminRequest }, use) => {

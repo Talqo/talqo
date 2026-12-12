@@ -4,7 +4,6 @@ import { test as applicationTest } from "./application"
 import { widget } from "./i18n"
 import { WIDGET_APPEARANCE } from "./widget-appearance"
 
-/** Hold the lazy chat bundle until the returned release is called, so a test can act before the chat mounts. */
 export async function holdWidgetChatBundle(page: Page, shouldHold: () => boolean = () => true): Promise<() => void> {
 	const gate = Promise.withResolvers<void>()
 	await page.route("**/widget-chat.js", async (route) => {
