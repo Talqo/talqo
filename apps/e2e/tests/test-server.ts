@@ -29,7 +29,9 @@ function isChatMessage(value: unknown): value is ChatMessage {
 }
 
 function text(message: ChatMessage | undefined): string {
-	return typeof message?.content === "string" ? message.content : ""
+	return typeof message?.content === "string"
+		? message.content.replace(/^Site context:\nCurrent page path: \/[^\n]*\n\n---\n/, "")
+		: ""
 }
 
 function event(data: unknown): Uint8Array {
@@ -71,7 +73,7 @@ function waitForRelease(signal: AbortSignal, pendingStreams: Array<PendingStream
 }
 
 function answerFor(messages: Array<ChatMessage>): { chunks: Array<string>; delayed: boolean } {
-	const latest = text(messages.at(-1)).replace(/^Site context:\nCurrent page path: \/[^\n]*\n\n---\n/, "")
+	const latest = text(messages.at(-1))
 	if (messages.at(-1)?.role === "tool" || latest === "Remember the page result") {
 		const output = messages.find(
 			(message) =>
@@ -108,8 +110,9 @@ function streamCompletion(
 	const order = ordering ? orderAction(messages) : undefined
 	let clientTool: NonNullable<CompletionRequest["tools"]>[number] | undefined
 	if (ordering && order?.input)
-		clientTool = tools?.find((entry) => entry.function.description?.startsWith("Observe and operate"))
-	else if (asksForPage) clientTool = tools?.find((entry) => entry.function.description === "Read the host page text")
+		clientTool = tools?.find((entry) => entry.function.description?.includes("Observe and operate"))
+	else if (asksForPage)
+		clientTool = tools?.find((entry) => entry.function.description?.includes("Read the host page title"))
 	if (asksForPage && !clientTool) throw new Error("The SDK client tool manifest did not reach the provider")
 	const stockTool = asksForPage ? tools?.find((entry) => entry.function.name.endsWith("get_stock_level")) : undefined
 	let answer: ReturnType<typeof answerFor>

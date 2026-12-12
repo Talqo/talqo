@@ -197,7 +197,8 @@ test("Stop cancels a pending order approval without committing", async ({ page, 
 })
 
 test("widget visibility survives reloads and closing is remembered", async ({ page, chatEmbed }) => {
-	await openShopChat(page, chatEmbed.widgetUrl)
+	const chat = await openShopChat(page, chatEmbed.widgetUrl)
+	await expect(chat).toBeVisible()
 	await page.reload()
 	await expect(page.getByRole("dialog")).toBeVisible()
 	await page
