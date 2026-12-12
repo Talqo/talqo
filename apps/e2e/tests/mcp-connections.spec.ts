@@ -88,8 +88,14 @@ test("operator adds a stdio connection with tools and the toggle survives reload
 		.click()
 	const toggle = stdioCard().getByRole("switch", { name: "get_stock_level" })
 	await expect(toggle).toBeChecked()
+	const updated = page.waitForResponse(
+		(response) =>
+			response.request().method() === "PUT" &&
+			new URL(response.url()).pathname.startsWith(`/api/agents/${agentId}/mcp-servers/`),
+	)
 	await toggle.click()
 	await expect(toggle).not.toBeChecked()
+	expect((await updated).ok()).toBe(true)
 	await page.reload()
 	await openToolsTab(page, agentId)
 	await stdioCard()
@@ -100,7 +106,7 @@ test("operator adds a stdio connection with tools and the toggle survives reload
 	await removeConnection(page, name)
 })
 
-test("a stored header survives an edit that leaves its value blank", async ({ page, application, agent }) => {
+test("a stored header survives an edit that leaves its value blank", async ({ page, request, application, agent }) => {
 	const agentId = agent.id
 	const name = `e2e_secret_${Date.now()}`
 	const dialog = await openConnectionDialog(page, agentId)
@@ -119,6 +125,11 @@ test("a stored header survives an edit that leaves its value blank", async ({ pa
 	}
 	const server = servers.servers.find(({ name: candidate }) => candidate === name)
 	expect(server?.headers).toEqual([{ hasValue: true, name: "X-E2E-Key" }])
+	const before = (await (await request.get(`${application.providerOrigin}/control/mcp-headers`)).json()) as {
+		headers: Array<string>
+	}
+	expect(before.headers.length).toBeGreaterThan(0)
+	expect(before.headers.every((value) => value === "s3cret")).toBe(true)
 
 	await page
 		.getByTestId("mcp-server-card")
@@ -138,6 +149,11 @@ test("a stored header survives an edit that leaves its value blank", async ({ pa
 	expect(reread.servers.find(({ name: candidate }) => candidate === name)?.headers).toEqual([
 		{ hasValue: true, name: "X-E2E-Key" },
 	])
+	const after = (await (await request.get(`${application.providerOrigin}/control/mcp-headers`)).json()) as {
+		headers: Array<string>
+	}
+	expect(after.headers.length).toBeGreaterThan(before.headers.length)
+	expect(after.headers.slice(before.headers.length).every((value) => value === "s3cret")).toBe(true)
 
 	await removeConnection(page, name)
 })
