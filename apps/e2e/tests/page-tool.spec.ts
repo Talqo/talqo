@@ -7,6 +7,15 @@ import { WIDGET_APPEARANCE } from "./widget-appearance"
 const JOURNEY_TIMEOUT = 30_000
 const REQUEST = "Buy two large T-shirts. Deliver to Alex Example, 12 Market Street."
 
+async function delayReviewChat(page: Page): Promise<() => void> {
+	const chat = Promise.withResolvers<void>()
+	await page.route("**/widget-chat.js", async (route) => {
+		if (new URL(page.url()).searchParams.get("shop") === "review") await chat.promise
+		await route.continue()
+	})
+	return chat.resolve
+}
+
 async function openShopChat(page: Page, widgetUrl: string, ui: "widget" | "sdk" = "widget"): Promise<Locator> {
 	const url = new URL(widgetUrl)
 	url.searchParams.set("shop", "catalog")
@@ -263,12 +272,22 @@ test("page approvals follow the widget palette, including theme changes", async 
 			data: { agentId: chatEmbed.agentId, name: "Chat test", appearance: { ...WIDGET_APPEARANCE, themeToggle: true } },
 		}),
 	).toBeOK()
-	const approval = await startPurchase(page, chatEmbed.widgetUrl)
+	const releaseChat = await delayReviewChat(page)
+	let approval: Locator
+	try {
+		approval = await startPurchase(page, chatEmbed.widgetUrl)
+		await expect(page.getByRole("dialog")).toHaveCount(0)
+	} finally {
+		releaseChat()
+	}
 	const approve = approval.getByRole("button", { name: "Approve", exact: true })
 	await expect(approve).toHaveCSS("background-color", "rgb(124, 58, 237)")
 	await page.getByRole("button", { name: widget("switchToDark") }).click()
 	await expect(approve).toHaveCSS("background-color", "rgb(52, 211, 153)")
 	await expect(approval).toHaveCSS("background-color", "rgb(10, 10, 10)")
+	await page.getByRole("button", { name: widget("switchToLight") }).click()
+	await expect(approve).toHaveCSS("background-color", "rgb(124, 58, 237)")
+	await expect(approval).toHaveCSS("background-color", "rgb(255, 247, 237)")
 	await approval.getByRole("button", { name: "Cancel", exact: true }).click()
 })
 

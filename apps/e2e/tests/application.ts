@@ -8,7 +8,7 @@ import { ADMIN } from "./log-in"
 import { createTestServer } from "./test-server"
 
 const ROOT = path.resolve(import.meta.dirname, "../../..")
-const WORKER_SETUP_TIMEOUT = 60_000
+const APPLICATION_SETUP_TIMEOUT = 60_000
 const APP_SECRET_BYTES = 32
 
 type Application = {
@@ -23,8 +23,10 @@ export const test = base.extend<
 		localNetwork: void
 		language: void
 		agent: { id: string; name: string }
+		application: Application
+		adminRequest: APIRequestContext
 	},
-	{ application: Application; stdioAllowed: boolean; adminRequest: APIRequestContext }
+	{ stdioAllowed: boolean }
 >({
 	stdioAllowed: [true, { scope: "worker", option: true }],
 	adminRequest: [
@@ -37,7 +39,7 @@ export const test = base.extend<
 				await request.dispose()
 			}
 		},
-		{ scope: "worker" },
+		{ scope: "test" },
 	],
 	agent: async ({ adminRequest: request }, use) => {
 		const name = `Agent ${crypto.randomUUID()}`
@@ -75,11 +77,11 @@ export const test = base.extend<
 		await expect(await request.delete(`/api/agents/${id}`)).toBeOK()
 	},
 	application: [
-		async ({ browserName, stdioAllowed }, use, workerInfo) => {
+		async ({ browserName, stdioAllowed }, use, testInfo) => {
 			const container = process.env.E2E_POSTGRES_CONTAINER
 			if (!container) throw new Error(`Playwright did not start PostgreSQL for ${browserName}`)
-			const database = `e2e_${workerInfo.workerIndex}`
-			const directory = path.join(workerInfo.project.outputDir, "workers", String(workerInfo.workerIndex))
+			const database = `e2e_${testInfo.workerIndex}`
+			const directory = testInfo.outputPath("application")
 			await mkdir(directory, { recursive: true })
 			const logPath = path.join(directory, "api.log")
 			const log = await open(logPath, "w")
@@ -133,7 +135,7 @@ export const test = base.extend<
 							origin = port ? `http://127.0.0.1:${port}` : ""
 							return origin
 						},
-						{ message: `API startup log: ${logPath}`, timeout: WORKER_SETUP_TIMEOUT },
+						{ message: `API startup log: ${logPath}`, timeout: APPLICATION_SETUP_TIMEOUT },
 					)
 					.not.toBe("")
 				await use({ origin, providerOrigin, widgetHostOrigin: providerOrigin, logPath })
@@ -154,9 +156,9 @@ export const test = base.extend<
 			for (const result of [...results, ...databaseResults]) {
 				if (result.status === "rejected") errors.push(result.reason)
 			}
-			if (errors.length) throw new AggregateError(errors, "Worker environment cleanup failed")
+			if (errors.length) throw new AggregateError(errors, "Application environment cleanup failed")
 		},
-		{ scope: "worker", timeout: WORKER_SETUP_TIMEOUT },
+		{ timeout: APPLICATION_SETUP_TIMEOUT },
 	],
 	baseURL: async ({ application }, use) => {
 		await use(application.origin)
