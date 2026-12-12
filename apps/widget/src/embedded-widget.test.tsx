@@ -272,7 +272,8 @@ describe("dialog semantics", () => {
 		// Modal focus would trap Tab inside the dashboard's preview frame.
 		expect(showModal).not.toHaveBeenCalled()
 		expect(parentFocus).toHaveBeenCalledTimes(1)
-
+		// A focused grip stays visible with no hover, so focus must land on the composer.
+		expect(document.activeElement).toBe(container.querySelector("input[aria-label='Message']"))
 		// Once the visitor takes over the preview, it behaves like the embed.
 		await closePanel(container)
 		await openPanel(container)
@@ -453,6 +454,9 @@ describe("EmbeddedWidget resize", () => {
 
 		await act(async () => root.render(<EmbeddedWidget appearance={{ position: "bottom-left" }} />))
 		expect(handle?.className).toContain("tw:cursor-nesw-resize!")
+		// Mirrored anchor keeps the arc on the corner instead of over the close button.
+		expect(handle?.querySelector("span")?.className).toContain("tw:-right-1.5")
+		expect(handle?.querySelector("span")?.className).toContain("tw:-scale-x-100")
 	})
 
 	test("hides resize handles when the pointer is coarse", async () => {
