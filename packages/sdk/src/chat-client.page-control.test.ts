@@ -67,7 +67,11 @@ function blockTabStorage() {
 }
 
 function chatServer(
-	handleFrame: (frame: z.output<typeof ChatClientFrameV1>, send: (message: Record<string, unknown>) => void) => void,
+	handleFrame: (
+		frame: z.output<typeof ChatClientFrameV1>,
+		send: (message: Record<string, unknown>) => void,
+		close: () => void,
+	) => void,
 ) {
 	return Bun.serve({
 		port: 0,
@@ -77,7 +81,11 @@ function chatServer(
 		websocket: {
 			message(ws, data) {
 				const frame = ChatClientFrameV1.parse(JSON.parse(String(data)))
-				handleFrame(frame, (message) => ws.send(JSON.stringify({ version: 1, ...message })))
+				handleFrame(
+					frame,
+					(message) => ws.send(JSON.stringify({ version: 1, ...message })),
+					() => ws.close(),
+				)
 			},
 		},
 	})
@@ -231,7 +239,7 @@ test("restores a session on retry without reporting the page tool as a custom sl
 	}
 })
 
-async function expectRecoveredPageTurn(rejected: boolean) {
+async function expectRecoveredPageTurn(mode: "resume" | "reject" | "socket-dies") {
 	const credential = crypto.randomUUID()
 	const requestId = crypto.randomUUID()
 	const pageSession = crypto.randomUUID()
@@ -260,15 +268,16 @@ async function expectRecoveredPageTurn(rejected: boolean) {
 			],
 		})
 	}) as unknown as typeof fetch
-	const server = chatServer((frame, send) => {
+	const server = chatServer((frame, send, close) => {
 		if (frame.type === "resume") {
-			if (rejected) {
+			if (mode === "reject") {
 				finished = true
 				send({ type: "rejected", code: "invalid-request", status: 400 })
 				return
 			}
 			if (++resumes === 1) {
-				firstResume.resolve()
+				if (mode === "socket-dies") close()
+				else firstResume.resolve()
 				return
 			}
 			send({ type: "accepted", requestId, generationId, userMessage, assistantMessage })
@@ -295,7 +304,11 @@ async function expectRecoveredPageTurn(rejected: boolean) {
 	document.body.replaceChildren(root)
 	const options = { apiUrl, embedToken, storage, pageControl: { exclude: [root] }, recoveryDelays: [0] }
 	const firstClient = createChatClient(options)
-	const client = rejected ? firstClient : createChatClient(options)
+	const client = mode === "reject" ? firstClient : createChatClient(options)
+	const recoveryExhausted = Promise.withResolvers<void>()
+	const unsubscribeFirst = firstClient.subscribe(() => {
+		if (firstClient.getSnapshot().activity === "blocked") recoveryExhausted.resolve()
+	})
 	const replyCompleted = Promise.withResolvers<void>()
 	const unsubscribe = client.subscribe(() => {
 		if (
@@ -309,8 +322,13 @@ async function expectRecoveredPageTurn(rejected: boolean) {
 		await storage.setItem(createChatStorageKey(apiUrl, embedToken), JSON.stringify({ version: 1, credential }))
 		sessionStorage.setItem(continuationKey, JSON.stringify({ credential, requestId, pageSession, generationId, text }))
 		await firstClient.initialize()
-		if (!rejected) {
+		if (mode === "socket-dies") {
+			await recoveryExhausted.promise
+			expect(sessionStorage.getItem(continuationKey)).not.toBeNull()
+		} else if (mode === "resume") {
 			await firstResume.promise
+		}
+		if (mode !== "reject") {
 			firstClient.dispose()
 			await client.initialize()
 			const result = await toolReply.promise
@@ -323,8 +341,9 @@ async function expectRecoveredPageTurn(rejected: boolean) {
 			{ id: assistantMessage.id, role: "assistant", text: "Already stored", outcome: "completed" },
 		])
 	} finally {
+		unsubscribeFirst()
 		unsubscribe()
-		if (!rejected) firstClient.dispose()
+		if (mode !== "reject") firstClient.dispose()
 		client.dispose()
 		sessionStorage.removeItem(continuationKey)
 		await server.stop(true)
@@ -332,9 +351,13 @@ async function expectRecoveredPageTurn(rejected: boolean) {
 }
 
 test("resumes after another page load during reattachment and executes the next tool call", async () => {
-	await expectRecoveredPageTurn(false)
+	await expectRecoveredPageTurn("resume")
 })
 
 test("loads the completed transcript when the server rejects an expired page resume", async () => {
-	await expectRecoveredPageTurn(true)
+	await expectRecoveredPageTurn("reject")
+})
+
+test("keeps the page continuation when the resumed socket dies before acceptance", async () => {
+	await expectRecoveredPageTurn("socket-dies")
 })
