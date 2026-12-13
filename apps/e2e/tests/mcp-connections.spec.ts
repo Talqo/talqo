@@ -2,7 +2,6 @@ import { expect, type Page } from "@playwright/test"
 
 import { test } from "./application"
 import { web } from "./i18n"
-import { ADMIN, logInThroughApi } from "./log-in"
 
 async function openToolsTab(page: Page, agentId: string) {
 	await page.goto(`/dashboard/agent/${agentId}?tab=mcp`)
@@ -10,7 +9,6 @@ async function openToolsTab(page: Page, agentId: string) {
 }
 
 async function openConnectionDialog(page: Page, agentId: string) {
-	await logInThroughApi(page, ADMIN)
 	await openToolsTab(page, agentId)
 	await page
 		.locator('[data-slot="empty-state"]')
@@ -27,7 +25,11 @@ async function removeConnection(page: Page, name: string) {
 	await expect(page.getByText(name)).toHaveCount(0)
 }
 
-test("operator adds an unavailable http connection, edits it, and removes it", async ({ page, application, agent }) => {
+test("operator adds an unavailable http connection, edits it, and removes it", async ({
+	adminPage: page,
+	application,
+	agent,
+}) => {
 	const agentId = agent.id
 	const name = `e2e_http_${Date.now()}`
 	const dialog = await openConnectionDialog(page, agentId)
@@ -53,7 +55,10 @@ test("operator adds an unavailable http connection, edits it, and removes it", a
 	await removeConnection(page, `${name}_2`)
 })
 
-test("operator adds a stdio connection with tools and the toggle survives reload", async ({ page, agent }) => {
+test("operator adds a stdio connection with tools and the toggle survives reload", async ({
+	adminPage: page,
+	agent,
+}) => {
 	const agentId = agent.id
 	const name = `e2e_stdio_${Date.now()}`
 	const dialog = await openConnectionDialog(page, agentId)
@@ -88,8 +93,14 @@ test("operator adds a stdio connection with tools and the toggle survives reload
 		.click()
 	const toggle = stdioCard().getByRole("switch", { name: "get_stock_level" })
 	await expect(toggle).toBeChecked()
+	const updated = page.waitForResponse(
+		(response) =>
+			response.request().method() === "PUT" &&
+			new URL(response.url()).pathname.startsWith(`/api/agents/${agentId}/mcp-servers/`),
+	)
 	await toggle.click()
 	await expect(toggle).not.toBeChecked()
+	expect((await updated).ok()).toBe(true)
 	await page.reload()
 	await openToolsTab(page, agentId)
 	await stdioCard()
@@ -100,7 +111,12 @@ test("operator adds a stdio connection with tools and the toggle survives reload
 	await removeConnection(page, name)
 })
 
-test("a stored header survives an edit that leaves its value blank", async ({ page, application, agent }) => {
+test("a stored header survives an edit that leaves its value blank", async ({
+	adminPage: page,
+	request,
+	application,
+	agent,
+}) => {
 	const agentId = agent.id
 	const name = `e2e_secret_${Date.now()}`
 	const dialog = await openConnectionDialog(page, agentId)
@@ -119,6 +135,16 @@ test("a stored header survives an edit that leaves its value blank", async ({ pa
 	}
 	const server = servers.servers.find(({ name: candidate }) => candidate === name)
 	expect(server?.headers).toEqual([{ hasValue: true, name: "X-E2E-Key" }])
+	async function mcpHeaderValues() {
+		return (
+			(await (await request.get(`${application.providerOrigin}/control/mcp-headers`)).json()) as {
+				headers: Array<string>
+			}
+		).headers
+	}
+	const before = await mcpHeaderValues()
+	expect(before.length).toBeGreaterThan(0)
+	expect(before.every((value) => value === "s3cret")).toBe(true)
 
 	await page
 		.getByTestId("mcp-server-card")
@@ -138,6 +164,9 @@ test("a stored header survives an edit that leaves its value blank", async ({ pa
 	expect(reread.servers.find(({ name: candidate }) => candidate === name)?.headers).toEqual([
 		{ hasValue: true, name: "X-E2E-Key" },
 	])
+	const after = await mcpHeaderValues()
+	expect(after.length).toBeGreaterThan(before.length)
+	expect(after.slice(before.length).every((value) => value === "s3cret")).toBe(true)
 
 	await removeConnection(page, name)
 })

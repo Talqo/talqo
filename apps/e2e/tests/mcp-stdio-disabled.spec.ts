@@ -2,12 +2,10 @@ import { expect } from "@playwright/test"
 
 import { test } from "./application"
 import { web } from "./i18n"
-import { openDashboard } from "./log-in"
 
 test.use({ stdioAllowed: false })
 
-test("disabled command connections stay visible but cannot be added or enabled", async ({ page }) => {
-	await openDashboard(page)
+test("disabled command connections stay visible but cannot be added or enabled", async ({ adminPage: page }) => {
 	// The seeded connection represents a command configured before the host disabled stdio.
 	await page.goto("/dashboard/agent/11111111-1111-4111-8111-111111111111?tab=mcp")
 	const legacy = page.getByTestId("mcp-server-card").filter({ hasText: "Shop inventory" })

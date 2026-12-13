@@ -12,7 +12,7 @@ type CompletionRequest = {
 type PendingStream = { release(): void }
 
 type ProviderState = {
-	requests: Array<{ messages: Array<ChatMessage>; model: string }>
+	requests: Array<{ messages: Array<ChatMessage>; model: string; toolNames: Array<string> }>
 	pendingStreams: Array<PendingStream>
 }
 const encoder = new TextEncoder()
@@ -221,6 +221,7 @@ export async function createTestServer(): Promise<Bun.Server<undefined>> {
 	if (!shopBuild.success || !shopBuild.outputs[0] || !pageToolBuild.success || !pageToolBuild.outputs[0])
 		throw new Error("Could not build page-tool browser fixtures")
 	const state: ProviderState = { requests: [], pendingStreams: [] }
+	const mcpHeaders: Array<string | null> = []
 	return Bun.serve({
 		hostname: "127.0.0.1",
 		port: 0,
@@ -242,7 +243,11 @@ export async function createTestServer(): Promise<Bun.Server<undefined>> {
 		async fetch(request) {
 			const { pathname } = new URL(request.url)
 			if (pathname === "/health") return Response.json({ status: "ok" })
-			if (pathname === "/mcp-unavailable") return new Response("MCP unavailable", { status: 503 })
+			if (pathname === "/mcp-unavailable") {
+				mcpHeaders.push(request.headers.get("X-E2E-Key"))
+				return new Response("MCP unavailable", { status: 503 })
+			}
+			if (pathname === "/control/mcp-headers" && request.method === "GET") return Response.json({ headers: mcpHeaders })
 			if (pathname === "/v1/chunk/hybrid/file/async" && request.method === "POST") {
 				return Response.json({ task_id: "reader-guide" })
 			}
@@ -320,7 +325,11 @@ export async function createTestServer(): Promise<Bun.Server<undefined>> {
 					return Response.json({ error: "Expected a streaming chat-model request with messages" }, { status: 400 })
 				}
 				const messages = structuredClone(completion.messages)
-				state.requests.push({ model: completion.model, messages })
+				state.requests.push({
+					model: completion.model,
+					messages,
+					toolNames: completion.tools?.map((entry) => entry.function.name) ?? [],
+				})
 				return streamCompletion(request, messages, state, completion.tools)
 			}
 			return new Response("Not found", { status: 404 })

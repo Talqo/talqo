@@ -587,8 +587,9 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		if (!matchesCurrentSession(continuation)) return false
 		generation = "idle"
 		activeGenerationId = undefined
-		void sendText(continuation.text, continuation).catch(() => {
-			if (!disposed) removePageContinuation(options.apiUrl, options.embedToken)
+		void sendText(continuation.text, continuation).catch((cause: unknown) => {
+			// A socket that dies while the page unloads leaves the outcome unknown; keep the continuation for the next page.
+			if (!disposed && isDefiniteRejection(cause)) removePageContinuation(options.apiUrl, options.embedToken)
 		})
 		return true
 	}

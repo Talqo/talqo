@@ -142,10 +142,8 @@ function useChatDialog(defaultOpen: boolean | undefined, openStateKey: string | 
 		if (!dialog) return undefined
 		if (openWithoutFocus.current) {
 			openWithoutFocus.current = false
-			dialog.show()
-			// Chrome focuses the dialog's first control (the resize grip) on show().
-			inputRef.current?.focus()
-			window.parent.focus()
+			// show() moves focus into the frame, interrupting dashboard editing.
+			dialog.open = true
 		} else {
 			dialog.showModal()
 			inputRef.current?.focus()

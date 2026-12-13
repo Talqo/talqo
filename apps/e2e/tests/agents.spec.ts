@@ -8,11 +8,11 @@ import { createInvitedMember } from "./invited-member"
 import { ADMIN, logIn, logOut, MEMBER, openDashboard } from "./log-in"
 import { WIDGET_APPEARANCE } from "./widget-appearance"
 
-test("manager creates, configures, and deletes an agent through the real API", async ({ page }) => {
+test("manager creates, configures, and deletes an agent through the real API", async ({ adminPage: page }) => {
 	const agentName = `Docs ${crypto.randomUUID()}`
 	let createdAgentId: string | undefined
 	try {
-		await openDashboard(page, ADMIN, "/dashboard/agents")
+		await page.goto("/dashboard/agents")
 
 		await expect(page.getByRole("heading", { name: web("agents.heading") })).toBeVisible()
 
@@ -238,9 +238,9 @@ test("switching accounts does not reuse cached agent permissions", async ({ page
 	await expect(page.getByRole("link", { name: web("nav.agents"), exact: true })).toHaveCount(0)
 })
 
-test("agent tabs scroll inside their strip at 320px", async ({ page, agent }) => {
+test("agent tabs scroll inside their strip at 320px", async ({ adminPage: page, agent }) => {
 	await page.setViewportSize({ width: 320, height: 720 })
-	await openDashboard(page, ADMIN, `/dashboard/agent/${agent.id}`)
+	await page.goto(`/dashboard/agent/${agent.id}`)
 
 	const strip = page.getByRole("tablist")
 	await expect(strip).toBeVisible()

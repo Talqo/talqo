@@ -221,7 +221,7 @@ apps/web/src/
 ## E2E Tests
 
 - `apps/e2e` owns browser journeys. Specs describe critical user behavior.
-- Parallel workers own isolated application state. Tests own their journey-specific data and cleanup.
+- Each test owns a fresh API process and database, including credential budgets and installation-wide settings.
 - The API owns baseline seed data; E2E-specific records belong to tests.
 - Exercise production builds through the real API. Mock only external providers, never Talqo endpoints.
 - Playwright owns test-environment setup and teardown.

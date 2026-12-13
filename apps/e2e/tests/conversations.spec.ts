@@ -1,17 +1,14 @@
 import { expect } from "@playwright/test"
 
 import { test } from "./chat-embed"
-import { web, widget } from "./i18n"
+import { web } from "./i18n"
 import { ADMIN, openDashboard } from "./log-in"
 
 const QUESTION = "Where is my order?"
 
-test("operator finds a visitor conversation from the sidebar and reads it", async ({ page, chatEmbed }) => {
-	await page.goto(chatEmbed.widgetUrl)
-	await page.getByRole("button", { name: widget("openChat") }).click()
-	const dialog = page.getByRole("dialog")
-	await dialog.getByRole("textbox", { name: widget("messageLabel") }).fill(QUESTION)
-	await dialog.getByRole("button", { name: widget("send") }).click()
+test("operator finds a visitor conversation from the sidebar and reads it", async ({ page, chatEmbed, widgetChat }) => {
+	const { dialog, send } = widgetChat
+	await send(QUESTION)
 	await expect(dialog.locator("strong", { hasText: "tomorrow" })).toBeVisible()
 
 	await openDashboard(page, ADMIN, "/dashboard/conversations")

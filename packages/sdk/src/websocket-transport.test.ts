@@ -56,12 +56,8 @@ function sendInput(apiUrl: string) {
 	}
 }
 
-async function settlesWithin(promise: Promise<unknown>, milliseconds: number): Promise<boolean> {
-	return Promise.race([promise.then(() => true), Bun.sleep(milliseconds).then(() => false)])
-}
-
-async function startedTurn(apiUrl: string) {
-	const transport = createWebSocketChatTransport(captureClientTools(), { cancelTimeoutMs: 50 })
+async function startedTurn(apiUrl: string, options: { cancelTimeoutMs?: number } = {}) {
+	const transport = createWebSocketChatTransport(captureClientTools(), options)
 	const input = sendInput(apiUrl)
 	const events = (await transport.sendMessage(input))[Symbol.asyncIterator]()
 	expect(await events.next()).toMatchObject({ value: { type: "accepted" }, done: false })
@@ -297,7 +293,7 @@ for (const disconnect of ["closes", "stays open"] as const) {
 			if (frame.type === "cancel" && disconnect === "closes") ws.close()
 		})
 		try {
-			const { transport, input, events } = await startedTurn(server.url.origin)
+			const { transport, input, events } = await startedTurn(server.url.origin, { cancelTimeoutMs: 50 })
 
 			await expect(transport.cancelResponse(input)).rejects.toThrow("cancel-failed")
 			await expect(events.next()).rejects.toThrow("cancel-failed")
@@ -350,7 +346,7 @@ test("surfaces a rejection that arrives before acceptance while stopping", async
 			)
 	})
 	try {
-		const transport = createWebSocketChatTransport(captureClientTools(), { cancelTimeoutMs: 50 })
+		const transport = createWebSocketChatTransport(captureClientTools())
 		const input = sendInput(server.url.origin)
 		const sending = transport.sendMessage(input).catch((error: unknown) => error)
 		await started.promise
@@ -416,7 +412,7 @@ test("does not start a turn when the handshake finishes after a cancel", async (
 		const cancelling = transport.cancelResponse(input)
 		releaseUpgrade.resolve()
 		await cancelling
-		expect(await settlesWithin(handshakeSettled.promise, 500)).toBe(true)
+		await handshakeSettled.promise
 
 		expect(frames).not.toContain("start")
 		expect(await sending).toMatchObject({ name: "ChatTransportError" })

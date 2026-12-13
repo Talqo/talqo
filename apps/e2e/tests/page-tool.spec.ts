@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test"
 
-import { test } from "./chat-embed"
+import { holdWidgetChatBundle, test } from "./chat-embed"
 import { widget } from "./i18n"
 import { WIDGET_APPEARANCE } from "./widget-appearance"
 
@@ -226,7 +226,11 @@ test("widget remains usable when visibility storage is blocked", async ({ page, 
 	await expect(chat).toHaveCount(0)
 })
 
-test("blocked tab storage disables website actions without breaking ordinary chat", async ({ page, chatEmbed }) => {
+test("blocked tab storage disables website actions without breaking ordinary chat", async ({
+	page,
+	request,
+	chatEmbed,
+}) => {
 	await page.addInitScript(() => {
 		Object.defineProperty(window, "sessionStorage", {
 			get() {
@@ -240,7 +244,11 @@ test("blocked tab storage disables website actions without breaking ordinary cha
 	await chat.getByRole("textbox", { name: widget("messageLabel") }).fill("Where is my order?")
 	await chat.getByRole("button", { name: widget("send") }).click()
 	await expect(chat.getByText("It ships tomorrow.", { exact: true })).toBeVisible()
-	await expect(page.getByRole("region", { name: "Talqo" })).toHaveCount(0)
+	const captured = (await (await request.get(`${chatEmbed.providerControlOrigin}/requests`)).json()) as {
+		requests: Array<{ toolNames: Array<string> }>
+	}
+	expect(captured.requests).toHaveLength(1)
+	expect(captured.requests[0]?.toolNames).toEqual([])
 })
 
 test("existing custom SDK UIs can keep eight tools without opting into website actions", async ({
@@ -263,12 +271,22 @@ test("page approvals follow the widget palette, including theme changes", async 
 			data: { agentId: chatEmbed.agentId, name: "Chat test", appearance: { ...WIDGET_APPEARANCE, themeToggle: true } },
 		}),
 	).toBeOK()
-	const approval = await startPurchase(page, chatEmbed.widgetUrl)
+	const releaseChat = await holdWidgetChatBundle(page, () => new URL(page.url()).searchParams.get("shop") === "review")
+	let approval: Locator
+	try {
+		approval = await startPurchase(page, chatEmbed.widgetUrl)
+		await expect(page.getByRole("dialog")).toHaveCount(0)
+	} finally {
+		releaseChat()
+	}
 	const approve = approval.getByRole("button", { name: "Approve", exact: true })
 	await expect(approve).toHaveCSS("background-color", "rgb(124, 58, 237)")
 	await page.getByRole("button", { name: widget("switchToDark") }).click()
 	await expect(approve).toHaveCSS("background-color", "rgb(52, 211, 153)")
 	await expect(approval).toHaveCSS("background-color", "rgb(10, 10, 10)")
+	await page.getByRole("button", { name: widget("switchToLight") }).click()
+	await expect(approve).toHaveCSS("background-color", "rgb(124, 58, 237)")
+	await expect(approval).toHaveCSS("background-color", "rgb(255, 247, 237)")
 	await approval.getByRole("button", { name: "Cancel", exact: true }).click()
 })
 

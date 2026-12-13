@@ -1,11 +1,37 @@
-import { expect } from "@playwright/test"
+import { expect, type Locator, type Page } from "@playwright/test"
 
 import { test as applicationTest } from "./application"
+import { widget } from "./i18n"
 import { WIDGET_APPEARANCE } from "./widget-appearance"
+
+export async function holdWidgetChatBundle(page: Page, shouldHold: () => boolean = () => true): Promise<() => void> {
+	const gate = Promise.withResolvers<void>()
+	await page.route("**/widget-chat.js", async (route) => {
+		if (shouldHold()) await gate.promise
+		await route.continue()
+	})
+	return gate.resolve
+}
 
 export const test = applicationTest.extend<{
 	chatEmbed: { agentId: string; agentName: string; embedId: string; widgetUrl: string; providerControlOrigin: string }
+	widgetChat: { dialog: Locator; messageInput: Locator; send(text: string): Promise<void> }
 }>({
+	widgetChat: async ({ page, chatEmbed }, use) => {
+		await page.goto(chatEmbed.widgetUrl)
+		await page.getByRole("button", { name: widget("openChat") }).click()
+		const dialog = page.getByRole("dialog")
+		const messageInput = dialog.getByRole("textbox", { name: widget("messageLabel") })
+		await expect(messageInput).toBeVisible()
+		await use({
+			dialog,
+			messageInput,
+			send: async (text) => {
+				await messageInput.fill(text)
+				await dialog.getByRole("button", { name: widget("send") }).click()
+			},
+		})
+	},
 	chatEmbed: async ({ adminRequest: request, application }, use) => {
 		const agentName = `Chat ${crypto.randomUUID()}`
 		const systemPrompt = "You are the support assistant on our company website."
