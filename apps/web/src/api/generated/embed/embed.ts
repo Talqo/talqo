@@ -182,9 +182,10 @@ export const listEmbeds = async (params?: ListEmbedsParams, options?: RequestIni
 
 
 export const getListEmbedsQueryKey = (params?: ListEmbedsParams,) => {
-    return [
+    const queryKey = [
     `/api/embeds`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listEmbeds>>, globalThis.Error & { info?: ProblemDetails; status?: number }>;
     }
 
 
@@ -203,7 +204,7 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listEmbeds>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listEmbeds>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEmbeds>>, TError> }
 }
 
 export type ListEmbedsQueryResult = NonNullable<Awaited<ReturnType<typeof listEmbeds>>>
@@ -219,7 +220,7 @@ export function useListEmbeds<TData = Awaited<ReturnType<typeof listEmbeds>>, TE
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEmbeds>>, TError> }
 export function useListEmbeds<TData = Awaited<ReturnType<typeof listEmbeds>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  params?: ListEmbedsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEmbeds>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -229,19 +230,19 @@ export function useListEmbeds<TData = Awaited<ReturnType<typeof listEmbeds>>, TE
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEmbeds>>, TError> }
 export function useListEmbeds<TData = Awaited<ReturnType<typeof listEmbeds>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  params?: ListEmbedsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEmbeds>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEmbeds>>, TError> }
 export function useListEmbeds<TData = Awaited<ReturnType<typeof listEmbeds>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  params?: ListEmbedsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEmbeds>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEmbeds>>, TError> } {
 
   const queryOptions = getListEmbedsQueryOptions(params,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEmbeds>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -452,9 +453,10 @@ export const getEmbed = async (embedId: string, options?: RequestInit): Promise<
 
 
 export const getGetEmbedQueryKey = (embedId: string,) => {
-    return [
+    const queryKey = [
     `/api/embeds/${embedId}`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getEmbed>>, globalThis.Error & { info?: ProblemDetails; status?: number }>;
     }
 
 
@@ -473,7 +475,7 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: embedId !== null && embedId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEmbed>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: embedId !== null && embedId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEmbed>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEmbed>>, TError> }
 }
 
 export type GetEmbedQueryResult = NonNullable<Awaited<ReturnType<typeof getEmbed>>>
@@ -489,7 +491,7 @@ export function useGetEmbed<TData = Awaited<ReturnType<typeof getEmbed>>, TError
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEmbed>>, TError> }
 export function useGetEmbed<TData = Awaited<ReturnType<typeof getEmbed>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  embedId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEmbed>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -499,19 +501,19 @@ export function useGetEmbed<TData = Awaited<ReturnType<typeof getEmbed>>, TError
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEmbed>>, TError> }
 export function useGetEmbed<TData = Awaited<ReturnType<typeof getEmbed>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  embedId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEmbed>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEmbed>>, TError> }
 export function useGetEmbed<TData = Awaited<ReturnType<typeof getEmbed>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  embedId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEmbed>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEmbed>>, TError> } {
 
   const queryOptions = getGetEmbedQueryOptions(embedId,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEmbed>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
