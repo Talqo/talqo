@@ -370,7 +370,11 @@ describe("embed appearance saving", () => {
 		await renderPage()
 		const unrelatedKey = ["unrelated-cache"]
 		queryClient.setQueryData(unrelatedKey, { keep: true })
-		queryClient.setQueryData(getListEmbedsQueryKey(), { data: { embeds: [INITIAL_EMBED] } })
+		queryClient.setQueryData(getListEmbedsQueryKey(), {
+			data: { embeds: [INITIAL_EMBED] },
+			status: 200,
+			headers: new Headers(),
+		})
 
 		await typeInto(input("#widget-name"), "Renamed")
 		await submit(button(t("embedSetup.save")))
@@ -726,7 +730,8 @@ describe("embed deletion", () => {
 		const listKey = getListEmbedsQueryKey()
 		const detailKey = getGetEmbedQueryKey(EMBED_ID)
 		const unrelatedKey = ["unrelated-cache"]
-		queryClient.setQueryData(listKey, { data: { embeds: [INITIAL_EMBED] } })
+		const seededEmbeds = { data: { embeds: [INITIAL_EMBED] }, status: 200 as const, headers: new Headers() }
+		queryClient.setQueryData(listKey, seededEmbeds)
 		queryClient.setQueryData(unrelatedKey, { keep: true })
 		await typeInto(input("#widget-name"), "Unsaved embed name")
 		expect(document.querySelector("[role='alertdialog']")).toBeNull()
@@ -743,7 +748,7 @@ describe("embed deletion", () => {
 		expect(deleteDialog().querySelector("[role='alert']")?.textContent).toBe(t("embedSetup.deleteFailed"))
 		expect(input("#widget-name").value).toBe("Unsaved embed name")
 		expect(router.state.location.pathname).toBe(`/dashboard/embeds/${EMBED_ID}`)
-		expect(queryClient.getQueryData(listKey)).toEqual({ data: { embeds: [INITIAL_EMBED] } })
+		expect(queryClient.getQueryData(listKey)).toEqual(seededEmbeds)
 		expect(queryClient.getQueryData(detailKey)).toMatchObject({ data: { embed: INITIAL_EMBED } })
 
 		await click(button(t("embedSetup.cancel"), deleteDialog()))

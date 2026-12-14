@@ -178,9 +178,10 @@ export const listMcpServers = async (agentId: string, options?: RequestInit): Pr
 
 
 export const getListMcpServersQueryKey = (agentId: string,) => {
-    return [
+    const queryKey = [
     `/api/agents/${agentId}/mcp-servers`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listMcpServers>>, globalThis.Error & { info?: ProblemDetails; status?: number }>;
     }
 
 
@@ -199,7 +200,7 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: agentId !== null && agentId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMcpServers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: agentId !== null && agentId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMcpServers>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listMcpServers>>, TError> }
 }
 
 export type ListMcpServersQueryResult = NonNullable<Awaited<ReturnType<typeof listMcpServers>>>
@@ -215,7 +216,7 @@ export function useListMcpServers<TData = Awaited<ReturnType<typeof listMcpServe
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listMcpServers>>, TError> }
 export function useListMcpServers<TData = Awaited<ReturnType<typeof listMcpServers>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMcpServers>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -225,19 +226,19 @@ export function useListMcpServers<TData = Awaited<ReturnType<typeof listMcpServe
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listMcpServers>>, TError> }
 export function useListMcpServers<TData = Awaited<ReturnType<typeof listMcpServers>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMcpServers>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listMcpServers>>, TError> }
 export function useListMcpServers<TData = Awaited<ReturnType<typeof listMcpServers>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMcpServers>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listMcpServers>>, TError> } {
 
   const queryOptions = getListMcpServersQueryOptions(agentId,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listMcpServers>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -467,9 +468,10 @@ export const getMcpServer = async (agentId: string,
 
 export const getGetMcpServerQueryKey = (agentId: string,
     serverId: string,) => {
-    return [
+    const queryKey = [
     `/api/agents/${agentId}/mcp-servers/${serverId}`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getMcpServer>>, globalThis.Error & { info?: ProblemDetails; status?: number }>;
     }
 
 
@@ -489,7 +491,7 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: agentId !== null && agentId !== undefined && serverId !== null && serverId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMcpServer>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: agentId !== null && agentId !== undefined && serverId !== null && serverId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMcpServer>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMcpServer>>, TError> }
 }
 
 export type GetMcpServerQueryResult = NonNullable<Awaited<ReturnType<typeof getMcpServer>>>
@@ -506,7 +508,7 @@ export function useGetMcpServer<TData = Awaited<ReturnType<typeof getMcpServer>>
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMcpServer>>, TError> }
 export function useGetMcpServer<TData = Awaited<ReturnType<typeof getMcpServer>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string,
     serverId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMcpServer>>, TError, TData>> & Pick<
@@ -517,21 +519,21 @@ export function useGetMcpServer<TData = Awaited<ReturnType<typeof getMcpServer>>
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMcpServer>>, TError> }
 export function useGetMcpServer<TData = Awaited<ReturnType<typeof getMcpServer>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string,
     serverId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMcpServer>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMcpServer>>, TError> }
 export function useGetMcpServer<TData = Awaited<ReturnType<typeof getMcpServer>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string,
     serverId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMcpServer>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMcpServer>>, TError> } {
 
   const queryOptions = getGetMcpServerQueryOptions(agentId,serverId,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMcpServer>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

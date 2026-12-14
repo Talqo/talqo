@@ -88,7 +88,11 @@ describe("DeleteRoleDialog", () => {
 	})
 
 	test("deletes an unused role, explains recovery, and returns to the list", async () => {
-		queryClient.setQueryData(getListRolesQueryKey(), { roles: [], manageableRoleIds: [] })
+		queryClient.setQueryData(getListRolesQueryKey(), {
+			data: { roles: [], manageableRoleIds: [] },
+			status: 200,
+			headers: new Headers(),
+		})
 		await renderDialog(roleFixture())
 
 		await click(button(t("roles.delete"), host))
