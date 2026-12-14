@@ -2,7 +2,7 @@ import { useMDXComponents } from "@/components/mdx"
 import { docHead } from "@/lib/doc-metadata"
 import { getPageMarkdownUrl } from "@/lib/markdown"
 import { isValidSlugPath, splitSlugPath } from "@/lib/slugs"
-import { docs } from "@/lib/source"
+import { docsClient } from "@/lib/source"
 import logoUrl from "@talqo/ui/assets/logo.svg"
 import { createFileRoute, notFound } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
@@ -66,7 +66,7 @@ export const Route = createFileRoute("/$")({
 		const doc = await getDoc({ data: slugs })
 
 		// Preloading settles the tracked load promise, so `toc` and `body` never suspend on render.
-		await docs.getPage(doc.path)?.preload()
+		await docsClient.getPage(doc.path)?.preload()
 
 		return doc
 	},
@@ -75,8 +75,8 @@ export const Route = createFileRoute("/$")({
 })
 
 function Page() {
-	const { markdownUrl, path, pageTree } = Route.useLoaderData()
-	const page = docs.getPage(path)
+	const { description, markdownUrl, path, pageTree, title } = Route.useLoaderData()
+	const page = docsClient.getPage(path)
 
 	// The loader already resolved this path server-side; if the client collection
 	// disagrees, the address does not exist here either.
@@ -103,8 +103,8 @@ function Page() {
 			}}
 		>
 			<DocsPage toc={toc}>
-				<DocsTitle>{page.title}</DocsTitle>
-				<DocsDescription>{page.description}</DocsDescription>
+				<DocsTitle>{title}</DocsTitle>
+				<DocsDescription>{description}</DocsDescription>
 				<div className="flex flex-row items-center gap-2 border-b pt-2 pb-6">
 					<MarkdownCopyButton markdownUrl={markdownUrl} />
 					<ViewOptionsPopover
