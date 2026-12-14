@@ -202,6 +202,23 @@ describe("api", () => {
 		})
 	})
 
+	it("wraps a non-Error throw before it reaches the error handler", async () => {
+		using _ = spyOn(console, "error").mockImplementation(() => {})
+		const probe = new OpenAPIHono()
+		probe.get("/throws-string", () => {
+			throw "boom"
+		})
+		probe.onError(handleError)
+
+		const response = await probe.request("/throws-string")
+
+		expect(response.status).toBe(500)
+		expect(await response.json()).toEqual({
+			code: "internal-server-error",
+			type: "https://docs.talqo.chat/problems#internal-server-error",
+		})
+	})
+
 	it("declares an access policy on every endpoint", () => {
 		const endpoints = app.routes.filter((route) => route.method !== "ALL")
 		const withoutPolicy = endpoints

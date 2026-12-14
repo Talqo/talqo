@@ -5,7 +5,7 @@ import { chatBearerSecurity, sessionSecurity } from "@/http/openapi.ts"
 import { PROBLEM_CODES, problemResponse } from "@/http/problem.ts"
 import { hasMatchedRoute } from "@/http/route-match.ts"
 import { HTTP_STATUS } from "@/http/status.ts"
-import { annotate } from "@/http/wide-event.ts"
+import { annotate, routeIds } from "@/http/wide-event.ts"
 import * as agents from "@/modules/agent/agent.service.ts"
 import * as identity from "@/modules/identity/identity.service.ts"
 import * as roles from "@/modules/roles/roles.service.ts"
@@ -14,13 +14,16 @@ import { createMiddleware } from "hono/factory"
 import { matchedRoutes } from "hono/route"
 import { z } from "zod"
 
-// Each contract spreads one `access.*` entry, which sets both its OpenAPI `security` and its
-// enforcement. `requireAccessPolicy` refuses any matched route without one, so access fails closed.
+// Each contract spreads one access.* entry. Routes without one fail closed.
 const policies = new WeakSet<MiddlewareHandler>()
 
 function policy<E extends Env>(handler: MiddlewareHandler<E>): MiddlewareHandler<E> {
-	policies.add(handler as MiddlewareHandler)
-	return handler
+	const wrapped: MiddlewareHandler<E> = async (c, next) => {
+		annotate(c, routeIds(c))
+		return handler(c, next)
+	}
+	policies.add(wrapped as MiddlewareHandler)
+	return wrapped
 }
 
 export function isAccessPolicy(handler: unknown): boolean {
