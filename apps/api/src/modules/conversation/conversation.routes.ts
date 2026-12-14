@@ -5,8 +5,8 @@ import { hashClientNetwork, resolveClientNetwork } from "@/http/client-network.t
 import { ApiError, PROBLEM_CODES, problemResponse } from "@/http/problem.ts"
 import { HTTP_STATUS } from "@/http/status.ts"
 import { annotate, annotator, deferWideEvent } from "@/http/wide-event.ts"
+import { upgradeWebSocket } from "@hono/bun"
 import { OpenAPIHono } from "@hono/zod-openapi"
-import { upgradeWebSocket } from "hono/bun"
 
 import type { MessagePart } from "./conversation.messages.ts"
 import type { ChatEvent } from "./conversation.service.ts"
