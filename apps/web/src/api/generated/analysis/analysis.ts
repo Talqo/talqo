@@ -204,9 +204,10 @@ export const getAnalysisReports = async (agentId: string,
 
 export const getGetAnalysisReportsQueryKey = (agentId: string,
     params?: GetAnalysisReportsParams,) => {
-    return [
+    const queryKey = [
     `/api/analysis/agents/${agentId}/reports`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getAnalysisReports>>, globalThis.Error & { info?: ProblemDetails; status?: number }>;
     }
 
 
@@ -226,7 +227,7 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: agentId !== null && agentId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReports>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: agentId !== null && agentId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReports>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisReports>>, TError> }
 }
 
 export type GetAnalysisReportsQueryResult = NonNullable<Awaited<ReturnType<typeof getAnalysisReports>>>
@@ -243,7 +244,7 @@ export function useGetAnalysisReports<TData = Awaited<ReturnType<typeof getAnaly
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisReports>>, TError> }
 export function useGetAnalysisReports<TData = Awaited<ReturnType<typeof getAnalysisReports>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string,
     params?: GetAnalysisReportsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReports>>, TError, TData>> & Pick<
@@ -254,21 +255,21 @@ export function useGetAnalysisReports<TData = Awaited<ReturnType<typeof getAnaly
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisReports>>, TError> }
 export function useGetAnalysisReports<TData = Awaited<ReturnType<typeof getAnalysisReports>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string,
     params?: GetAnalysisReportsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReports>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisReports>>, TError> }
 export function useGetAnalysisReports<TData = Awaited<ReturnType<typeof getAnalysisReports>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string,
     params?: GetAnalysisReportsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReports>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisReports>>, TError> } {
 
   const queryOptions = getGetAnalysisReportsQueryOptions(agentId,params,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisReports>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -490,9 +491,10 @@ export const getAnalysisReport = async (reportId: string, options?: RequestInit)
 
 
 export const getGetAnalysisReportQueryKey = (reportId: string,) => {
-    return [
+    const queryKey = [
     `/api/analysis/reports/${reportId}`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getAnalysisReport>>, globalThis.Error & { info?: ProblemDetails; status?: number }>;
     }
 
 
@@ -511,7 +513,7 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: reportId !== null && reportId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReport>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: reportId !== null && reportId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReport>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisReport>>, TError> }
 }
 
 export type GetAnalysisReportQueryResult = NonNullable<Awaited<ReturnType<typeof getAnalysisReport>>>
@@ -527,7 +529,7 @@ export function useGetAnalysisReport<TData = Awaited<ReturnType<typeof getAnalys
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisReport>>, TError> }
 export function useGetAnalysisReport<TData = Awaited<ReturnType<typeof getAnalysisReport>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  reportId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReport>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -537,19 +539,19 @@ export function useGetAnalysisReport<TData = Awaited<ReturnType<typeof getAnalys
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisReport>>, TError> }
 export function useGetAnalysisReport<TData = Awaited<ReturnType<typeof getAnalysisReport>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  reportId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReport>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisReport>>, TError> }
 export function useGetAnalysisReport<TData = Awaited<ReturnType<typeof getAnalysisReport>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  reportId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisReport>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisReport>>, TError> } {
 
   const queryOptions = getGetAnalysisReportQueryOptions(reportId,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisReport>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -653,9 +655,10 @@ export const getAnalysisItems = async (reportId: string,
 
 export const getGetAnalysisItemsQueryKey = (reportId: string,
     params?: GetAnalysisItemsParams,) => {
-    return [
+    const queryKey = [
     `/api/analysis/reports/${reportId}/items`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getAnalysisItems>>, globalThis.Error & { info?: ProblemDetails; status?: number }>;
     }
 
 
@@ -675,7 +678,7 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: reportId !== null && reportId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAnalysisItems>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: reportId !== null && reportId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAnalysisItems>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisItems>>, TError> }
 }
 
 export type GetAnalysisItemsQueryResult = NonNullable<Awaited<ReturnType<typeof getAnalysisItems>>>
@@ -692,7 +695,7 @@ export function useGetAnalysisItems<TData = Awaited<ReturnType<typeof getAnalysi
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisItems>>, TError> }
 export function useGetAnalysisItems<TData = Awaited<ReturnType<typeof getAnalysisItems>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  reportId: string,
     params: GetAnalysisItemsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisItems>>, TError, TData>> & Pick<
@@ -703,21 +706,21 @@ export function useGetAnalysisItems<TData = Awaited<ReturnType<typeof getAnalysi
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisItems>>, TError> }
 export function useGetAnalysisItems<TData = Awaited<ReturnType<typeof getAnalysisItems>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  reportId: string,
     params: GetAnalysisItemsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisItems>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisItems>>, TError> }
 export function useGetAnalysisItems<TData = Awaited<ReturnType<typeof getAnalysisItems>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  reportId: string,
     params: GetAnalysisItemsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisItems>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisItems>>, TError> } {
 
   const queryOptions = getGetAnalysisItemsQueryOptions(reportId,params,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisItems>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -814,9 +817,10 @@ export const getAnalysisEvidence = async (reportId: string,
 
 export const getGetAnalysisEvidenceQueryKey = (reportId: string,
     itemId: string,) => {
-    return [
+    const queryKey = [
     `/api/analysis/reports/${reportId}/items/${itemId}/evidence`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getAnalysisEvidence>>, globalThis.Error & { info?: ProblemDetails; status?: number }>;
     }
 
 
@@ -836,7 +840,7 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: reportId !== null && reportId !== undefined && itemId !== null && itemId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAnalysisEvidence>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: reportId !== null && reportId !== undefined && itemId !== null && itemId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAnalysisEvidence>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisEvidence>>, TError> }
 }
 
 export type GetAnalysisEvidenceQueryResult = NonNullable<Awaited<ReturnType<typeof getAnalysisEvidence>>>
@@ -853,7 +857,7 @@ export function useGetAnalysisEvidence<TData = Awaited<ReturnType<typeof getAnal
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisEvidence>>, TError> }
 export function useGetAnalysisEvidence<TData = Awaited<ReturnType<typeof getAnalysisEvidence>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  reportId: string,
     itemId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisEvidence>>, TError, TData>> & Pick<
@@ -864,21 +868,21 @@ export function useGetAnalysisEvidence<TData = Awaited<ReturnType<typeof getAnal
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisEvidence>>, TError> }
 export function useGetAnalysisEvidence<TData = Awaited<ReturnType<typeof getAnalysisEvidence>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  reportId: string,
     itemId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisEvidence>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisEvidence>>, TError> }
 export function useGetAnalysisEvidence<TData = Awaited<ReturnType<typeof getAnalysisEvidence>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  reportId: string,
     itemId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnalysisEvidence>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisEvidence>>, TError> } {
 
   const queryOptions = getGetAnalysisEvidenceQueryOptions(reportId,itemId,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnalysisEvidence>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
