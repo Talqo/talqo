@@ -613,7 +613,10 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	async function initialize(): Promise<void> {
 		requireUsable()
 		if (initialization === "ready") return
-		if (initializePromise !== undefined) return initializePromise
+		if (initializePromise !== undefined) {
+			await initializePromise
+			return
+		}
 		initializePromise = (async () => {
 			initialization = "loading"
 			publish()
@@ -960,7 +963,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 			if (pending) await pending
 			stopActiveWork()
 		} catch (cause) {
-			return handleCancellationFailure(state, cause)
+			await handleCancellationFailure(state, cause)
 		}
 	}
 

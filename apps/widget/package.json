@@ -4,9 +4,9 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"build": "vite build --config vite.loader.config.ts && vite build",
+		"build": "vite build --config vite.loader.config.ts && vite build && bun ../../packages/shared/scripts/compress-static.ts dist",
 		"dev": "bun --env-file .env.example node_modules/vite/bin/vite.js",
-		"typecheck": "bun check",
+		"typecheck": "bun check -i ${CI:+--force}",
 		"test": "bun test",
 		"i18n": "i18next-cli status && i18next-cli lint --quiet && i18next-cli extract --ci --dry-run --quiet",
 		"i18n:fix": "i18next-cli extract --quiet && i18next-cli status && i18next-cli lint --quiet"

@@ -4,11 +4,11 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"build": "vite build",
+		"build": "vite build && bun ../../packages/shared/scripts/compress-static.ts dist",
 		"dev": "bun --env-file .env.example node_modules/vite/bin/vite.js",
 		"preview": "vite preview",
-		"typecheck": "bun check",
-		"test": "bun test",
+		"typecheck": "bun check -i ${CI:+--force}",
+		"test": "bun test --parallel=4 --isolate=modules",
 		"i18n": "i18next-cli status && i18next-cli lint --quiet && i18next-cli extract --ci --dry-run --quiet",
 		"i18n:fix": "i18next-cli extract --quiet && i18next-cli status && i18next-cli lint --quiet"
 	},

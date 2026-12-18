@@ -50,7 +50,7 @@ function ToolRow({ part }: { part: ToolPart }) {
 }
 
 // Unchanged messages keep object identity through the SDK, so memo skips most rows per delta.
-const TranscriptBubble = memo(function TranscriptBubble({ message }: { message: ChatMessage }) {
+const TranscriptBubble = memo(function TranscriptBubbleView({ message }: { message: ChatMessage }) {
 	const { t } = useTranslation()
 	const groups = groupTranscriptParts(message.parts)
 	const lastPart = message.parts.at(-1)

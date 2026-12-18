@@ -21,9 +21,9 @@
 		"registry": "https://registry.npmjs.org/"
 	},
 	"scripts": {
-		"build": "bun build src/index.ts --target browser --format esm --external ai --external zod --external @floating-ui/dom --outdir dist && tsc -p tsconfig.build.json",
+		"build": "bun build src/index.ts --target browser --format esm --external ai --external zod --external @floating-ui/dom --outdir dist --dts",
 		"test": "bun test",
-		"typecheck": "bun check"
+		"typecheck": "bun check -i ${CI:+--force}"
 	},
 	"dependencies": {
 		"@floating-ui/dom": "1.8.0",

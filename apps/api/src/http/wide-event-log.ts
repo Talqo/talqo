@@ -2,7 +2,7 @@ import type { WideEvent } from "@/http/wide-event.ts"
 import type { EventEmitter } from "node:events"
 import type { DestinationStream } from "pino"
 
-import pino from "pino"
+import pino, { stdTimeFunctions } from "pino"
 
 const MIN_CLIENT_ERROR_STATUS = 400
 const MIN_SERVER_ERROR_STATUS = 500
@@ -26,7 +26,7 @@ export function createWideEventLog(
 			base: { "service.name": "talqo-api" },
 			formatters: { level: (label) => ({ level: label }) },
 			messageKey: "event",
-			timestamp: pino.stdTimeFunctions.isoTime,
+			timestamp: stdTimeFunctions.isoTime,
 		},
 		destination,
 	)

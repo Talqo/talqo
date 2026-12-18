@@ -4,16 +4,16 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"build": "bun build src/index.ts src/db/migrate.ts --outdir dist --target bun",
+		"build": "bun build src/index.ts src/db/migrate.ts --outdir dist --target bun --splitting",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "bun run src/db/migrate.ts",
 		"db:seed": "bun run src/db/seed.ts",
 		"dev": "bun --env-file .env.example --env-file .env --watch src/index.ts",
 		"dev:setup": "bun --env-file .env.example --env-file .env src/db/migrate.ts && bun --env-file .env.example --env-file .env src/db/seed.ts",
 		"openapi:generate": "bun --env-file .env.example --preload ./no-database.preload.ts src/openapi.ts",
-		"test": "bun test --env-file .env.example --preload ./no-database.preload.ts --path-ignore-patterns '**/*.integration.test.ts'",
+		"test": "bun test --parallel=4 --isolate=modules --env-file .env.example --preload ./no-database.preload.ts --path-ignore-patterns '**/*.integration.test.ts'",
 		"test:integration": "../../scripts/test-integration.sh",
-		"typecheck": "bun check"
+		"typecheck": "bun check -i ${CI:+--force}"
 	},
 	"dependencies": {
 		"@ai-sdk/amazon-bedrock": "5.0.161",
