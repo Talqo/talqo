@@ -141,6 +141,7 @@ no-promise-executor-return = "error"
 "typescript/no-floating-promises" = "error"
 "typescript/no-misused-promises" = ["error", { checksVoidReturn = { attributes = false } }]
 "typescript/return-await" = ["error", "error-handling-correctness-only"]
+"unicorn/no-array-for-each" = "error"
 "unicorn/no-useless-promise-resolve-reject" = "error"
 no-await-in-loop = "off"
 "@nkzw/require-use-effect-arguments" = "error"

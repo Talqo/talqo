@@ -30,10 +30,10 @@ export function groupTranscriptParts<TPart extends TranscriptPart>(
 	parts: ReadonlyArray<TPart>,
 ): Array<TranscriptGroup<TPart>> {
 	const groups: Array<TranscriptGroup<TPart>> = []
-	parts.forEach((part, index) => {
+	for (const [index, part] of parts.entries()) {
 		if (isTextPart(part)) {
 			if (part.text.length > 0) groups.push({ kind: "text", part, index })
 		} else if (isToolPart(part)) appendToolPart(groups, part)
-	})
+	}
 	return groups
 }
