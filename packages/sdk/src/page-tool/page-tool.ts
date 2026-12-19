@@ -480,7 +480,7 @@ export function createPageTool(options: {
 
 	async function interact(page: PageController, input: InteractiveInput, signal: AbortSignal): Promise<unknown> {
 		const observed = snapshot
-		if (!observed || observed.id !== input.snapshot) return { status: "stale", message: "Observe the page again." }
+		if (observed?.id !== input.snapshot) return { status: "stale", message: "Observe the page again." }
 		const element = page.getElement(input.index)
 		element.scrollIntoView({ block: "center", behavior: "instant" })
 		validate(element)

@@ -147,7 +147,7 @@ function ModelsEditor({
 	async function testAndSave() {
 		if (!form.ready || testing.testing || save.isPending || reloading) return
 		const test = await testing.test()
-		if (!test || test.signature !== latestSignature.current) return
+		if (test?.signature !== latestSignature.current) return
 		const tested = (["text", "embedding", "smallText"] as const).filter((role) => draft[role])
 		const passed = tested.every((role) =>
 			test.results.some((result) => result.role === role && result.outcome === "success"),

@@ -279,10 +279,9 @@ export function createConversationRoutes(
 			}
 			const connection = pageConnections.get(frame.pageSession)
 			if (
-				!connection ||
-				connection.credential !== frame.credential ||
-				connection.embedToken !== embedToken ||
-				connection.origin !== origin
+				connection?.credential !== frame.credential ||
+				connection?.embedToken !== embedToken ||
+				connection?.origin !== origin
 			) {
 				failFrame(ws)
 				return
