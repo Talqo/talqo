@@ -172,7 +172,8 @@ describe("mcp server lifecycle", () => {
 		)
 		for (const attempt of attempts) {
 			expect(attempt.status).toBe("rejected")
-			if (attempt.status === "rejected") expect(attempt.reason).toBeInstanceOf(service.InvalidMcpServerNameError)
+			if (attempt.status !== "rejected") throw new Error("rejected attempt expected")
+			expect(attempt.reason).toBeInstanceOf(service.InvalidMcpServerNameError)
 		}
 	})
 

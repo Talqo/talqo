@@ -45,13 +45,14 @@ function context(signal = new AbortController().signal) {
 }
 
 async function rejectedDetail(action: Promise<unknown>) {
+	let error: unknown = undefined
 	try {
 		await action
-		throw new Error("expected rejection")
-	} catch (error) {
-		expect(error).toBeInstanceOf(ChatTransportError)
-		return (error as ChatTransportError).detail
+	} catch (caught) {
+		error = caught
 	}
+	expect(error).toBeInstanceOf(ChatTransportError)
+	return (error as ChatTransportError).detail
 }
 
 describe("chat HTTP client", () => {

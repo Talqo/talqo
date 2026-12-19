@@ -231,12 +231,12 @@ describe("structured tool history", () => {
 		expect(instructions).toBeDefined()
 		expect(instructions?.includes("Ask before every form submission.")).toBe(enabled)
 		expect(instructions).not.toContain("Page-supplied approval rules")
-		if (enabled)
-			await expect(instance.service.authorizePageResume(CREDENTIAL_1, createdEmbed.embedToken)).resolves.toBeUndefined()
-		else
-			await expect(instance.service.authorizePageResume(CREDENTIAL_1, createdEmbed.embedToken)).rejects.toBeInstanceOf(
-				EmbedDisabledError,
-			)
+		const authorizeOutcome = await instance.service.authorizePageResume(CREDENTIAL_1, createdEmbed.embedToken).then(
+			(result) => result,
+			(error: unknown) => error,
+		)
+		expect(authorizeOutcome === undefined).toBe(enabled)
+		expect(authorizeOutcome instanceof EmbedDisabledError).toBe(!enabled)
 		const other = await fixture()
 		await expect(
 			instance.service.authorizePageResume(CREDENTIAL_1, other.createdEmbed.embedToken),

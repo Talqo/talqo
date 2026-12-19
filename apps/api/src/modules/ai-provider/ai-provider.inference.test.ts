@@ -100,8 +100,8 @@ describe("reasoning encoding", () => {
 			await expect(
 				generateText({ model, prompt: "Hello", maxRetries: 0, ...reasoningOptions(provider, "custom-effort") }),
 			).rejects.toThrow()
-			if (acceptsCustom) expect(JSON.stringify(body)).toContain("custom-effort")
-			else expect(body).toBeUndefined()
+			expect(body === undefined).toBe(!acceptsCustom)
+			expect(JSON.stringify(body) ?? "").toContain(acceptsCustom ? "custom-effort" : "")
 		},
 	)
 	it.each(adapters)("$provider honors portable effort and omits the default override", async ({ provider, make }) => {

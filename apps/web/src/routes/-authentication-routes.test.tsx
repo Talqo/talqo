@@ -335,7 +335,7 @@ describe("authentication route submissions", () => {
 			])
 			expect(router.state.location.pathname).toBe("/dashboard")
 			expect(host.querySelector('[data-testid="dashboard-destination"]')).not.toBeNull()
-			if (scenario.clearsCache) expect(queryClient.getQueryData(CACHE_KEY)).toBeUndefined()
+			expect(queryClient.getQueryData(CACHE_KEY)).toBe(scenario.clearsCache ? undefined : CACHED_VALUE)
 		})
 
 		test(`${scenario.name} keeps its error, location, and cache after failure`, async () => {

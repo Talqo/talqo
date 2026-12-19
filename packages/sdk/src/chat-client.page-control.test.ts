@@ -326,20 +326,24 @@ async function expectRecoveredPageTurn(mode: "resume" | "reject" | "socket-dies"
 		await storage.setItem(createChatStorageKey(apiUrl, embedToken), JSON.stringify({ version: 1, credential }))
 		sessionStorage.setItem(continuationKey, JSON.stringify({ credential, requestId, pageSession, generationId, text }))
 		await firstClient.initialize()
-		if (mode === "socket-dies") {
-			await recoveryExhausted.promise
-			expect(sessionStorage.getItem(continuationKey)).not.toBeNull()
-		} else if (mode === "resume") {
-			await firstResume.promise
-		}
+		if (mode === "socket-dies") await recoveryExhausted.promise
+		else if (mode === "resume") await firstResume.promise
+		expect(sessionStorage.getItem(continuationKey)).not.toBeNull()
+		let result: unknown
 		if (resumed) {
 			firstClient.dispose()
 			await client.initialize()
-			const result = await toolReply.promise
-			expect(result).toMatchObject({ type: "tool-result", toolCallId: "observe" })
-			expect(result).toHaveProperty("output.snapshot")
+			result = await toolReply.promise
 		}
 		await replyCompleted.promise
+		const toolReplyState = await Promise.race([toolReply.promise, Promise.resolve("pending")]).then((value) =>
+			value === "pending" ? "pending" : "resolved",
+		)
+		expect(toolReplyState).toBe(resumed ? "resolved" : "pending")
+		const resultFields = result as { type?: unknown; toolCallId?: unknown; output?: { snapshot?: unknown } } | undefined
+		expect(resultFields?.type).toBe(resumed ? "tool-result" : undefined)
+		expect(resultFields?.toolCallId).toBe(resumed ? "observe" : undefined)
+		expect(resultFields?.output?.snapshot !== undefined).toBe(resumed)
 		expect(client.getSnapshot().messages).toMatchObject([
 			{ id: userMessage.id, role: "user", text },
 			{ id: assistantMessage.id, role: "assistant", text: "Already stored", outcome: "completed" },

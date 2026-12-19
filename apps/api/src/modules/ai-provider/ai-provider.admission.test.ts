@@ -87,19 +87,22 @@ describe("connection admission", () => {
 		const release = await admission.acquire("one", new AbortController().signal)
 		const controllers = Array.from({ length: 3000 }, () => new AbortController())
 		const order: Array<number> = []
+		const rejected: Array<number> = []
 		const pending = controllers.map(async (controller, index) => {
 			try {
 				const releaseWaiter = await admission.acquire("one", controller.signal, true)
 				order.push(index)
 				releaseWaiter()
 			} catch {
-				expect(controller.signal.aborted).toBe(true)
+				rejected.push(index)
 			}
 		})
 		for (let index = 0; index < controllers.length; index += 2) controllers[index]?.abort()
 		release()
 		await Promise.all(pending)
 		expect(order).toEqual(Array.from({ length: 1500 }, (_, index) => index * 2 + 1))
+		expect(rejected).toEqual(Array.from({ length: 1500 }, (_, index) => index * 2))
+		expect(rejected.every((index) => controllers[index]?.signal.aborted)).toBe(true)
 	})
 
 	it("updates an existing pool without aborting active work and treats zero as unlimited", async () => {

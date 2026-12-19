@@ -721,7 +721,7 @@ describe("agent embeds panel", () => {
 			const pending = Promise.withResolvers<Response>()
 			createFailures = [pending.promise]
 			await renderPage(EMBEDS_ENTRY)
-			if (seeded.length === 0) expect(host.textContent).toContain(t("embedSetup.emptyDescriptionManager"))
+			expect(host.textContent?.includes(t("embedSetup.emptyDescriptionManager"))).toBe(seeded.length === 0)
 
 			await click(button(t("embedSetup.createEmbed")))
 			expect(button(t("embedSetup.creating")).disabled).toBe(true)
