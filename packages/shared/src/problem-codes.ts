@@ -9,6 +9,8 @@ export const PROBLEM_CODES = {
 	AGENT_IN_USE: "agent-in-use",
 	AGENT_NAME_TAKEN: "agent-name-taken",
 	AGENT_NOT_FOUND: "agent-not-found",
+	ANALYSIS_NOT_FOUND: "analysis-not-found",
+	ANALYSIS_NOT_RETRYABLE: "analysis-not-retryable",
 	AUTHENTICATION_REQUIRED: "authentication-required",
 	AUTH_RATE_LIMITED: "auth-rate-limited",
 	CHAT_CLIENT_ADDRESS_UNAVAILABLE: "chat-client-address-unavailable",

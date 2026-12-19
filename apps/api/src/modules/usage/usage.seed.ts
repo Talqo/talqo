@@ -10,6 +10,9 @@ export async function seed(attempts: Array<SeededAttempt>): Promise<void> {
 	await db.insert(usageRecord).values(
 		attempts.map((attempt) => ({
 			...attempt,
+			id: attempt.generationAttemptId,
+			purpose: "chat",
+			source: "estimated" as const,
 			provider: "seed",
 			model: "chat-model",
 		})),

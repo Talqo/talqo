@@ -10,6 +10,7 @@ import { HTTP_STATUS } from "@/http/status.ts"
 import { annotate, wideEvents } from "@/http/wide-event.ts"
 import { agentRoutes } from "@/modules/agent/agent.routes.ts"
 import { aiProviderRoutes } from "@/modules/ai-provider/ai-provider.routes.ts"
+import { analysisRoutes } from "@/modules/analysis/analysis.routes.ts"
 import {
 	type ChatBindings,
 	conversationOperatorRoutes,
@@ -74,6 +75,7 @@ app.use(`${API_PREFIX}/chat/*`, (c: Context<{ Bindings: ChatBindings }, string>,
 app.use("*", requireAccessPolicy)
 const api = new OpenAPIHono<{ Bindings: ChatBindings }>()
 api.route("/", aiProviderRoutes)
+api.route("/analysis", analysisRoutes)
 api.route("/", identityRoutes)
 api.route("/", rolesRoutes)
 api.route("/agents", agentRoutes)

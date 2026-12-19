@@ -224,7 +224,7 @@ describe("ConversationsPage", () => {
 		expect(host.querySelector("a")?.getAttribute("href")).toBe(
 			`/dashboard/conversations/a?agents=${encodeURIComponent(JSON.stringify([DOCS.id]))}`,
 		)
-		expect(host.textContent).toContain(t("dashboard.agentsSelected", { selected: 1, total: 2, count: 2 }))
+		expect(host.querySelector(`[aria-label="${t("dashboard.agentsLabel")}"]`)?.textContent).toContain(DOCS.name)
 	})
 
 	test("falls back to all agents when the URL names only removed ones", async () => {

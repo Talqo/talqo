@@ -31,6 +31,8 @@
 		"@talqo/shared": "workspace:*",
 		"ai": "7.1.5",
 		"drizzle-orm": "0.45.4",
+		"graphology": "0.26.0",
+		"graphology-communities-louvain": "2.0.2",
 		"hono": "5.0.2",
 		"ipaddr.js": "2.5.0",
 		"pino": "10.4.0",

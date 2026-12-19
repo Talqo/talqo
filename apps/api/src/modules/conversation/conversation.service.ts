@@ -2,7 +2,6 @@ import type { Annotate } from "@/http/wide-event.ts"
 
 import { env } from "@/config/env.ts"
 import { PROBLEM_CODES } from "@/http/problem.ts"
-import { isForeignKeyViolation } from "@/lib/pg-error.ts"
 import * as agentService from "@/modules/agent/agent.service.ts"
 import * as aiProvider from "@/modules/ai-provider/ai-provider.service.ts"
 import * as embedService from "@/modules/embed/embed.service.ts"
@@ -38,14 +37,20 @@ import {
 } from "./conversation.schema.ts"
 
 export type { GenerationAttemptOutcome } from "./conversation.schema.ts"
+export type AnalysisSourceMessage = {
+	id: string
+	role: "user" | "assistant"
+	text: string
+	outcome: GenerationAttemptOutcome | "streaming"
+}
+export type AnalysisSourceBatch = {
+	conversations: Array<{ id: string; referenceId: string; messages: Array<AnalysisSourceMessage> }>
+}
 
 const COMPLETED_PAIR_WIDTH = 2
 const FRESH_PROMPT_MESSAGE_COUNT = 2
 const MILLISECONDS_PER_SECOND = 1000
 const MAX_HISTORY_ACCEPT_ATTEMPTS = 3
-const USAGE_FINALIZATION_BATCH = 20
-const USAGE_FINALIZATION_CONCURRENCY = 5
-const RECOVERY_INTERVAL_MS = 5000
 const OUTPUT_BATCH_SIZE = 1024
 const OUTPUT_FLUSH_MS = 100
 const UUID_SCHEMA = z.uuid({ version: "v4" })
@@ -69,6 +74,7 @@ type GenerationEvent =
 type PreparedOperation = {
 	invoke(
 		signal: AbortSignal,
+		attribution: aiProvider.UsageAttribution,
 		tools?: aiProvider.ToolBinding,
 		onToolEvent?: (event: aiProvider.ToolEvent) => void | Promise<void>,
 	): AsyncIterable<GenerationEvent>
@@ -424,6 +430,7 @@ async function streamGeneration(input: {
 	signal: AbortSignal
 	state: StreamedGeneration
 	tools: aiProvider.ToolBinding
+	agentId: string
 }): Promise<void> {
 	const { state } = input
 	let toolCalls = 0
@@ -639,7 +646,17 @@ async function streamGeneration(input: {
 	}
 
 	try {
-		for await (const event of input.prepared.invoke(input.signal, input.tools, handleToolEvent)) {
+		for await (const event of input.prepared.invoke(
+			input.signal,
+			{
+				purpose: "chat",
+				agentId: input.agentId,
+				conversationId: input.accepted.generationAttempt.conversationId,
+				generationAttemptId: input.accepted.generationAttempt.id,
+			},
+			input.tools,
+			handleToolEvent,
+		)) {
 			if (await handleGenerationEvent(event)) break
 		}
 	} finally {
@@ -652,11 +669,6 @@ async function streamGeneration(input: {
 			state.outcome = finalizeStreamOutcome(state.outcome, input.signal.aborted, state.terminalObserved)
 		}
 	}
-}
-
-async function recordFinalizedUsage(generationAttemptId: string): Promise<void> {
-	const [pending] = await repository.listPendingUsageFinalizations(1, generationAttemptId)
-	if (pending) await recordPendingUsage(pending)
 }
 
 function emitCompletion(
@@ -704,7 +716,6 @@ async function finalizeGeneration(input: {
 			provider: input.provider,
 			model: input.model,
 			outcome: input.outcome,
-			...normalized,
 		})
 		if (!staged) {
 			input.annotate({ "chat.lease_lost": true })
@@ -715,7 +726,6 @@ async function finalizeGeneration(input: {
 			if (finalized !== part)
 				input.emit({ version: 1, type: "part", assistantMessageId: input.assistantMessageId, index, part: finalized })
 		}
-		await recordFinalizedUsage(input.accepted.generationAttempt.id)
 		emitCompletion(input.emit, input.outcome, input.publicError)
 	} catch (error) {
 		console.error("conversation.finalization.failed", {
@@ -724,43 +734,6 @@ async function finalizeGeneration(input: {
 		})
 		input.emit({ version: 1, type: "error", outcome: "failed", error: input.publicError })
 	}
-}
-
-async function recordPendingUsage(pending: repository.PendingUsageFinalization): Promise<void> {
-	const normalized =
-		pending.inputTokens === null || pending.outputTokens === null
-			? {
-					inputTokens: pending.estimatedInputTokens,
-					outputTokens: usageService.estimateTokens(pending.assistantText),
-				}
-			: { inputTokens: pending.inputTokens, outputTokens: pending.outputTokens }
-	if (pending.inputTokens === null || pending.outputTokens === null) {
-		await repository.stageRecoveredUsageCandidate(
-			pending.generationAttemptId,
-			pending.outcome,
-			normalized.inputTokens,
-			normalized.outputTokens,
-		)
-	}
-	try {
-		await usageService.recordUsage({
-			generationAttemptId: pending.generationAttemptId,
-			agentId: pending.agentId,
-			conversationId: pending.conversationId,
-			provider: pending.provider,
-			model: pending.model,
-			outcome: pending.outcome,
-			...normalized,
-		})
-	} catch (error) {
-		if (isForeignKeyViolation(error)) return
-		throw error
-	}
-	await repository.markUsageRecorded({
-		generationAttemptId: pending.generationAttemptId,
-		outcome: pending.outcome,
-		...normalized,
-	})
 }
 
 async function authenticate(credential: string): Promise<repository.ConversationContext> {
@@ -784,27 +757,6 @@ async function findMatchingSession(
 
 export function createConversationService(dependencies: Dependencies) {
 	const poller = createGenerationPoller()
-	let lastRecovery = -Infinity
-	let recovering: Promise<void> | undefined
-	async function recoverUsage(): Promise<void> {
-		if (recovering) return recovering
-		if (performance.now() - lastRecovery < RECOVERY_INTERVAL_MS) return
-		recovering = (async () => {
-			await repository.pruneDailyCounters()
-			const pending = await repository.listPendingUsageFinalizations(USAGE_FINALIZATION_BATCH)
-			// Finalize one bounded group at a time to limit database load.
-			for (let offset = 0; offset < pending.length; offset += USAGE_FINALIZATION_CONCURRENCY) {
-				await Promise.all(pending.slice(offset, offset + USAGE_FINALIZATION_CONCURRENCY).map(recordPendingUsage))
-			}
-			lastRecovery = performance.now()
-		})()
-		try {
-			await recovering
-		} finally {
-			recovering = undefined
-		}
-	}
-
 	async function run(
 		accepted: repository.AcceptedGenerationAttempt,
 		agent: agentService.Agent,
@@ -887,7 +839,6 @@ export function createConversationService(dependencies: Dependencies) {
 					stream.provider,
 					stream.model,
 					true,
-					usageService.estimateTokens(promptText(messages) + toolDefinitions),
 				))
 			) {
 				annotate({ "chat.lease_lost": true })
@@ -896,6 +847,7 @@ export function createConversationService(dependencies: Dependencies) {
 			providerInvoked = true
 			await streamGeneration({
 				accepted,
+				agentId: agent.id,
 				annotate,
 				assistantMessageId: assistantMessage.id,
 				clientTools,
@@ -951,7 +903,7 @@ export function createConversationService(dependencies: Dependencies) {
 
 	return {
 		async send(input: SendInput, emit: (event: ChatEvent) => void = () => {}, annotate: Annotate = () => {}) {
-			await recoverUsage()
+			await repository.pruneDailyCounters()
 			validateMessage(input)
 			annotate({ "chat.request_id": input.requestId })
 			const currentEmbed = await embedService.getEmbedByToken(input.embedToken)
@@ -980,14 +932,14 @@ export function createConversationService(dependencies: Dependencies) {
 				const promptCharacters = Array.from(promptContent).length
 				annotate({ "chat.prompt_characters": promptCharacters })
 				if (promptCharacters > dependencies.maxInputCharacters) throw new ConversationTooLongError()
-				return { history, messages, promptContent }
+				return { history, messages }
 			}
 			async function prepareAndAccept(attempt: number): Promise<{
 				accepted: repository.AcceptedGenerationAttempt
 				messages: Array<ModelMessage>
 				prepared: PreparedOperation
 			}> {
-				const { history, messages, promptContent } = await preparePrompt()
+				const { history, messages } = await preparePrompt()
 				let prepared: PreparedOperation
 				try {
 					prepared = await dependencies.prepare({
@@ -1010,7 +962,6 @@ export function createConversationService(dependencies: Dependencies) {
 						requestId: input.requestId,
 						historyRevision: history.revision,
 						historyTailId: history.latestCompletedMessageId,
-						estimatedInputTokens: usageService.estimateTokens(promptContent),
 						messageText: input.text,
 						networkHash: input.networkHash,
 						dailyLimit: dependencies.dailyLimit,
@@ -1059,7 +1010,6 @@ export function createConversationService(dependencies: Dependencies) {
 
 		async getSession(credential: string) {
 			await repository.recoverExpiredGenerationAttempts()
-			await recoverUsage()
 			const session = await authenticate(credential)
 			return {
 				messages: (await repository.listMessages(session.conversationId)).map(publicMessage),
@@ -1175,4 +1125,26 @@ export async function getConversationTranscript(referenceId: string, actorId: st
 		startedAt: found.createdAt.toISOString(),
 		messages: (await repository.listMessages(found.id)).map(publicMessage),
 	}
+}
+
+/** Source capture for accepted internal background reports, not a transcript-read endpoint. */
+export async function captureAnalysisSourceInternal(
+	input: { agentId: string; from: Date | null; until: Date; limit: number },
+	visit: (batch: AnalysisSourceBatch) => Promise<void>,
+): Promise<Date> {
+	return repository.captureAnalysisSource(input, async (captured) => {
+		const byConversation = new Map<string, Array<AnalysisSourceMessage>>()
+		for (const { conversationId, id, role, text, outcome } of captured.messages) {
+			const messages = byConversation.get(conversationId) ?? []
+			messages.push({ id, role, text, outcome })
+			byConversation.set(conversationId, messages)
+		}
+		await visit({
+			conversations: captured.conversations.map(({ id, referenceId }) => ({
+				id,
+				referenceId,
+				messages: byConversation.get(id) ?? [],
+			})),
+		})
+	})
 }

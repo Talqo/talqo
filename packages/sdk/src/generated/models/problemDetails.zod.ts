@@ -37,6 +37,12 @@ export const ProblemDetails = zod.union([zod.object({
   "code": zod.enum(['agent-not-found']),
   "type": zod.enum(['https://docs.talqo.chat/problems#agent-not-found'])
 }),zod.object({
+  "code": zod.enum(['analysis-not-found']),
+  "type": zod.enum(['https://docs.talqo.chat/problems#analysis-not-found'])
+}),zod.object({
+  "code": zod.enum(['analysis-not-retryable']),
+  "type": zod.enum(['https://docs.talqo.chat/problems#analysis-not-retryable'])
+}),zod.object({
   "code": zod.enum(['authentication-required']),
   "type": zod.enum(['https://docs.talqo.chat/problems#authentication-required'])
 }),zod.object({
