@@ -6,6 +6,7 @@ import {
 	DEFAULT_DARK_SCHEME,
 	DEFAULT_LIGHT_SCHEME,
 	isHexColor,
+	isWidgetLauncherSize,
 	isWidgetPosition,
 	isWidgetTheme,
 	relativeLuminance,
@@ -76,5 +77,13 @@ describe("value guards", () => {
 		expect(isWidgetTheme("light")).toBe(true)
 		expect(isWidgetTheme("dark")).toBe(true)
 		expect(isWidgetTheme("auto")).toBe(false)
+	})
+
+	test("isWidgetLauncherSize accepts only small, medium, and large", () => {
+		expect(isWidgetLauncherSize("small")).toBe(true)
+		expect(isWidgetLauncherSize("medium")).toBe(true)
+		expect(isWidgetLauncherSize("large")).toBe(true)
+		expect(isWidgetLauncherSize("tiny")).toBe(false)
+		expect(isWidgetLauncherSize(undefined)).toBe(false)
 	})
 })

@@ -6,8 +6,6 @@ import { useEffect, useState } from "react"
 const MIN_WIDTH = 280
 const MIN_HEIGHT = 320
 const RESIZE_MARGIN = 32
-// Excludes the launcher row and preserves top clearance.
-const RESIZE_HEIGHT_MARGIN = 92
 const EXPANDED_WIDTH = 448
 const EXPANDED_HEIGHT = 560
 
@@ -34,18 +32,17 @@ function savePanelSize(key: string, size: PanelSize | null): void {
 	}
 }
 
-function clampPanelSize(width: number, height: number): PanelSize {
+function clampPanelSize(width: number, height: number, heightMargin: number): PanelSize {
 	return {
 		width: Math.round(Math.min(Math.max(width, MIN_WIDTH), Math.max(MIN_WIDTH, window.innerWidth - RESIZE_MARGIN))),
-		height: Math.round(
-			Math.min(Math.max(height, MIN_HEIGHT), Math.max(MIN_HEIGHT, window.innerHeight - RESIZE_HEIGHT_MARGIN)),
-		),
+		height: Math.round(Math.min(Math.max(height, MIN_HEIGHT), Math.max(MIN_HEIGHT, window.innerHeight - heightMargin))),
 	}
 }
 
 export function useResizablePanel(
 	position: WidgetPosition | undefined,
 	panelRef: RefObject<HTMLElement | null>,
+	heightMargin: number,
 	openStateKey?: string,
 ) {
 	const sizeKey = openStateKey && `${openStateKey}:size`
@@ -68,18 +65,19 @@ export function useResizablePanel(
 		if (sizeKey && !resizing) savePanelSize(sizeKey, preferredSize)
 	}, [sizeKey, preferredSize, resizing])
 
-	const size = resizable && preferredSize ? clampPanelSize(preferredSize.width, preferredSize.height) : null
+	const size =
+		resizable && preferredSize ? clampPanelSize(preferredSize.width, preferredSize.height, heightMargin) : null
 
 	function toggleExpanded() {
-		setSize((current) => (current ? null : clampPanelSize(EXPANDED_WIDTH, EXPANDED_HEIGHT)))
+		setSize((current) => (current ? null : clampPanelSize(EXPANDED_WIDTH, EXPANDED_HEIGHT, heightMargin)))
 	}
 
 	function resizeBy(widthDelta: number, heightDelta: number) {
 		const rect = panelRef.current?.getBoundingClientRect()
 		if (!rect) return
 		setSize((current) => {
-			const base = current ? clampPanelSize(current.width, current.height) : rect
-			return clampPanelSize(base.width + widthDelta, base.height + heightDelta)
+			const base = current ? clampPanelSize(current.width, current.height, heightMargin) : rect
+			return clampPanelSize(base.width + widthDelta, base.height + heightDelta, heightMargin)
 		})
 	}
 
@@ -96,7 +94,7 @@ export function useResizablePanel(
 		function handleMove(moveEvent: PointerEvent) {
 			if (moveEvent.pointerId !== pointerId) return
 			const rawWidth = side === "right" ? anchorX - moveEvent.clientX : moveEvent.clientX - anchorX
-			setSize(clampPanelSize(rawWidth, anchorBottom - moveEvent.clientY))
+			setSize(clampPanelSize(rawWidth, anchorBottom - moveEvent.clientY, heightMargin))
 		}
 
 		function handleEnd(endEvent: PointerEvent) {

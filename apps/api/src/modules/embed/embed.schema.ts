@@ -2,6 +2,7 @@ import { agent } from "@/modules/agent/agent.schema.ts"
 import { boolean, index, integer, pgEnum, pgTable, text, timestamp } from "drizzle-orm/pg-core"
 
 export const embedPositionEnum = pgEnum("embed_position", ["bottom-right", "bottom-left"])
+export const embedLauncherSizeEnum = pgEnum("embed_launcher_size", ["small", "medium", "large"])
 export const embedThemeEnum = pgEnum("embed_theme", ["system", "light", "dark"])
 
 /**
@@ -34,6 +35,7 @@ export const embed = pgTable(
 		darkSurfaceColor: text("dark_surface_color").notNull(),
 		darkTextColor: text("dark_text_color").notNull(),
 		position: embedPositionEnum("position").notNull().default("bottom-right"),
+		launcherSize: embedLauncherSizeEnum("launcher_size").notNull().default("medium"),
 		theme: embedThemeEnum("theme").notNull().default("system"),
 		themeToggleEnabled: boolean("theme_toggle_enabled").notNull().default(false),
 		// text, not an enum: `@talqo/shared` owns the set, and an enum costs a migration per language.

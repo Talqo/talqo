@@ -131,6 +131,17 @@ describe("widget loader", () => {
 		expect(launcher.dataset.loading).toBe("false")
 	})
 
+	test("sizes the launcher from the configured size", () => {
+		const launcher = boot(() => fakeClient({ theme: "light", position: "bottom-right", launcherSize: "large" }))
+		expect(launcher.style.getPropertyValue("--talqo-loader-size")).toBe("3.5rem")
+		expect(launcher.style.getPropertyValue("--talqo-loader-mark-size")).toBe("2rem")
+	})
+
+	test("defaults the launcher to medium for an unknown size", () => {
+		const launcher = boot(() => fakeClient({ theme: "light", position: "bottom-right", launcherSize: "huge" }))
+		expect(launcher.style.getPropertyValue("--talqo-loader-size")).toBe("2.75rem")
+	})
+
 	test("mounts the chat on click and tears it down after a remount", async () => {
 		const calls = { mounts: 0, unmounts: 0 }
 		const chat = fakeChat(calls)

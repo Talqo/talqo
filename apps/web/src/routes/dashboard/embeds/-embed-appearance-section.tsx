@@ -11,7 +11,13 @@ import {
 import { useDirtyFormGuard } from "@/lib/use-dirty-form-guard"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { isSupportedLanguage, supportedLanguages } from "@talqo/shared/languages"
-import { isWidgetPosition, isWidgetTheme, WIDGET_POSITIONS, WIDGET_THEMES } from "@talqo/shared/widget-appearance"
+import {
+	isWidgetPosition,
+	isWidgetTheme,
+	WIDGET_LAUNCHER_SIZES,
+	WIDGET_POSITIONS,
+	WIDGET_THEMES,
+} from "@talqo/shared/widget-appearance"
 import { Button } from "@talqo/ui/components/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@talqo/ui/components/card"
 import { FormActions } from "@talqo/ui/components/form-actions"
@@ -38,6 +44,12 @@ const themeLabels = {
 	dark: "embedSetup.themeDark",
 	system: "embedSetup.themeSystem",
 } as const satisfies Record<(typeof WIDGET_THEMES)[number], string>
+
+const launcherSizeLabels = {
+	small: "embedSetup.launcherSizeSmall",
+	medium: "embedSetup.launcherSizeMedium",
+	large: "embedSetup.launcherSizeLarge",
+} as const satisfies Record<(typeof WIDGET_LAUNCHER_SIZES)[number], string>
 
 function SchemeColorFields({
 	scheme,
@@ -269,6 +281,38 @@ export function EmbedAppearanceSection({
 													))}
 												</SelectContent>
 											</Select>
+										)}
+									/>
+								</div>
+
+								<div className="space-y-2">
+									<Label htmlFor="widget-launcher-size">{t("embedSetup.launcherSize")}</Label>
+									<Controller
+										control={control}
+										name="launcherSize"
+										render={({ field }) => (
+											<div>
+												<input
+													id="widget-launcher-size"
+													type="range"
+													min={0}
+													max={WIDGET_LAUNCHER_SIZES.length - 1}
+													step={1}
+													disabled={!canManage}
+													value={WIDGET_LAUNCHER_SIZES.indexOf(field.value)}
+													aria-valuetext={t(launcherSizeLabels[field.value])}
+													className="accent-primary w-full"
+													onChange={(event) => {
+														const value = WIDGET_LAUNCHER_SIZES[Number(event.target.value)]
+														if (value) field.onChange(value)
+													}}
+												/>
+												<div aria-hidden="true" className="text-muted-foreground flex justify-between text-xs">
+													{WIDGET_LAUNCHER_SIZES.map((value) => (
+														<span key={value}>{t(launcherSizeLabels[value])}</span>
+													))}
+												</div>
+											</div>
 										)}
 									/>
 								</div>

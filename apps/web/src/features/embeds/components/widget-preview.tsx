@@ -51,6 +51,7 @@ function previewSrc(
 	schemeSearchParams(url, "light", appearance.light)
 	schemeSearchParams(url, "dark", appearance.dark)
 	url.searchParams.set("position", appearance.position)
+	url.searchParams.set("launcherSize", appearance.launcherSize)
 	url.searchParams.set("theme", appearance.theme)
 	url.searchParams.set("themeToggle", String(appearance.themeToggle))
 	url.searchParams.set("language", appearance.language)
