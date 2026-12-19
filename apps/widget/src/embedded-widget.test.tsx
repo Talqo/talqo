@@ -135,6 +135,17 @@ describe("language", () => {
 	})
 })
 
+describe("composer", () => {
+	test("disables browser autofill for message drafts", () => {
+		const container = render(<EmbeddedWidget defaultOpen />)
+		const input = container.querySelector<HTMLInputElement>("input[aria-label='Message']")
+		if (!input) throw new Error("message input not rendered")
+
+		expect(input.getAttribute("autocomplete")).toBe("off")
+		expect(input.form?.getAttribute("autocomplete")).toBe("off")
+	})
+})
+
 describe("dialog semantics", () => {
 	test("opens the panel from the start when the preview asks for it", () => {
 		using showModal = spyOn(HTMLDialogElement.prototype, "showModal")

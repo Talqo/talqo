@@ -546,10 +546,15 @@ function WidgetChat({
 					<output data-testid="announcement" className="tw:sr-only">
 						{announcement && <span key={announcement.id}>{announcement.text}</span>}
 					</output>
-					<form onSubmit={handleSend} className="tw:flex tw:items-center tw:gap-2 tw:border-border tw:border-t tw:p-4">
+					<form
+						onSubmit={handleSend}
+						autoComplete="off"
+						className="tw:flex tw:items-center tw:gap-2 tw:border-border tw:border-t tw:p-4"
+					>
 						<input
 							ref={inputRef}
 							type="text"
+							autoComplete="off"
 							value={draft}
 							onChange={(event) => setDraft(event.target.value)}
 							placeholder={t("placeholder")}
