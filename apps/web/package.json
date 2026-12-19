@@ -32,6 +32,7 @@
 		"@happy-dom/global-registrator": "21.0.4",
 		"@tailwindcss/vite": "4.3.5",
 		"@talqo/typescript-config": "workspace:*",
+		"@talqo/vite-config": "workspace:*",
 		"@tanstack/router-plugin": "1.170.1",
 		"@types/bun": "1.4.5",
 		"@types/react": "19.3.3",
@@ -39,7 +40,6 @@
 		"@vitejs/plugin-react": "6.3.1",
 		"i18next-cli": "1.98.0",
 		"typescript": "7.0.2",
-		"vite": "8.4.2",
-		"vite-plugin-compression2": "2.5.4"
+		"vite": "8.4.2"
 	}
 }

@@ -1,7 +1,7 @@
 import tailwindcss from "@tailwindcss/vite"
+import { compressStaticPlugin } from "@talqo/vite-config"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
-import { compression } from "vite-plugin-compression2"
 import cssInjectedByJs from "vite-plugin-css-injected-by-js"
 import svgr from "vite-plugin-svgr"
 
@@ -28,19 +28,7 @@ export default defineConfig({
 			},
 		},
 	},
-	plugins: [
-		react(),
-		svgr(),
-		tailwindcss(),
-		widgetCssPlugin(),
-		cssInjectedByJs(),
-		compression({
-			algorithms: ["gzip", "brotliCompress"],
-			include: /\.(?:css|html|js|json|map|mjs|svg|txt|xml)$/,
-			skipIfLargerOrEqual: false,
-			logLevel: "silent",
-		}),
-	],
+	plugins: [react(), svgr(), tailwindcss(), widgetCssPlugin(), cssInjectedByJs(), compressStaticPlugin()],
 	resolve: {
 		alias: {
 			"@": `${import.meta.dirname}/src`,
