@@ -95,6 +95,20 @@ describe("appearance resolution", () => {
 		expect(root.style.getPropertyValue("--talqo-primary-input")).toBe("#1a7f4b")
 		expect(root.style.getPropertyValue("--talqo-background-input")).toBe("#0a0a0a")
 	})
+
+	test("applies the configured launcher size, defaulting to medium", () => {
+		const large = widgetRoot(render(<EmbeddedWidget appearance={{ launcherSize: "large" }} />))
+		expect(large.style.getPropertyValue("--talqo-launcher-size")).toBe("3.5rem")
+		expect(large.style.getPropertyValue("--talqo-launcher-mark-size")).toBe("2rem")
+		expect(large.style.getPropertyValue("--talqo-panel-bottom")).toBe("5.25rem")
+
+		const small = widgetRoot(render(<EmbeddedWidget appearance={{ launcherSize: "small" }} />))
+		expect(small.style.getPropertyValue("--talqo-launcher-size")).toBe("2.25rem")
+		expect(small.style.getPropertyValue("--talqo-panel-bottom")).toBe("4rem")
+
+		const invalid = widgetRoot(render(<EmbeddedWidget appearance={{ launcherSize: "huge" }} />))
+		expect(invalid.style.getPropertyValue("--talqo-launcher-size")).toBe("2.75rem")
+	})
 })
 
 describe("color scheme", () => {
@@ -498,9 +512,9 @@ describe("EmbeddedWidget resize", () => {
 	test("clamps the panel to the viewport, keeping the launcher row below", async () => {
 		await openChat()
 		await dragCornerTo(-1000, -1000)
-		// width: 1024-32=992; height: 768-92=676 (launcher row + top clearance).
+		// width: 1024-32=992; height: 768-88=680 (launcher row + top clearance).
 		expect(panel()?.style.width).toBe("992px")
-		expect(panel()?.style.height).toBe("676px")
+		expect(panel()?.style.height).toBe("680px")
 	})
 
 	const PANEL_RECT = { left: 500, right: 820, top: 116, bottom: 500, width: 320, height: 384 } as DOMRect

@@ -23,6 +23,7 @@ export function appearanceFromValues(get: (key: string) => string | undefined): 
 		light: schemeFromValues(get, "light"),
 		dark: schemeFromValues(get, "dark"),
 		position: get("position"),
+		launcherSize: get("launcherSize"),
 		theme: get("theme"),
 		language: get("language"),
 		themeToggle: parseBoolean(get("themeToggle")),

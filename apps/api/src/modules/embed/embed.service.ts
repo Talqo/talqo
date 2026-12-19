@@ -78,6 +78,7 @@ function toEmbed(row: EmbedRow): Embed {
 				text: row.darkTextColor,
 			},
 			position: row.position,
+			launcherSize: row.launcherSize,
 			theme: row.theme,
 			themeToggle: row.themeToggleEnabled,
 			// Widened on read: a since-dropped language must not make the row unreadable.
@@ -99,6 +100,7 @@ function toColumns(appearance: WidgetAppearance) {
 		darkSurfaceColor: appearance.dark.surface,
 		darkTextColor: appearance.dark.text,
 		position: appearance.position,
+		launcherSize: appearance.launcherSize,
 		theme: appearance.theme,
 		themeToggleEnabled: appearance.themeToggle,
 		language: appearance.language,

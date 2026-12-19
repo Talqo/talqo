@@ -14,6 +14,7 @@ export const WIDGET_APPEARANCE = {
 		text: "#fafafa",
 	},
 	position: "bottom-right",
+	launcherSize: "medium",
 	theme: "light",
 	themeToggle: false,
 	language: "en",

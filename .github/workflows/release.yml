@@ -187,4 +187,4 @@ jobs:
           RELEASE_VERSION: ${{ needs.validate.outputs.version }}
         run: |
           bash scripts/release.sh validate "$RELEASE_VERSION"
-          gh release create "v$RELEASE_VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "Talqo $RELEASE_VERSION"
+          previous_tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name) && gh release create "v$RELEASE_VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --notes-start-tag "$previous_tag" --title "Talqo $RELEASE_VERSION"

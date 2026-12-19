@@ -4,7 +4,13 @@ import { PROBLEM_CODES } from "@/http/problem.ts"
 import * as roles from "@/modules/roles/roles.service.ts"
 import { createRoute, z } from "@hono/zod-openapi"
 import { SUPPORTED_LANGUAGES } from "@talqo/shared/languages"
-import { HEX_COLOR_MESSAGE, HEX_COLOR_PATTERN, WIDGET_POSITIONS, WIDGET_THEMES } from "@talqo/shared/widget-appearance"
+import {
+	HEX_COLOR_MESSAGE,
+	HEX_COLOR_PATTERN,
+	WIDGET_LAUNCHER_SIZES,
+	WIDGET_POSITIONS,
+	WIDGET_THEMES,
+} from "@talqo/shared/widget-appearance"
 
 import { EMBED_NAME_MAX_LENGTH } from "./embed.service.ts"
 
@@ -35,6 +41,7 @@ const appearanceInputSchema = z.object({
 	light: schemeInputSchema,
 	dark: schemeInputSchema,
 	position: z.enum(WIDGET_POSITIONS),
+	launcherSize: z.enum(WIDGET_LAUNCHER_SIZES),
 	theme: z.enum(WIDGET_THEMES),
 	themeToggle: z.boolean(),
 	language: z.enum(SUPPORTED_LANGUAGES),
@@ -56,6 +63,7 @@ const appearanceResponseSchema = z
 		light: schemeResponseSchema,
 		dark: schemeResponseSchema,
 		position: z.enum(WIDGET_POSITIONS),
+		launcherSize: z.enum(WIDGET_LAUNCHER_SIZES),
 		theme: z.enum(WIDGET_THEMES),
 		themeToggle: z.boolean(),
 		language: z.string(),

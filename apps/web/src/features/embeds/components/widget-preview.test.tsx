@@ -30,6 +30,7 @@ const appearance: WidgetAppearance = {
 		text: "#fafafa",
 	},
 	position: "bottom-right",
+	launcherSize: "large",
 	theme: "system",
 	themeToggle: true,
 	language: "en",
@@ -205,6 +206,7 @@ describe("WidgetPreview", () => {
 		expect(url.searchParams.get("darkSurface")).toBe(appearance.dark.surface)
 		expect(url.searchParams.get("darkText")).toBe(appearance.dark.text)
 		expect(url.searchParams.get("position")).toBe(appearance.position)
+		expect(url.searchParams.get("launcherSize")).toBe(appearance.launcherSize)
 		expect(url.searchParams.get("theme")).toBe(appearance.theme)
 		expect(url.searchParams.get("themeToggle")).toBe(String(appearance.themeToggle))
 		expect(url.searchParams.get("language")).toBe(appearance.language)

@@ -8,6 +8,7 @@ await import("@/test-setup")
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const { useResizablePanel } = await import("./use-resizable-panel")
+const { launcherSizeDimensions } = await import("./launcher-size")
 const { createRoot } = await import("react-dom/client")
 const { act, useEffect } = await import("react")
 
@@ -47,7 +48,7 @@ let host: HTMLDivElement
 let root: Root | undefined
 
 function Probe({ position, openStateKey }: { position?: WidgetPosition; openStateKey?: string }) {
-	const value = useResizablePanel(position, panelRef, openStateKey)
+	const value = useResizablePanel(position, panelRef, launcherSizeDimensions("medium").resizeHeightMargin, openStateKey)
 	useEffect(() => {
 		apiHolder.current = value
 	})
@@ -157,7 +158,7 @@ describe("useResizablePanel", () => {
 		try {
 			Object.defineProperty(window, "innerHeight", { configurable: true, value: 480 })
 			await render("bottom-right", OPEN_STATE_KEY)
-			expect(api().size).toEqual({ width: 448, height: 388 })
+			expect(api().size).toEqual({ width: 448, height: 392 })
 		} finally {
 			Object.defineProperty(window, "innerHeight", { configurable: true, value: originalHeight })
 		}

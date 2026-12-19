@@ -11,6 +11,7 @@ const APPEARANCE = {
 	light: { primary: "#111111", textOnPrimary: "#ffffff", background: "#ffffff", surface: "#eeeeee", text: "#111111" },
 	dark: { primary: "#eeeeee", textOnPrimary: "#111111", background: "#111111", surface: "#222222", text: "#ffffff" },
 	position: "bottom-right",
+	launcherSize: "medium",
 	theme: "system",
 	themeToggle: true,
 	language: "en",

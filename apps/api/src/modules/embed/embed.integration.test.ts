@@ -125,6 +125,7 @@ describe("embed lifecycle", () => {
 				text: "#fafafa",
 			},
 			position: "bottom-left",
+			launcherSize: "large",
 			theme: "dark",
 			themeToggle: false,
 			language: "cs",
