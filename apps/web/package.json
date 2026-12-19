@@ -4,7 +4,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"build": "vite build && bun ../../packages/shared/scripts/compress-static.ts dist",
+		"build": "vite build",
 		"dev": "bun --env-file .env.example node_modules/vite/bin/vite.js",
 		"preview": "vite preview",
 		"typecheck": "bun check -i ${CI:+--force}",
@@ -39,6 +39,7 @@
 		"@vitejs/plugin-react": "6.3.1",
 		"i18next-cli": "1.98.0",
 		"typescript": "7.0.2",
-		"vite": "8.4.2"
+		"vite": "8.4.2",
+		"vite-plugin-compression2": "2.5.4"
 	}
 }

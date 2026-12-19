@@ -4,7 +4,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"build": "vite build --config vite.loader.config.ts && vite build && bun ../../packages/shared/scripts/compress-static.ts dist",
+		"build": "vite build --config vite.loader.config.ts && vite build",
 		"dev": "bun --env-file .env.example node_modules/vite/bin/vite.js",
 		"typecheck": "bun check -i ${CI:+--force}",
 		"test": "bun test",
@@ -33,6 +33,7 @@
 		"tailwindcss": "4.3.5",
 		"typescript": "7.0.2",
 		"vite": "8.4.2",
+		"vite-plugin-compression2": "2.5.4",
 		"vite-plugin-css-injected-by-js": "5.0.3",
 		"vite-plugin-svgr": "^5.2.0",
 		"zod": "4.6.7"
