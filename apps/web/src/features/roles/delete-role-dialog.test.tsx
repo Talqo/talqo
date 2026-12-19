@@ -87,6 +87,23 @@ describe("DeleteRoleDialog", () => {
 		expect(document.querySelector("[role='alertdialog']")).toBeNull()
 	})
 
+	test("deletes a role with full agent access", async () => {
+		queryClient.setQueryData(getListRolesQueryKey(), {
+			data: { roles: [], manageableRoleIds: [] },
+			status: 200,
+			headers: new Headers(),
+		})
+		await renderDialog(roleFixture({ id: "managers", name: "Agent operations", permissions: ["agents:manage_all"] }))
+
+		expect(button(t("roles.delete"), host).disabled).toBe(false)
+		expect(host.textContent).not.toContain(t("problems.default-role-delete-not-allowed"))
+		await openAndConfirm()
+
+		expect(requests).toEqual([{ method: "DELETE", url: "/api/roles/managers" }])
+		expect(document.querySelector("[role='alertdialog']")).toBeNull()
+		expect(router.state.location.pathname).toBe("/dashboard/team/roles")
+	})
+
 	test("deletes an unused role, explains recovery, and returns to the list", async () => {
 		queryClient.setQueryData(getListRolesQueryKey(), {
 			data: { roles: [], manageableRoleIds: [] },
