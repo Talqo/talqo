@@ -255,7 +255,7 @@ async function expectRecoveredPageTurn(mode: "resume" | "reject" | "socket-dies"
 	globalThis.fetch = (async (input: string) => {
 		if (!input.endsWith("/session")) return Response.json(configuration)
 		return Response.json({
-			...(finished ? {} : { activeGeneration: { id: generationId } }),
+			...(!finished && { activeGeneration: { id: generationId } }),
 			messages: [
 				{ ...userMessage, role: "user", text, outcome: "completed", parts: [{ type: "text", text }] },
 				{

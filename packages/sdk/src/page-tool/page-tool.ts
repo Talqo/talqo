@@ -546,7 +546,7 @@ Do not retry a declined commitment without a new visitor request, or repeat a pu
 					return {
 						status: "failed",
 						message: failureMessage(error),
-						...(controller ? { page: await observe() } : {}),
+						...(controller && { page: await observe() }),
 					}
 				} finally {
 					finishOperation(signal)

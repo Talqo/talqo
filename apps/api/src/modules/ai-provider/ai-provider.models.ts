@@ -113,13 +113,11 @@ function azureModel({
 function bedrockModel({ configuration, credentials }: ModelBuilderContext): LanguageModelV4 | EmbeddingModelV4 {
 	const provider = createAmazonBedrock({
 		region: configuration.settings.region,
-		...(configuration.authMode === "static"
-			? {
-					accessKeyId: credentials.accessKeyId,
-					secretAccessKey: credentials.secretAccessKey,
-					sessionToken: credentials.sessionToken,
-				}
-			: {}),
+		...(configuration.authMode === "static" && {
+			accessKeyId: credentials.accessKeyId,
+			secretAccessKey: credentials.secretAccessKey,
+			sessionToken: credentials.sessionToken,
+		}),
 	})
 	return selectModel(
 		configuration,
@@ -141,8 +139,8 @@ function openAiCompatibleModel({
 		name,
 		baseURL: baseUrl,
 		apiKey: credentials.apiKey,
-		...(fetch ? { fetch } : {}),
-		...(headers ? { headers } : {}),
+		...(fetch && { fetch }),
+		...(headers && { headers }),
 	})
 	return selectModel(
 		configuration,

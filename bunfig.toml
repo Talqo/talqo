@@ -216,6 +216,31 @@ prefer-object-has-own = "error"
 "unicorn/prefer-structured-clone" = "error"
 "unicorn/text-encoding-identifier-case" = "error"
 "no-only-tests/no-only-tests" = "error"
+"bun:test/no-standalone-expect" = "error"
+"bun:test/no-identical-title" = "error"
+"bun:test/no-duplicate-hooks" = "error"
+"bun:test/no-done-callback" = "error"
+"bun:test/no-commented-out-tests" = "error"
+"bun:test/valid-title" = "error"
+"bun:test/no-disabled-tests" = "error"
+no-new-func = "error"
+"react/no-danger" = "error"
+"unicorn/no-document-cookie" = "error"
+no-proto = "error"
+no-script-url = "error"
+"bun/no-cwd-dependent-path" = "error"
+"bun/no-literal-temp-dir" = "error"
+"bun/no-unhandled-emitter-errors" = "error"
+"bun/no-cast-to-brand" = "error"
+"bun/no-array-just-to-count" = "error"
+"bun/no-redundant-catch-type" = "error"
+"bun/prefer-timeout-signal" = "error"
+"bun/jsx-no-forbidden-nesting" = "error"
+"bun/react-no-namespace-hooks" = "error"
+"bun/react-no-local-render-helpers" = "error"
+"bun/no-useless-spread-fallback" = "error"
+"bun/prefer-builtin-sleep" = "error"
+"bun/react-prefer-updater-function" = "error"
 no-magic-numbers = [
 	"error",
 	{ ignore = [-1, 0, 1], ignoreArrayIndexes = true, ignoreDefaultValues = true, ignoreEnums = true, ignoreNumericLiteralTypes = true, ignoreReadonlyClassProperties = true, ignoreTypeIndexes = true },
@@ -239,6 +264,11 @@ rules = { "quality/no-chained-type-assertions" = "off", "typescript/no-non-null-
 [[lint.overrides]]
 files = ["**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}", "**/test-helpers.ts"]
 rules = { no-magic-numbers = "off" }
+
+# The widget bundle tests execute the built bundle with the Function constructor.
+[[lint.overrides]]
+files = ["apps/widget/src/bundle.test.ts", "apps/widget/src/loader.test.ts"]
+rules = { no-new-func = "off" }
 
 # TypeScript already catches these in typed files.
 [[lint.overrides]]

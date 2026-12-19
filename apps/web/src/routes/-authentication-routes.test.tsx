@@ -274,7 +274,7 @@ describe("route guards", () => {
 		{ name: "redirects a non-forced session to the dashboard", user: REGULAR_USER, destination: "/dashboard" },
 		{ name: "keeps a forced session on the password form", user: FORCED_USER, destination: "/force-password-change" },
 	]) {
-		test(scenario.name, async () => {
+		test(`authentication guard: ${scenario.name}`, async () => {
 			sessionUser = scenario.user
 			const router = makeGuardRouter("/force-password-change")
 			await router.load()

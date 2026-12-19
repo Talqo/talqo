@@ -178,7 +178,7 @@ function ModelsEditor({
 								providers={providers}
 								connections={connections}
 								disabled={save.isPending}
-								onChange={(selection) => setDraft({ ...draft, [role]: selection })}
+								onChange={(selection) => setDraft((previous) => ({ ...previous, [role]: selection }))}
 							/>
 						</section>
 					))}
@@ -338,7 +338,7 @@ function SmallTextSelection({
 							variant="link"
 							size="sm"
 							disabled={save.isPending}
-							onClick={() => setDraft({ ...draft, smallText: null })}
+							onClick={() => setDraft((previous) => ({ ...previous, smallText: null }))}
 						>
 							{t("aiConfiguration.useTextModel")}
 						</Button>
@@ -357,7 +357,12 @@ function SmallTextSelection({
 						variant="link"
 						size="sm"
 						disabled={save.isPending}
-						onClick={() => setDraft({ ...draft, smallText: { ...draft.text, modelId: "", reasoningEffort: null } })}
+						onClick={() =>
+							setDraft((previous) => ({
+								...previous,
+								smallText: { ...previous.text, modelId: "", reasoningEffort: null },
+							}))
+						}
 					>
 						{t("aiConfiguration.chooseDifferentModel")}
 					</Button>
@@ -369,7 +374,7 @@ function SmallTextSelection({
 					providers={providers}
 					connections={connections}
 					disabled={save.isPending}
-					onChange={(smallText) => setDraft({ ...draft, smallText })}
+					onChange={(smallText) => setDraft((previous) => ({ ...previous, smallText }))}
 				/>
 			)}
 		</section>

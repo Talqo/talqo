@@ -13,13 +13,11 @@ export default defineConfig(({ command }) => ({
 		tsconfigPaths: true,
 	},
 	// Build-only: it breaks dev SSR, and the image ships no node_modules.
-	...(command === "build"
-		? {
-				environments: {
-					ssr: { resolve: { noExternal: true } },
-				},
-			}
-		: {}),
+	...(command === "build" && {
+		environments: {
+			ssr: { resolve: { noExternal: true } },
+		},
+	}),
 	server: {
 		host: "0.0.0.0",
 	},

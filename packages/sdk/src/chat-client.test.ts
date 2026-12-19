@@ -241,7 +241,7 @@ function toolPart(
 			source: "mcp" as const,
 			serverName,
 			displayName,
-			...(state === "output-available" ? { outcome: "completed" as const } : {}),
+			...(state === "output-available" && { outcome: "completed" as const }),
 		},
 	}
 }
@@ -3370,9 +3370,7 @@ describe("chat recovery", () => {
 
 		await client.initialize()
 		await waitForSnapshot(client, () => client.getSnapshot().activity === "idle")
-		await new Promise((resolve) => {
-			setTimeout(resolve, 20)
-		})
+		await Bun.sleep(20)
 
 		expect(loads).toBe(2)
 		expect(client.getSnapshot().messages).toEqual([])
@@ -3397,9 +3395,7 @@ describe("chat recovery", () => {
 		})
 
 		await client.initialize()
-		await new Promise((resolve) => {
-			setTimeout(resolve, 20)
-		})
+		await Bun.sleep(20)
 
 		expect(loads).toBe(1)
 		expect(client.getSnapshot().activity).toBe("idle")

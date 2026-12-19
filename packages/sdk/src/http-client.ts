@@ -103,7 +103,7 @@ async function requireSuccess(response: Response, signal: AbortSignal, now: () =
 		code: value.code,
 		type: value.type,
 		status: response.status,
-		...(retry === undefined ? {} : { retryAt: retry }),
+		...(retry !== undefined && { retryAt: retry }),
 	})
 }
 

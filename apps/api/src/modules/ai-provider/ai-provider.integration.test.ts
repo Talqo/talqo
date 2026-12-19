@@ -41,11 +41,13 @@ const models = (id: string, expectedRevision = 0) => ({
 	smallText: null,
 })
 function request(path: string, token: string, method = "GET", body?: unknown) {
-	return app.request(`/api${path}`, {
-		method,
-		headers: { Cookie: token, ...(body ? { "Content-Type": "application/json" } : {}) },
-		...(body ? { body: JSON.stringify(body) } : {}),
-	})
+	const headers: Record<string, string> = { Cookie: token }
+	const init: { method: string; headers: Record<string, string>; body?: string } = { method, headers }
+	if (body) {
+		headers["Content-Type"] = "application/json"
+		init.body = JSON.stringify(body)
+	}
+	return app.request(`/api${path}`, init)
 }
 
 describe("AI provider management", () => {

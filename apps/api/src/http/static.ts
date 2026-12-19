@@ -30,8 +30,8 @@ export function resolveStaticDirs(source: Record<string, string | undefined> = p
 	const webDist = source.TALQO_WEB_DIST
 	const widgetDist = source.TALQO_WIDGET_DIST
 	return {
-		...(webDist ? { webDist } : {}),
-		...(widgetDist ? { widgetDist } : {}),
+		...(webDist && { webDist }),
+		...(widgetDist && { widgetDist }),
 	}
 }
 

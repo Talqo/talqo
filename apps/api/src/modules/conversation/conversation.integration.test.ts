@@ -142,7 +142,7 @@ function customService(
 		maxInputCharacters: 400_000,
 		maxOutputTokens: 100,
 		timeoutMs: 10_000,
-		...(beforeAccept ? { beforeAccept } : {}),
+		...(beforeAccept && { beforeAccept }),
 		prepare: async (input) => ({
 			provider: "openai-compatible",
 			model: "fake-model",

@@ -340,7 +340,7 @@ function toolPart(call: SeedToolCall, toolCallId: string): MessagePart {
 	const toolMetadata = {
 		source: call.source,
 		displayName: call.toolName,
-		...(call.serverName ? { serverName: call.serverName } : {}),
+		...(call.serverName && { serverName: call.serverName }),
 		outcome: call.outcome ?? "completed",
 	}
 	if (call.outcome === "interrupted") {

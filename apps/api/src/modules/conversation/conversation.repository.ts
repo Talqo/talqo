@@ -487,8 +487,8 @@ export async function setAttribution(
 		.set({
 			provider,
 			model,
-			...(markInvoked ? { providerInvoked: true } : {}),
-			...(estimatedInputTokens !== undefined ? { estimatedInputTokens } : {}),
+			...(markInvoked && { providerInvoked: true }),
+			...(estimatedInputTokens !== undefined && { estimatedInputTokens }),
 			updatedAt: DATABASE_NOW,
 		})
 		.where(and(leaseOwned(generationAttemptId, leaseToken), eq(generationAttempt.status, "running")))
