@@ -194,6 +194,21 @@ async function failedCancellation() {
 	return { storage, cancellation, client, sendingRejection, cancelling, sendCount: () => sends }
 }
 
+async function expectFailedCancellationRecovered(
+	scenario: Awaited<ReturnType<typeof failedCancellation>>,
+): Promise<void> {
+	await waitForSnapshot(scenario.client, () => scenario.client.getSnapshot().activity === "idle")
+
+	expect(scenario.sendCount()).toBe(1)
+	expect(scenario.client.getSnapshot()).toMatchObject({
+		activity: "idle",
+		messages: [{ id: "u1", outcome: "completed" }],
+	})
+	expect(
+		readChatStorageRecord(await scenario.storage.getItem(createChatStorageKey("https://api.example.test", "embed"))),
+	).toEqual({ version: 1, credential: "11111111-1111-4111-8111-111111111111" })
+}
+
 async function pendingClientToolStorage() {
 	const memory = createMemoryStorage()
 	const key = createChatStorageKey("https://api.example.test", "embed")
@@ -2344,16 +2359,7 @@ describe("createChatClient", () => {
 		expect(await sendingRejection).toBeInstanceOf(Error)
 		cancellation.reject(new Error("cancel failed"))
 		await expect(cancelling).rejects.toThrow("cancel failed")
-		await waitForSnapshot(client, () => client.getSnapshot().activity === "idle")
-
-		expect(sendCount()).toBe(1)
-		expect(client.getSnapshot()).toMatchObject({
-			activity: "idle",
-			messages: [{ id: "u1", outcome: "completed" }],
-		})
-		expect(
-			readChatStorageRecord(await storage.getItem(createChatStorageKey("https://api.example.test", "embed"))),
-		).toEqual({ version: 1, credential: "11111111-1111-4111-8111-111111111111" })
+		await expectFailedCancellationRecovered({ storage, cancellation, client, sendingRejection, cancelling, sendCount })
 	})
 
 	test("recovers a failed pre-accept cancellation by observation without resubmitting before send abort", async () => {
@@ -2362,16 +2368,7 @@ describe("createChatClient", () => {
 		cancellation.reject(new Error("cancel failed"))
 		await expect(cancelling).rejects.toThrow("cancel failed")
 		expect(await sendingRejection).toBeInstanceOf(Error)
-		await waitForSnapshot(client, () => client.getSnapshot().activity === "idle")
-
-		expect(sendCount()).toBe(1)
-		expect(client.getSnapshot()).toMatchObject({
-			activity: "idle",
-			messages: [{ id: "u1", outcome: "completed" }],
-		})
-		expect(
-			readChatStorageRecord(await storage.getItem(createChatStorageKey("https://api.example.test", "embed"))),
-		).toEqual({ version: 1, credential: "11111111-1111-4111-8111-111111111111" })
+		await expectFailedCancellationRecovered({ storage, cancellation, client, sendingRejection, cancelling, sendCount })
 	})
 
 	test("a definite rejection settles before the cancellation failure", async () => {
