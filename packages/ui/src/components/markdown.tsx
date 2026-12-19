@@ -17,7 +17,7 @@ function MarkdownImage({ src, alt }: ComponentProps<"img"> & ExtraProps) {
 	if (typeof src !== "string" || !src) return alt ?? null
 	return (
 		<a href={src} target="_blank" rel="noopener noreferrer">
-			{alt || src}
+			{(alt ?? "") || src}
 		</a>
 	)
 }

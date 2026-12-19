@@ -126,7 +126,7 @@ function formTargetBlocked(
 	baseTarget: string,
 ): boolean {
 	const action = submitter?.hasAttribute("formaction") ? submitter.formAction : form.action
-	const target = (submitter?.getAttribute("formtarget") || form.target || baseTarget).toLowerCase()
+	const target = ((submitter?.getAttribute("formtarget") ?? "") || form.target || baseTarget).toLowerCase()
 	return new URL(action || location.href).origin !== location.origin || target !== "_self"
 }
 
