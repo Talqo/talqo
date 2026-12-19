@@ -280,7 +280,7 @@ describe("ConnectionCard", () => {
 			true,
 		)
 		expect(host.querySelector(`button[aria-label="${t("mcp.remove")}"]`)).toBeNull()
-		expect(queryButton(t("mcp.hideTools"))).not.toBeUndefined()
+		expect(queryButton(t("mcp.hideTools"))).toBeDefined()
 	})
 
 	test("prefers the stdio deployment notice over an unreachable alert and disables its tools", async () => {

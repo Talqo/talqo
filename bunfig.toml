@@ -235,6 +235,7 @@ prefer-object-has-own = "error"
 "bun:test/valid-title" = "error"
 "bun:test/no-disabled-tests" = "error"
 "bun:test/no-conditional-expect" = "error"
+"bun:test/prefer-to-be" = "error"
 "bun:test/expect-expect" = [
 	"error",
 	{ assertFunctionNames = [
