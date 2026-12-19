@@ -68,6 +68,10 @@ type SendState = {
 	pageSession?: string
 }
 
+type RecoveryPoll = {
+	sessionUnauthorized: boolean
+}
+
 type PendingRecoveryAttempt = {
 	credential: string
 	requestId: string
@@ -145,6 +149,14 @@ function cancellationError(cause: unknown): ChatError {
 
 function isUnauthorizedCancellation(state: CancellationState, cause: unknown): boolean {
 	return state.preAcceptance && cause instanceof ChatTransportError && cause.detail.status === HTTP_UNAUTHORIZED
+}
+
+function isChatSessionUnauthorized(cause: unknown): boolean {
+	return (
+		cause instanceof ChatTransportError &&
+		cause.detail.code === "chat-session-unauthorized" &&
+		cause.detail.status === HTTP_UNAUTHORIZED
+	)
 }
 
 function findSiteContextSeparator(text: string): number {
@@ -463,7 +475,23 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		await persist({ version: CHAT_STORAGE_VERSION, credential: sessionCredential })
 	}
 
-	async function recoverSession(controller: AbortController, delay: number): Promise<boolean> {
+	async function settleRecoveryFailure(
+		controller: AbortController,
+		poll: RecoveryPoll,
+		attempted: PendingRecoveryAttempt | undefined,
+		cause: unknown,
+	): Promise<boolean> {
+		if (controller.signal.aborted) return true
+		if (isChatSessionUnauthorized(cause)) poll.sessionUnauthorized = true
+		if (clientToolRecoveryDenied(cause)) return false
+		if (isDefiniteRejection(cause)) {
+			await rejectRecoveryAttempt(attempted, cause.detail)
+			return true
+		}
+		return false
+	}
+
+	async function recoverSession(controller: AbortController, delay: number, poll: RecoveryPoll): Promise<boolean> {
 		let attempted: PendingRecoveryAttempt | undefined
 		try {
 			await wait(delay, controller.signal)
@@ -476,17 +504,26 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 			await clearPendingMessage(credential)
 			return session.activeGeneration === undefined
 		} catch (cause) {
-			if (controller.signal.aborted) return true
-			if (clientToolRecoveryDenied(cause)) return false
-			if (isDefiniteRejection(cause)) {
-				await rejectRecoveryAttempt(attempted, cause.detail)
-				return true
-			}
-			return false
+			return settleRecoveryFailure(controller, poll, attempted, cause)
 		}
 	}
 
-	async function exhaustRecovery(): Promise<void> {
+	async function dropUnrecoverablePending(sessionUnauthorized: boolean): Promise<void> {
+		if (pendingMessage?.clientTools !== true || credential === undefined) return
+		try {
+			if (sessionUnauthorized) {
+				pendingMessage = undefined
+				credential = undefined
+				await removeSessionRecord()
+			} else {
+				await clearPendingMessage(credential)
+			}
+		} catch {
+			// The usable in-memory state is already published; a failed write must not undo it.
+		}
+	}
+
+	async function exhaustRecovery(sessionUnauthorized: boolean): Promise<void> {
 		if (disposed || generation !== "recovery") return
 		generation = "recovery-exhausted"
 		messages = messages.map((message) =>
@@ -494,23 +531,18 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		)
 		publish()
 		// A client-tool send the server never recorded cannot be replayed, so stop restoring it on every reload.
-		if (pendingMessage?.clientTools === true && credential !== undefined) {
-			try {
-				await clearPendingMessage(credential)
-			} catch {
-				// The usable in-memory state is already published; a failed write must not undo it.
-			}
-		}
+		await dropUnrecoverablePending(sessionUnauthorized)
 	}
 
 	async function pollRecovery(controller: AbortController): Promise<void> {
+		const pollState: RecoveryPoll = { sessionUnauthorized: false }
 		const delays = options.recoveryDelays ?? DEFAULT_RECOVERY_DELAYS
 		const attempt = async (poll: number): Promise<boolean> => {
 			if (poll === MAX_RECOVERY_POLLS) return false
 			const delay = delays[Math.min(poll, delays.length - 1)] ?? FIVE_SECONDS_MS
-			return (await recoverSession(controller, delay)) || attempt(poll + 1)
+			return (await recoverSession(controller, delay, pollState)) || attempt(poll + 1)
 		}
-		if (!(await attempt(0))) await exhaustRecovery()
+		if (!(await attempt(0))) await exhaustRecovery(pollState.sessionUnauthorized)
 	}
 
 	function beginSessionRecoveryPolling(): void {
@@ -1041,13 +1073,23 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		if (!wasFallback && storage.isFallback()) throw new Error("Persistent chat credential could not be removed")
 	}
 
+	async function cancelBeforeReset(): Promise<void> {
+		if (generation === "idle" && activeGenerationId === undefined) return
+		try {
+			await cancelResponse()
+		} catch (cause) {
+			// activeSend stays set until the send stream settles, so a send in flight during the cancel still reads as live here.
+			if (!isChatSessionUnauthorized(cause) || activeSend !== undefined) throw cause
+		}
+	}
+
 	async function startNewChat(): Promise<void> {
 		requireUsable()
 		if (resetting) return
 		resetting = true
 		publish()
 		try {
-			if (generation !== "idle" || activeGenerationId !== undefined) await cancelResponse()
+			await cancelBeforeReset()
 			await removeSessionRecord()
 			recoveryController?.abort()
 			credential = undefined

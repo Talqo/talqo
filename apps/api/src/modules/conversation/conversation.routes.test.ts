@@ -1,9 +1,9 @@
 import { app as apiApp, handleError } from "@/app.ts"
 import { type Annotate, createWideEvents, type WideEvent } from "@/http/wide-event.ts"
 import { EmbedNotFoundError } from "@/modules/embed/embed.service.ts"
+import { websocket } from "@hono/bun"
 import { OpenAPIHono } from "@hono/zod-openapi"
 import { describe, expect, it } from "bun:test"
-import { websocket } from "hono/bun"
 
 import { chatClientFrameSchema } from "./conversation.contract.ts"
 import { EmbedDisabledError, ProviderUnavailableError } from "./conversation.errors.ts"

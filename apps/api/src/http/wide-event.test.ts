@@ -1,4 +1,5 @@
 import { handleError } from "@/app.ts"
+import { access } from "@/http/access.ts"
 import { PROBLEM_CODES, problemResponse } from "@/http/problem.ts"
 import { HTTP_STATUS } from "@/http/status.ts"
 import { OpenAPIHono } from "@hono/zod-openapi"
@@ -17,18 +18,20 @@ function probe(write?: (event: WideEvent) => void) {
 	const work = Promise.withResolvers<void>()
 	const app = new OpenAPIHono()
 	app.use("*", createWideEvents(write ?? ((event) => logged.push(event))))
-	app.get("/agents/:agentId", (c) => {
+	app.get("/agents/:agentId", access.public.middleware, (c) => {
 		annotate(c, { "user.id": "operator" })
 		return c.json({ ok: true })
 	})
-	app.get("/agents/:agentId/mcp-servers/:serverId", (c) => c.body(null))
-	app.get("/users/:userId", (c) => c.body(null))
-	app.get("/roles/:roleId", (c) => c.body(null))
-	app.post("/denied", (c) => problemResponse(c, PROBLEM_CODES.PERMISSION_DENIED, HTTP_STATUS.FORBIDDEN))
-	app.get("/boom", () => {
+	app.get("/agents/:agentId/mcp-servers/:serverId", access.public.middleware, (c) => c.body(null))
+	app.get("/users/:userId", access.public.middleware, (c) => c.body(null))
+	app.get("/roles/:roleId", access.public.middleware, (c) => c.body(null))
+	app.post("/denied", access.public.middleware, (c) =>
+		problemResponse(c, PROBLEM_CODES.PERMISSION_DENIED, HTTP_STATUS.FORBIDDEN),
+	)
+	app.get("/boom", access.public.middleware, () => {
 		throw new TypeError("secret detail")
 	})
-	app.get("/stream", (c) => {
+	app.get("/stream", access.public.middleware, (c) => {
 		deferWideEvent(c, work.promise)
 		return c.body("streaming")
 	})
@@ -48,12 +51,14 @@ describe("wide events", () => {
 			"http.route": "/agents/:agentId",
 			"http.response.status_code": 200,
 			"agent.id": AGENT_ID,
+			"auth.kind": "public",
 			"user.id": "operator",
 		})
 		expect(logged[0]?.duration_ms).toBeGreaterThanOrEqual(0)
 		expect(logged[0]?.duration_ms).toBeLessThan(1000)
 		expect(Object.keys(logged[0] ?? {}).toSorted()).toEqual([
 			"agent.id",
+			"auth.kind",
 			"duration_ms",
 			"http.request.method",
 			"http.response.status_code",

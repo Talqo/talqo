@@ -179,9 +179,10 @@ export const listAgents = async ( options?: RequestInit): Promise<listAgentsResp
 
 
 export const getListAgentsQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/agents`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listAgents>>, globalThis.Error & { info?: ProblemDetails; status?: number }>;
     }
 
 
@@ -200,7 +201,7 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAgents>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAgents>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAgents>>, TError> }
 }
 
 export type ListAgentsQueryResult = NonNullable<Awaited<ReturnType<typeof listAgents>>>
@@ -216,7 +217,7 @@ export function useListAgents<TData = Awaited<ReturnType<typeof listAgents>>, TE
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAgents>>, TError> }
 export function useListAgents<TData = Awaited<ReturnType<typeof listAgents>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAgents>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -226,19 +227,19 @@ export function useListAgents<TData = Awaited<ReturnType<typeof listAgents>>, TE
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAgents>>, TError> }
 export function useListAgents<TData = Awaited<ReturnType<typeof listAgents>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAgents>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAgents>>, TError> }
 export function useListAgents<TData = Awaited<ReturnType<typeof listAgents>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAgents>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAgents>>, TError> } {
 
   const queryOptions = getListAgentsQueryOptions(options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAgents>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -449,9 +450,10 @@ export const getAgent = async (agentId: string, options?: RequestInit): Promise<
 
 
 export const getGetAgentQueryKey = (agentId: string,) => {
-    return [
+    const queryKey = [
     `/api/agents/${agentId}`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getAgent>>, globalThis.Error & { info?: ProblemDetails; status?: number }>;
     }
 
 
@@ -470,7 +472,7 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: agentId !== null && agentId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAgent>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: agentId !== null && agentId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAgent>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAgent>>, TError> }
 }
 
 export type GetAgentQueryResult = NonNullable<Awaited<ReturnType<typeof getAgent>>>
@@ -486,7 +488,7 @@ export function useGetAgent<TData = Awaited<ReturnType<typeof getAgent>>, TError
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAgent>>, TError> }
 export function useGetAgent<TData = Awaited<ReturnType<typeof getAgent>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAgent>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -496,19 +498,19 @@ export function useGetAgent<TData = Awaited<ReturnType<typeof getAgent>>, TError
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAgent>>, TError> }
 export function useGetAgent<TData = Awaited<ReturnType<typeof getAgent>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAgent>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAgent>>, TError> }
 export function useGetAgent<TData = Awaited<ReturnType<typeof getAgent>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAgent>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAgent>>, TError> } {
 
   const queryOptions = getGetAgentQueryOptions(agentId,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAgent>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -847,9 +849,10 @@ export const listAgentFiles = async (agentId: string, options?: RequestInit): Pr
 
 
 export const getListAgentFilesQueryKey = (agentId: string,) => {
-    return [
+    const queryKey = [
     `/api/agents/${agentId}/files`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listAgentFiles>>, globalThis.Error & { info?: ProblemDetails; status?: number }>;
     }
 
 
@@ -868,7 +871,7 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: agentId !== null && agentId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAgentFiles>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: agentId !== null && agentId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAgentFiles>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAgentFiles>>, TError> }
 }
 
 export type ListAgentFilesQueryResult = NonNullable<Awaited<ReturnType<typeof listAgentFiles>>>
@@ -884,7 +887,7 @@ export function useListAgentFiles<TData = Awaited<ReturnType<typeof listAgentFil
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAgentFiles>>, TError> }
 export function useListAgentFiles<TData = Awaited<ReturnType<typeof listAgentFiles>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAgentFiles>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -894,19 +897,19 @@ export function useListAgentFiles<TData = Awaited<ReturnType<typeof listAgentFil
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAgentFiles>>, TError> }
 export function useListAgentFiles<TData = Awaited<ReturnType<typeof listAgentFiles>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAgentFiles>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAgentFiles>>, TError> }
 export function useListAgentFiles<TData = Awaited<ReturnType<typeof listAgentFiles>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAgentFiles>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAgentFiles>>, TError> } {
 
   const queryOptions = getListAgentFilesQueryOptions(agentId,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAgentFiles>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -1133,9 +1136,10 @@ export const downloadAgentFile = async (agentId: string,
 
 export const getDownloadAgentFileQueryKey = (agentId: string,
     fileName: string,) => {
-    return [
+    const queryKey = [
     `/api/agents/${agentId}/files/${fileName}`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof downloadAgentFile>>, globalThis.Error & { info?: ProblemDetails; status?: number }>;
     }
 
 
@@ -1155,7 +1159,7 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: agentId !== null && agentId !== undefined && fileName !== null && fileName !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadAgentFile>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: agentId !== null && agentId !== undefined && fileName !== null && fileName !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadAgentFile>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof downloadAgentFile>>, TError> }
 }
 
 export type DownloadAgentFileQueryResult = NonNullable<Awaited<ReturnType<typeof downloadAgentFile>>>
@@ -1172,7 +1176,7 @@ export function useDownloadAgentFile<TData = Awaited<ReturnType<typeof downloadA
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof downloadAgentFile>>, TError> }
 export function useDownloadAgentFile<TData = Awaited<ReturnType<typeof downloadAgentFile>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string,
     fileName: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadAgentFile>>, TError, TData>> & Pick<
@@ -1183,21 +1187,21 @@ export function useDownloadAgentFile<TData = Awaited<ReturnType<typeof downloadA
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof downloadAgentFile>>, TError> }
 export function useDownloadAgentFile<TData = Awaited<ReturnType<typeof downloadAgentFile>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string,
     fileName: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadAgentFile>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof downloadAgentFile>>, TError> }
 export function useDownloadAgentFile<TData = Awaited<ReturnType<typeof downloadAgentFile>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  agentId: string,
     fileName: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadAgentFile>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof downloadAgentFile>>, TError> } {
 
   const queryOptions = getDownloadAgentFileQueryOptions(agentId,fileName,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof downloadAgentFile>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

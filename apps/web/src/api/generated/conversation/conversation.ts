@@ -143,9 +143,10 @@ export const listConversations = async (params?: ListConversationsParams, option
 
 
 export const getListConversationsQueryKey = (params?: ListConversationsParams,) => {
-    return [
+    const queryKey = [
     `/api/conversations`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listConversations>>, globalThis.Error & { info?: ProblemDetails; status?: number }>;
     }
 
 
@@ -164,7 +165,7 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listConversations>>, TError> }
 }
 
 export type ListConversationsQueryResult = NonNullable<Awaited<ReturnType<typeof listConversations>>>
@@ -180,7 +181,7 @@ export function useListConversations<TData = Awaited<ReturnType<typeof listConve
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listConversations>>, TError> }
 export function useListConversations<TData = Awaited<ReturnType<typeof listConversations>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  params?: ListConversationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -190,19 +191,19 @@ export function useListConversations<TData = Awaited<ReturnType<typeof listConve
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listConversations>>, TError> }
 export function useListConversations<TData = Awaited<ReturnType<typeof listConversations>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  params?: ListConversationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listConversations>>, TError> }
 export function useListConversations<TData = Awaited<ReturnType<typeof listConversations>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  params?: ListConversationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listConversations>>, TError> } {
 
   const queryOptions = getListConversationsQueryOptions(params,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listConversations>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -291,9 +292,10 @@ export const getConversation = async (conversationId: string, options?: RequestI
 
 
 export const getGetConversationQueryKey = (conversationId: string,) => {
-    return [
+    const queryKey = [
     `/api/conversations/${conversationId}`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getConversation>>, globalThis.Error & { info?: ProblemDetails; status?: number }>;
     }
 
 
@@ -312,7 +314,7 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: conversationId !== null && conversationId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getConversation>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: conversationId !== null && conversationId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getConversation>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getConversation>>, TError> }
 }
 
 export type GetConversationQueryResult = NonNullable<Awaited<ReturnType<typeof getConversation>>>
@@ -328,7 +330,7 @@ export function useGetConversation<TData = Awaited<ReturnType<typeof getConversa
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getConversation>>, TError> }
 export function useGetConversation<TData = Awaited<ReturnType<typeof getConversation>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  conversationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConversation>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -338,19 +340,19 @@ export function useGetConversation<TData = Awaited<ReturnType<typeof getConversa
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getConversation>>, TError> }
 export function useGetConversation<TData = Awaited<ReturnType<typeof getConversation>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  conversationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConversation>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getConversation>>, TError> }
 export function useGetConversation<TData = Awaited<ReturnType<typeof getConversation>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  conversationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConversation>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getConversation>>, TError> } {
 
   const queryOptions = getGetConversationQueryOptions(conversationId,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getConversation>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

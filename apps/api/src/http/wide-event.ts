@@ -104,7 +104,8 @@ export function deferWideEvent(context: Context, work: Promise<unknown>): void {
 	if (state) state.deferred = work
 }
 
-function routeIds(context: Context): Annotation {
+// Only valid as a route handler, where param() resolves the endpoint.
+export function routeIds(context: Context): Annotation {
 	const ids: Annotation = {}
 	for (const [param, field] of Object.entries(ROUTE_ID_FIELDS)) {
 		const value = context.req.param(param)
@@ -137,7 +138,6 @@ export function createWideEvents(write: (event: WideEvent) => void): MiddlewareH
 					"http.route": matchedRoutePath(context),
 					"http.response.status_code": context.res.status,
 					duration_ms: Math.round(performance.now() - start),
-					...routeIds(context),
 					...state.fields,
 				})
 			} catch {

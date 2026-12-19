@@ -1,4 +1,4 @@
-import { websocket } from "hono/bun"
+import { websocket } from "@hono/bun"
 import { constants } from "node:os"
 
 import { app } from "./app.ts"

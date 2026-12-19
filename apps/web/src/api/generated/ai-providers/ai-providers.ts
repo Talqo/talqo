@@ -216,9 +216,10 @@ export const listAiProviders = async ( options?: RequestInit): Promise<listAiPro
 
 
 export const getListAiProvidersQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/ai-providers`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listAiProviders>>, globalThis.Error & { info?: ProblemDetails; status?: number }>;
     }
 
 
@@ -237,7 +238,7 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAiProviders>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAiProviders>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAiProviders>>, TError> }
 }
 
 export type ListAiProvidersQueryResult = NonNullable<Awaited<ReturnType<typeof listAiProviders>>>
@@ -253,7 +254,7 @@ export function useListAiProviders<TData = Awaited<ReturnType<typeof listAiProvi
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAiProviders>>, TError> }
 export function useListAiProviders<TData = Awaited<ReturnType<typeof listAiProviders>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAiProviders>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -263,19 +264,19 @@ export function useListAiProviders<TData = Awaited<ReturnType<typeof listAiProvi
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAiProviders>>, TError> }
 export function useListAiProviders<TData = Awaited<ReturnType<typeof listAiProviders>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAiProviders>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAiProviders>>, TError> }
 export function useListAiProviders<TData = Awaited<ReturnType<typeof listAiProviders>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAiProviders>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAiProviders>>, TError> } {
 
   const queryOptions = getListAiProvidersQueryOptions(options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAiProviders>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -379,9 +380,10 @@ export const listAiProviderConnections = async ( options?: RequestInit): Promise
 
 
 export const getListAiProviderConnectionsQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/ai-provider-connections`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listAiProviderConnections>>, globalThis.Error & { info?: ProblemDetails; status?: number }>;
     }
 
 
@@ -400,7 +402,7 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAiProviderConnections>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAiProviderConnections>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAiProviderConnections>>, TError> }
 }
 
 export type ListAiProviderConnectionsQueryResult = NonNullable<Awaited<ReturnType<typeof listAiProviderConnections>>>
@@ -416,7 +418,7 @@ export function useListAiProviderConnections<TData = Awaited<ReturnType<typeof l
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAiProviderConnections>>, TError> }
 export function useListAiProviderConnections<TData = Awaited<ReturnType<typeof listAiProviderConnections>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAiProviderConnections>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -426,19 +428,19 @@ export function useListAiProviderConnections<TData = Awaited<ReturnType<typeof l
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAiProviderConnections>>, TError> }
 export function useListAiProviderConnections<TData = Awaited<ReturnType<typeof listAiProviderConnections>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAiProviderConnections>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAiProviderConnections>>, TError> }
 export function useListAiProviderConnections<TData = Awaited<ReturnType<typeof listAiProviderConnections>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAiProviderConnections>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAiProviderConnections>>, TError> } {
 
   const queryOptions = getListAiProviderConnectionsQueryOptions(options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAiProviderConnections>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -955,9 +957,10 @@ export const getAiProviderConfiguration = async ( options?: RequestInit): Promis
 
 
 export const getGetAiProviderConfigurationQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/ai-provider-configuration`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getAiProviderConfiguration>>, globalThis.Error & { info?: ProblemDetails; status?: number }>;
     }
 
 
@@ -976,7 +979,7 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAiProviderConfiguration>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAiProviderConfiguration>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAiProviderConfiguration>>, TError> }
 }
 
 export type GetAiProviderConfigurationQueryResult = NonNullable<Awaited<ReturnType<typeof getAiProviderConfiguration>>>
@@ -992,7 +995,7 @@ export function useGetAiProviderConfiguration<TData = Awaited<ReturnType<typeof 
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAiProviderConfiguration>>, TError> }
 export function useGetAiProviderConfiguration<TData = Awaited<ReturnType<typeof getAiProviderConfiguration>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAiProviderConfiguration>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -1002,19 +1005,19 @@ export function useGetAiProviderConfiguration<TData = Awaited<ReturnType<typeof 
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAiProviderConfiguration>>, TError> }
 export function useGetAiProviderConfiguration<TData = Awaited<ReturnType<typeof getAiProviderConfiguration>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAiProviderConfiguration>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAiProviderConfiguration>>, TError> }
 export function useGetAiProviderConfiguration<TData = Awaited<ReturnType<typeof getAiProviderConfiguration>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAiProviderConfiguration>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAiProviderConfiguration>>, TError> } {
 
   const queryOptions = getGetAiProviderConfigurationQueryOptions(options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAiProviderConfiguration>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
