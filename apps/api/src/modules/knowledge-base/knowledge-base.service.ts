@@ -225,7 +225,8 @@ const WORKER_INTERVAL_MS = 3000
 // A hung embedding call would stall the strictly-serial ingestion worker, so it is bounded.
 const EMBEDDING_TIMEOUT_MS = 60_000
 // Derive the advisory-lock key from the feature name; mask to a signed bigint for Postgres.
-const WORKER_LOCK_KEY = Bun.hash("knowledge-base-ingestion") & 0x7f_ff_ff_ff_ff_ff_ff_ffn
+const SIGNED_BIGINT_MASK = 0x7f_ff_ff_ff_ff_ff_ff_ffn
+const WORKER_LOCK_KEY = Bun.hash("knowledge-base-ingestion") & SIGNED_BIGINT_MASK
 
 class FileNotRetryableError extends ApiError {
 	constructor(message?: string, options?: ErrorOptions) {

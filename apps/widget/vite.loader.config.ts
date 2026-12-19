@@ -1,4 +1,5 @@
 import { defineConfig } from "vite"
+import { compression } from "vite-plugin-compression2"
 import cssInjectedByJs from "vite-plugin-css-injected-by-js"
 
 import { widgetCssPlugin } from "./vite.css.ts"
@@ -7,7 +8,16 @@ export default defineConfig({
 	define: {
 		"process.env.NODE_ENV": JSON.stringify("production"),
 	},
-	plugins: [widgetCssPlugin(), cssInjectedByJs()],
+	plugins: [
+		widgetCssPlugin(),
+		cssInjectedByJs(),
+		compression({
+			algorithms: ["gzip", "brotliCompress"],
+			include: /\.(?:css|html|js|json|map|mjs|svg|txt|xml)$/,
+			skipIfLargerOrEqual: false,
+			logLevel: "silent",
+		}),
+	],
 	build: {
 		reportCompressedSize: true,
 		assetsInlineLimit: Number.MAX_SAFE_INTEGER,

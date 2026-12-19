@@ -241,37 +241,37 @@ describe("discoverModels", () => {
 	it.each([
 		{
 			name: "401",
-			fetcher: (async () => new Response("", { status: 401 })) as ModelDiscoveryFetch,
+			fetcher: async () => new Response("", { status: 401 }),
 			code: "unauthorized",
 			problemCode: PROBLEM_CODES.PROVIDER_CREDENTIALS_REJECTED,
 			status: HTTP_STATUS.BAD_REQUEST,
 		},
 		{
 			name: "403",
-			fetcher: (async () => new Response("", { status: 403 })) as ModelDiscoveryFetch,
+			fetcher: async () => new Response("", { status: 403 }),
 			code: "unauthorized",
 			problemCode: PROBLEM_CODES.PROVIDER_CREDENTIALS_REJECTED,
 			status: HTTP_STATUS.BAD_REQUEST,
 		},
 		{
 			name: "429",
-			fetcher: (async () => new Response("", { status: 429 })) as ModelDiscoveryFetch,
+			fetcher: async () => new Response("", { status: 429 }),
 			code: "rate-limited",
 			problemCode: PROBLEM_CODES.PROVIDER_RATE_LIMITED,
 			status: HTTP_STATUS.TOO_MANY_REQUESTS,
 		},
 		{
 			name: "500",
-			fetcher: (async () => new Response("", { status: 500 })) as ModelDiscoveryFetch,
+			fetcher: async () => new Response("", { status: 500 }),
 			code: "provider-error",
 			problemCode: PROBLEM_CODES.PROVIDER_ERROR,
 			status: HTTP_STATUS.BAD_GATEWAY,
 		},
 		{
 			name: "network failure",
-			fetcher: (async () => {
+			fetcher: async () => {
 				throw new Error("ECONNREFUSED")
-			}) as ModelDiscoveryFetch,
+			},
 			code: "unreachable",
 			problemCode: PROBLEM_CODES.PROVIDER_UNREACHABLE,
 			status: HTTP_STATUS.BAD_GATEWAY,

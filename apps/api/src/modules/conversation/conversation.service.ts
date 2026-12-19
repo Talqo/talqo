@@ -787,7 +787,10 @@ export function createConversationService(dependencies: Dependencies) {
 	let lastRecovery = -Infinity
 	let recovering: Promise<void> | undefined
 	async function recoverUsage(): Promise<void> {
-		if (recovering) return recovering
+		if (recovering) {
+			await recovering
+			return
+		}
 		if (performance.now() - lastRecovery < RECOVERY_INTERVAL_MS) return
 		recovering = (async () => {
 			await repository.pruneDailyCounters()

@@ -15,6 +15,21 @@
 	"ignoreDependencies": ["@fidasek009/stryker-mutator-bun-runner"],
 	"ignoreBinaries": ["actionlint", "zizmor", "!"],
 	"ignoreUnresolvedImports": ["./widget.js"],
+	"framework": [
+		{
+			"name": "bun-lint",
+			// Fallow activates config-only tooling dependencies through an otherwise used package.
+			"enablers": ["turbo"],
+			"toolingDependencies": [
+				"@nkzw/eslint-plugin",
+				"@nkzw/oxlint-config",
+				"@shadcn/lint",
+				"@tanstack/eslint-plugin-router",
+				"eslint-plugin-no-only-tests",
+				"eslint-plugin-playwright"
+			]
+		}
+	],
 	"workspaces": {
 		"settings": {
 			"packages/sdk": { "ignoreDependencies": ["@talqo/typescript-config"] }
