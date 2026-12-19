@@ -382,6 +382,7 @@ describe("ingestion worker", () => {
 				expect(chunkRequests).toBe(1)
 				expect(embeddingRequests).toBe(1)
 				expect(renamedStatus).toBe(renameAt === "none" ? undefined : "processing")
+				// name is the final path in every mode (guide.md unless renamed), so this read is unconditional.
 				expect(await readFile(join(UPLOAD_ROOT, owner.id, name), "utf8")).toBe("content")
 				expect(await searchKnowledge(owner.id, "content")).toEqual(["Worker ingested content"])
 			} finally {

@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from "node:timers/promises"
+
 import { act, settle } from "./component-harness"
 
 export function findButton(label: string, scope: ParentNode = document): HTMLButtonElement {
@@ -14,13 +16,20 @@ export function findCombobox(label: string, scope: ParentNode = document): HTMLE
 	return element
 }
 
-const WAIT_TIMEOUT_MS = 5000
+const WAIT_TIMEOUT_MS = 4000
+const WAIT_INITIAL_DELAY_MS = 1
+const WAIT_MAX_DELAY_MS = 50
+const WAIT_DELAY_FACTOR = 2
 
 export async function waitFor(predicate: () => boolean): Promise<void> {
 	const deadline = Date.now() + WAIT_TIMEOUT_MS
+	let delay = WAIT_INITIAL_DELAY_MS
 	while (!predicate()) {
-		if (Date.now() > deadline) return
+		const remaining = deadline - Date.now()
+		if (remaining <= 0) throw new Error(`waitFor timed out after ${WAIT_TIMEOUT_MS}ms`)
 		await settle()
+		await sleep(Math.min(delay, remaining))
+		delay = Math.min(delay * WAIT_DELAY_FACTOR, WAIT_MAX_DELAY_MS)
 	}
 }
 

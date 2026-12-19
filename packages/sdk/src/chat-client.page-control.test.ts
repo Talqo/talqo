@@ -322,9 +322,19 @@ async function startRecoveredPageTurn(mode: "resume" | "reject" | "socket-dies")
 		)
 			replyCompleted.resolve()
 	})
-	await storage.setItem(createChatStorageKey(apiUrl, embedToken), JSON.stringify({ version: 1, credential }))
-	sessionStorage.setItem(continuationKey, JSON.stringify({ credential, requestId, pageSession, generationId, text }))
-	await firstClient.initialize()
+	try {
+		await storage.setItem(createChatStorageKey(apiUrl, embedToken), JSON.stringify({ version: 1, credential }))
+		sessionStorage.setItem(continuationKey, JSON.stringify({ credential, requestId, pageSession, generationId, text }))
+		await firstClient.initialize()
+	} catch (error) {
+		unsubscribeFirst?.()
+		unsubscribe()
+		if (resumed) firstClient.dispose()
+		client.dispose()
+		sessionStorage.removeItem(continuationKey)
+		await server.stop(true)
+		throw error
+	}
 	return {
 		client,
 		continuationKey,
