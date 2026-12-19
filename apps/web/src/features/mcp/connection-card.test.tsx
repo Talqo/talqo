@@ -4,6 +4,7 @@ import type { McpServer } from "@/api/generated/models/mcpServer.zod"
 import { json, type RecordedRequest, recordRequest } from "@/testing/api-responses"
 import { act, createTestHarness, QueryClientProvider, type Root } from "@/testing/component-harness"
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test"
+import { setTimeout as sleep } from "node:timers/promises"
 
 const { ConnectionCard } = await import("./connection-card")
 const { getListMcpServersQueryKey } = await import("@/api/generated/mcp/mcp.ts")
@@ -48,7 +49,7 @@ function renderCard(value: McpServer, canManage = false) {
 
 async function settle() {
 	await act(async () => {
-		await Bun.sleep(0)
+		await sleep(0)
 	})
 }
 

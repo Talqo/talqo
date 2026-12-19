@@ -2,6 +2,7 @@ import type { Root } from "react-dom/client"
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator"
 import { afterEach, beforeEach, expect, test } from "bun:test"
+import { setTimeout as sleep } from "node:timers/promises"
 
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register({ url: "http://localhost/" })
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -37,7 +38,7 @@ async function renderPage(pathname: string, heading: string) {
 
 async function settle() {
 	await act(async () => {
-		await Bun.sleep(0)
+		await sleep(0)
 	})
 }
 

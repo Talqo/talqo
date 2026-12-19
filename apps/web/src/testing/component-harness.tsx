@@ -2,6 +2,7 @@ import type { Root } from "react-dom/client"
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator"
 import { mock, spyOn } from "bun:test"
+import { setTimeout as sleep } from "node:timers/promises"
 
 // Component test files share one process, so only the first one registers the DOM.
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register({ url: "http://localhost/" })
@@ -17,7 +18,7 @@ export type { Root }
 
 export async function settle(): Promise<void> {
 	await act(async () => {
-		await Bun.sleep(0)
+		await sleep(0)
 	})
 }
 

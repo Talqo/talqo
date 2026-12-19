@@ -1,6 +1,6 @@
 import { json, parseJsonBody, requestCount } from "@/testing/api-responses"
 import { act, createTestHarness, type QueryClient, type Root, settle } from "@/testing/component-harness"
-import { click, findButton as button, typeInto } from "@/testing/dom"
+import { click, findButton as button, typeInto, waitFor } from "@/testing/dom"
 import { renderRouter } from "@/testing/router"
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test"
 
@@ -669,8 +669,7 @@ describe("agent embeds panel", () => {
 	test("shows readers an empty state without creation controls", async () => {
 		agentPermissions = ["agents:read"]
 		await renderPage(EMBEDS_ENTRY)
-		await settle()
-		await settle()
+		await waitFor(() => host.textContent.includes(t("embedSetup.emptyDescriptionReader")))
 
 		expect(host.textContent).toContain(t("embedSetup.emptyDescriptionReader"))
 		expect(
@@ -684,8 +683,7 @@ describe("agent embeds panel", () => {
 		agentPermissions = ["agents:read"]
 		embeds = [EMBED]
 		await renderPage(EMBEDS_ENTRY)
-		await settle()
-		await settle()
+		await waitFor(() => host.querySelector<HTMLInputElement>('input[type="checkbox"]')?.disabled === true)
 
 		expect(host.querySelector<HTMLInputElement>('input[type="checkbox"]')?.disabled).toBe(true)
 	})
@@ -697,8 +695,7 @@ describe("agent embeds panel", () => {
 		expect(host.querySelector("output")?.textContent).toBe(t("embedSetup.loading"))
 
 		await act(async () => pending.resolve(json({ embeds: [] })))
-		await settle()
-		await settle()
+		await waitFor(() => host.textContent.includes(t("embedSetup.emptyTitle")))
 
 		expect(host.textContent).toContain(t("embedSetup.emptyTitle"))
 	})

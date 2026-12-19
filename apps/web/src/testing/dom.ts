@@ -14,6 +14,16 @@ export function findCombobox(label: string, scope: ParentNode = document): HTMLE
 	return element
 }
 
+const WAIT_TIMEOUT_MS = 5000
+
+export async function waitFor(predicate: () => boolean): Promise<void> {
+	const deadline = Date.now() + WAIT_TIMEOUT_MS
+	while (!predicate()) {
+		if (Date.now() > deadline) return
+		await settle()
+	}
+}
+
 export async function click(target: HTMLElement): Promise<void> {
 	await act(async () => target.click())
 	await settle()
