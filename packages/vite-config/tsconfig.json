@@ -1,4 +1,0 @@
-{
-	"extends": "@talqo/typescript-config/bun.json",
-	"include": ["src/**/*.ts"]
-}
