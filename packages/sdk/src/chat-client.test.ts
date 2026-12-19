@@ -118,6 +118,49 @@ function recoveryClient(loadSession: (loads: number) => Promise<Awaited<ReturnTy
 	return { client, loads: () => loads }
 }
 
+async function recoveryResetClient(cancelResponse: ChatTransport["cancelResponse"]) {
+	const storage = createMemoryStorage()
+	const key = createChatStorageKey("https://api.example.test", "embed")
+	await storage.setItem(key, JSON.stringify({ version: 1, credential: "credential" }))
+	const client = createChatClient({
+		apiUrl: "https://api.example.test",
+		embedToken: "embed",
+		storage,
+		recoveryDelays: [60_000],
+		transport: baseTransport({
+			loadSession: async () => ({
+				messages: [
+					{
+						id: "u1",
+						role: "user",
+						text: "keep me",
+						parts: [{ type: "text", text: "keep me" }],
+						createdAt: "now",
+						outcome: "completed",
+					},
+				],
+				activeGeneration: { id: "generation" },
+			}),
+			cancelResponse,
+		}),
+	})
+	return { client, storage, key }
+}
+
+async function pendingClientToolStorage() {
+	const memory = createMemoryStorage()
+	const key = createChatStorageKey("https://api.example.test", "embed")
+	await memory.setItem(
+		key,
+		JSON.stringify({
+			version: 1,
+			credential: "credential",
+			pending: { requestId: "request", text: "Update the page", clientTools: true },
+		}),
+	)
+	return { memory, key }
+}
+
 const CREDENTIAL = "22222222-2222-4222-8222-222222222222"
 
 function acceptedEvent(
@@ -1939,6 +1982,175 @@ describe("createChatClient", () => {
 		await expect(client.startNewChat()).rejects.toThrow("cancel failed")
 		expect(client.getSnapshot().messages[0]?.text).toBe("keep me")
 		expect(client.getSnapshot()).toMatchObject({ activity: "recovering", error: { code: "reset-failed" } })
+	})
+
+	test("starts a new chat when cancellation finds the session is already gone during recovery", async () => {
+		const { client, storage, key } = await recoveryResetClient(async () => {
+			throw new ChatTransportError({ code: "chat-session-unauthorized", status: 401 })
+		})
+		try {
+			await client.initialize()
+			expect(client.getSnapshot().activity).toBe("recovering")
+
+			await client.startNewChat()
+
+			expect(client.getSnapshot()).toMatchObject({ activity: "idle", messages: [], error: undefined })
+			expect(await storage.getItem(key)).toBeNull()
+		} finally {
+			client.dispose()
+		}
+	})
+
+	test("starts a new chat from recovery-exhausted when cancellation finds the session is already gone", async () => {
+		const { memory, key } = await pendingClientToolStorage()
+		const pendingCleared = Promise.withResolvers<void>()
+		const storage = {
+			...memory,
+			async setItem(storageKey: string, value: string) {
+				await memory.setItem(storageKey, value)
+				if (readChatStorageRecord(value)?.pending === undefined) pendingCleared.resolve()
+			},
+		}
+		const client = createChatClient({
+			apiUrl: "https://api.example.test",
+			embedToken: "embed",
+			storage,
+			recoveryDelays: [0],
+			transport: baseTransport({
+				loadSession: async () => {
+					throw new Error("load failed")
+				},
+				cancelResponse: async () => {
+					throw new ChatTransportError({ code: "chat-session-unauthorized", status: 401 })
+				},
+			}),
+		})
+		try {
+			await client.initialize()
+			await waitForSnapshot(client, () => client.getSnapshot().notices.includes("recovery-unavailable"))
+			await pendingCleared.promise
+			expect(readChatStorageRecord(await memory.getItem(key))).toEqual({ version: 1, credential: "credential" })
+
+			await client.startNewChat()
+
+			expect(client.getSnapshot()).toMatchObject({ activity: "idle", messages: [], error: undefined })
+			expect(await memory.getItem(key)).toBeNull()
+		} finally {
+			client.dispose()
+		}
+	})
+
+	test("drops the stored credential when recovery exhausts on a session the server does not have", async () => {
+		const { memory, key } = await pendingClientToolStorage()
+		const recordRemoved = Promise.withResolvers<void>()
+		const storage = {
+			...memory,
+			async removeItem(storageKey: string) {
+				await memory.removeItem(storageKey)
+				recordRemoved.resolve()
+			},
+		}
+		const client = createChatClient({
+			apiUrl: "https://api.example.test",
+			embedToken: "embed",
+			storage,
+			recoveryDelays: [0],
+			transport: baseTransport({
+				loadSession: async () => {
+					throw new ChatTransportError({ code: "chat-session-unauthorized", status: 401 })
+				},
+			}),
+		})
+		try {
+			await client.initialize()
+			await waitForSnapshot(client, () => client.getSnapshot().notices.includes("recovery-unavailable"))
+			await recordRemoved.promise
+
+			expect(await memory.getItem(key)).toBeNull()
+			await client.startNewChat()
+			expect(client.getSnapshot()).toMatchObject({ activity: "idle", messages: [], error: undefined })
+		} finally {
+			client.dispose()
+		}
+	})
+
+	test("keeps the conversation when cancellation fails with a server error during recovery", async () => {
+		const { client, storage, key } = await recoveryResetClient(async () => {
+			throw new ChatTransportError({ code: "transport-error", status: 500 })
+		})
+		try {
+			await client.initialize()
+
+			await expect(client.startNewChat()).rejects.toThrow("transport-error")
+
+			expect(client.getSnapshot()).toMatchObject({
+				activity: "recovering",
+				error: { code: "reset-failed" },
+				messages: [{ text: "keep me" }],
+			})
+			expect(readChatStorageRecord(await storage.getItem(key))).toEqual({ version: 1, credential: "credential" })
+		} finally {
+			client.dispose()
+		}
+	})
+
+	test("keeps a live send when cancellation finds the session is already gone", async () => {
+		const storage = createMemoryStorage()
+		const key = createChatStorageKey("https://api.example.test", "embed")
+		const terminal = deferred<void>()
+		const client = createChatClient({
+			apiUrl: "https://api.example.test",
+			embedToken: "embed",
+			storage,
+			transport: baseTransport({
+				sendMessage: async ({ signal }) => ({
+					async *[Symbol.asyncIterator]() {
+						yield {
+							type: "accepted" as const,
+							requestId: "request",
+							generationId: "generation",
+							userMessage: { id: "u1", createdAt: "now" },
+							assistantMessage: { id: "a1", createdAt: "now" },
+						}
+						await terminal.promise
+						signal.throwIfAborted()
+						yield { type: "terminal" as const, outcome: "completed" as const }
+					},
+				}),
+				cancelResponse: async () => {
+					throw new ChatTransportError({ code: "chat-session-unauthorized", status: 401 })
+				},
+			}),
+			randomUUID: () => "11111111-1111-4111-8111-111111111111",
+		})
+		try {
+			await client.initialize()
+			const sending = client.sendMessage("hello")
+			await waitForSnapshot(client, () => client.getSnapshot().activity === "responding")
+
+			await expect(client.startNewChat()).rejects.toThrow("chat-session-unauthorized")
+
+			expect(client.getSnapshot()).toMatchObject({
+				activity: "responding",
+				error: { code: "reset-failed" },
+				messages: [{ text: "hello" }, { role: "assistant", outcome: "streaming" }],
+			})
+			expect(readChatStorageRecord(await storage.getItem(key))).toEqual({
+				version: 1,
+				credential: "11111111-1111-4111-8111-111111111111",
+			})
+
+			terminal.resolve()
+			await sending
+			expect(client.getSnapshot()).toMatchObject({
+				activity: "idle",
+				messages: [{ text: "hello" }, { role: "assistant", outcome: "completed" }],
+			})
+			expect(client.getSnapshot().actions).toContain("new-chat")
+		} finally {
+			terminal.resolve()
+			client.dispose()
+		}
 	})
 
 	test("starts a new chat from a revoked-session initialization error using loaded configuration", async () => {
