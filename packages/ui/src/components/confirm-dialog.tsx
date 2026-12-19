@@ -83,10 +83,12 @@ function ConfirmDialogBody({
 		<>
 			<DialogHeader>
 				<DialogTitle>{title}</DialogTitle>
-				{description ? <DialogDescription>{description}</DialogDescription> : null}
+				{description !== null && description !== undefined ? (
+					<DialogDescription>{description}</DialogDescription>
+				) : null}
 			</DialogHeader>
 			{children}
-			{error ? (
+			{error !== null && error !== undefined ? (
 				<div role="alert" className="text-destructive text-sm">
 					{error}
 				</div>

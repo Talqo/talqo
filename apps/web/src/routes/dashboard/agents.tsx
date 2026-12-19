@@ -107,7 +107,7 @@ function AgentsContent({
 	const { t } = useTranslation()
 
 	if (query.isLoading) return <AgentsSkeleton label={t("agents.loading")} />
-	if (query.error) {
+	if (query.error !== null && query.error !== undefined) {
 		return <ProblemAlert error={query.error} fallback={t("agents.loadFailed")} onRetry={() => void query.refetch()} />
 	}
 	if (agents.length === 0) {

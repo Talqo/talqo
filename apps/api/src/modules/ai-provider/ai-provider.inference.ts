@@ -19,7 +19,8 @@ export function isProviderContextLimit(error: unknown): boolean {
 		)
 	}
 	if (RetryError.isInstance(error)) return error.errors.some(isProviderContextLimit)
-	if (error instanceof Error && error.cause) return isProviderContextLimit(error.cause)
+	if (error instanceof Error && error.cause !== null && error.cause !== undefined)
+		return isProviderContextLimit(error.cause)
 	return false
 }
 

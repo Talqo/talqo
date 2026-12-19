@@ -41,7 +41,7 @@ function azureTokenProvider(credentialFactory: () => DefaultAzureCredential): ()
 	const credential = credentialFactory()
 	return async () => {
 		const token = await credential.getToken("https://cognitiveservices.azure.com/.default")
-		if (!token) throw new Error("Azure deployment identity did not provide an access token")
+		if (token === null) throw new Error("Azure deployment identity did not provide an access token")
 		return token.token
 	}
 }

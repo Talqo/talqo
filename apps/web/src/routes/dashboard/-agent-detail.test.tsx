@@ -64,7 +64,13 @@ let router: ReturnType<typeof makeRouter>
 async function respond(request: RequestInfo | URL, init?: RequestInit): Promise<Response> {
 	const url = typeof request === "string" ? request : request instanceof URL ? request.href : request.url
 	const method = init?.method ?? "GET"
-	requests.push({ url, method, body: init?.body ? parseJsonBody(init.body) : undefined })
+	const requestBody = init?.body
+	requests.push({
+		url,
+		method,
+		body:
+			requestBody !== undefined && requestBody !== null && requestBody !== "" ? parseJsonBody(requestBody) : undefined,
+	})
 
 	if (url === "/api/agents") {
 		const failure = agentListFailures.shift()

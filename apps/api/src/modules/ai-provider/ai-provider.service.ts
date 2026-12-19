@@ -119,7 +119,7 @@ function splitInstructions(messages: Array<ModelMessage>) {
 
 /** MCP servers answer failures inside a successful result envelope. */
 function isErrorOutput(output: unknown) {
-	return !!output && typeof output === "object" && (output as { isError?: unknown }).isError === true
+	return output !== null && typeof output === "object" && (output as { isError?: unknown }).isError === true
 }
 
 export function createAiProviderService(dependencies: ServiceDependencies) {

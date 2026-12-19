@@ -33,7 +33,12 @@ export type RecordedRequest = {
 
 function requestDetails(input: RequestInfo | URL, init?: RequestInit): RecordedRequest {
 	const method = init?.method ?? "GET"
-	return { url: requestUrl(input), method, body: init?.body ? parseJsonBody(init.body) : undefined }
+	const body = init?.body
+	return {
+		url: requestUrl(input),
+		method,
+		body: body !== undefined && body !== null && body !== "" ? parseJsonBody(body) : undefined,
+	}
 }
 
 export function recordRequest(

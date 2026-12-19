@@ -331,7 +331,7 @@ function AgentAccessEditor({
 					/>
 				))}
 			</div>
-			{saveError ? <ProblemAlert error={saveError} /> : null}
+			{saveError !== null && saveError !== undefined ? <ProblemAlert error={saveError} /> : null}
 			{agent.rolePermissions.length > 0 && values.length === 0 && (
 				<output className="text-muted-foreground block text-sm">{t("agentAccess.useRemove")}</output>
 			)}
@@ -381,7 +381,11 @@ function AgentAccessEditor({
 				confirmLabel={t("agentAccess.remove")}
 				pendingLabel={t("roles.deleting")}
 				pending={pending}
-				error={removeError ? getProblemMessage(removeError, t, t("auth.errorFallback")) : undefined}
+				error={
+					removeError !== null && removeError !== undefined
+						? getProblemMessage(removeError, t, t("auth.errorFallback"))
+						: undefined
+				}
 				onConfirm={actions.onRemove}
 			/>
 		</fieldset>

@@ -29,7 +29,9 @@ function DangerZoneRow({
 		<div className="flex flex-wrap items-start justify-between gap-4 py-4 first:pt-0 last:pb-0">
 			<div className="min-w-0 space-y-1">
 				<p className="text-sm font-medium">{title}</p>
-				{description ? <div className="text-muted-foreground text-sm">{description}</div> : null}
+				{description !== null && description !== undefined ? (
+					<div className="text-muted-foreground text-sm">{description}</div>
+				) : null}
 			</div>
 			<div className="shrink-0">{action}</div>
 		</div>

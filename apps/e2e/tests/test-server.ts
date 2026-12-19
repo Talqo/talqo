@@ -109,7 +109,7 @@ function streamCompletion(
 	)
 	const order = ordering ? orderAction(messages) : undefined
 	let clientTool: NonNullable<CompletionRequest["tools"]>[number] | undefined
-	if (ordering && order?.input)
+	if (ordering && order?.input !== null && order?.input !== undefined)
 		clientTool = tools?.find((entry) => entry.function.description?.includes("Observe and operate"))
 	else if (asksForPage)
 		clientTool = tools?.find((entry) => entry.function.description?.includes("Read the host page title"))
@@ -256,7 +256,7 @@ export async function createTestServer(): Promise<Bun.Server<undefined>> {
 			if (pathname === "/v1/embeddings" && request.method === "POST") {
 				const body: unknown = await request.json()
 				if (
-					!body ||
+					body === null ||
 					typeof body !== "object" ||
 					!("input" in body) ||
 					!Array.isArray(body.input) ||
@@ -298,7 +298,8 @@ export async function createTestServer(): Promise<Bun.Server<undefined>> {
 			}
 			if (pathname === "/v1/chat/completions" && request.method === "POST") {
 				const body: unknown = await request.json()
-				if (!body || typeof body !== "object") return Response.json({ error: "Invalid request" }, { status: 400 })
+				if (body === null || typeof body !== "object")
+					return Response.json({ error: "Invalid request" }, { status: 400 })
 				const completion = body as CompletionRequest
 				if (
 					completion.stream !== true &&

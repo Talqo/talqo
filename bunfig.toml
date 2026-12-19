@@ -130,6 +130,10 @@ suspicious = "error"
 "typescript/require-array-sort-compare" = "error"
 "typescript/restrict-plus-operands" = "error"
 "typescript/restrict-template-expressions" = "error"
+"typescript/strict-boolean-expressions" = [
+	"error",
+	{ allowNullableString = true, allowNullableBoolean = true, allowNullableNumber = true },
+]
 "typescript/switch-exhaustiveness-check" = "error"
 no-promise-executor-return = "error"
 "promise/no-multiple-resolved" = "error"
