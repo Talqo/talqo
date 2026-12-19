@@ -9,15 +9,17 @@ import type { AiProviderId } from "./ai-provider.registry.ts"
 
 const portableEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const
 
-export function isProviderContextLimit(error: unknown): boolean {
-	if (
-		APICallError.isInstance(error) &&
-		(error.statusCode === HTTP_STATUS.BAD_REQUEST || error.statusCode === HTTP_STATUS.PAYLOAD_TOO_LARGE)
-	) {
-		return /context[_ -]?(?:length|window|limit)|maximum context|input.+too (?:large|long)|prompt is too long|exceeds the maximum.+token|too many tokens/i.test(
+function isApiContextLimit(error: APICallError): boolean {
+	return (
+		(error.statusCode === HTTP_STATUS.BAD_REQUEST || error.statusCode === HTTP_STATUS.PAYLOAD_TOO_LARGE) &&
+		/context[_ -]?(?:length|window|limit)|maximum context|input.+too (?:large|long)|prompt is too long|exceeds the maximum.+token|too many tokens/i.test(
 			[error.message, error.responseBody, JSON.stringify(error.data)].join(" "),
 		)
-	}
+	)
+}
+
+export function isProviderContextLimit(error: unknown): boolean {
+	if (APICallError.isInstance(error) && isApiContextLimit(error)) return true
 	if (RetryError.isInstance(error)) return error.errors.some(isProviderContextLimit)
 	if (error instanceof Error && error.cause !== null && error.cause !== undefined)
 		return isProviderContextLimit(error.cause)

@@ -78,17 +78,18 @@ function ConfirmDialogBody({
 }: ConfirmDialogBodyProps) {
 	const { confirmation, inputId, satisfied, setConfirmation } = useTypeToConfirm(typeToConfirm)
 	const confirmDisabled = pending || !satisfied
+	const hasDescription = description !== null && description !== undefined
+	const hasError = error !== null && error !== undefined
+	const confirmText = pending ? (pendingLabel ?? confirmLabel) : confirmLabel
 
 	return (
 		<>
 			<DialogHeader>
 				<DialogTitle>{title}</DialogTitle>
-				{description !== null && description !== undefined ? (
-					<DialogDescription>{description}</DialogDescription>
-				) : null}
+				{hasDescription ? <DialogDescription>{description}</DialogDescription> : null}
 			</DialogHeader>
 			{children}
-			{error !== null && error !== undefined ? (
+			{hasError ? (
 				<div role="alert" className="text-destructive text-sm">
 					{error}
 				</div>
@@ -106,7 +107,7 @@ function ConfirmDialogBody({
 					{cancelLabel}
 				</Button>
 				<Button variant="destructive" disabled={confirmDisabled} onClick={onConfirm}>
-					{pending ? (pendingLabel ?? confirmLabel) : confirmLabel}
+					{confirmText}
 				</Button>
 			</DialogFooter>
 		</>
