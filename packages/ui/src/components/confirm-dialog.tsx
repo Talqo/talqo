@@ -63,6 +63,20 @@ function TypeToConfirmField({
 	)
 }
 
+function ConfirmDescription({ description }: { description: ReactNode }) {
+	if (description === null || description === undefined) return null
+	return <DialogDescription>{description}</DialogDescription>
+}
+
+function ConfirmError({ error }: { error: ReactNode }) {
+	if (error === null || error === undefined) return null
+	return (
+		<div role="alert" className="text-destructive text-sm">
+			{error}
+		</div>
+	)
+}
+
 function ConfirmDialogBody({
 	title,
 	description,
@@ -78,22 +92,16 @@ function ConfirmDialogBody({
 }: ConfirmDialogBodyProps) {
 	const { confirmation, inputId, satisfied, setConfirmation } = useTypeToConfirm(typeToConfirm)
 	const confirmDisabled = pending || !satisfied
-	const hasDescription = description !== null && description !== undefined
-	const hasError = error !== null && error !== undefined
 	const confirmText = pending ? (pendingLabel ?? confirmLabel) : confirmLabel
 
 	return (
 		<>
 			<DialogHeader>
 				<DialogTitle>{title}</DialogTitle>
-				{hasDescription ? <DialogDescription>{description}</DialogDescription> : null}
+				<ConfirmDescription description={description} />
 			</DialogHeader>
 			{children}
-			{hasError ? (
-				<div role="alert" className="text-destructive text-sm">
-					{error}
-				</div>
-			) : null}
+			<ConfirmError error={error} />
 			{typeToConfirm ? (
 				<TypeToConfirmField
 					typeToConfirm={typeToConfirm}
