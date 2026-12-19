@@ -115,7 +115,15 @@ describe("AI provider management", () => {
 		const saved = configuration.text !== null
 		expect(remaining.some(({ id }) => id === configuration.text?.connectionId)).toBe(saved)
 		expect(remaining).toHaveLength(saved ? 1 : 0)
-		await expect(service.removeConnection(connection.id, 1)).rejects.toThrow()
+		const removal = await service.removeConnection(connection.id, 1).then(
+			() => null,
+			(cause: unknown) => cause,
+		)
+		const problemCode =
+			removal !== null && typeof removal === "object" && "problemCode" in removal ? removal.problemCode : null
+		expect(problemCode).toBe(
+			saved ? PROBLEM_CODES.INVALID_AI_PROVIDER_CONFIGURATION : PROBLEM_CODES.CONFIGURATION_CONFLICT,
+		)
 	})
 	it("hard deletes an unused connection and requires fresh credentials after endpoint edits", async () => {
 		const token = await cookie()
