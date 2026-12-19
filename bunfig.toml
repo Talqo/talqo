@@ -223,6 +223,23 @@ prefer-object-has-own = "error"
 "bun:test/no-commented-out-tests" = "error"
 "bun:test/valid-title" = "error"
 "bun:test/no-disabled-tests" = "error"
+"bun:test/expect-expect" = [
+	"error",
+	{ assertFunctionNames = [
+		"expect",
+		"expectTypeOf",
+		"expectAdvertisedTools",
+		"expectCheckViolation",
+		"expectCode",
+		"expectInvalidInvitation",
+		"expectMetrics",
+		"expectProblem",
+		"expectRecoveredPageTurn",
+		"expectSafeTail",
+		"expectValidationIssue",
+		"keyboardCases",
+	] },
+]
 no-new-func = "error"
 "react/no-danger" = "error"
 "unicorn/no-document-cookie" = "error"
