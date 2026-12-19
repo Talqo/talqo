@@ -132,10 +132,9 @@ function UsernameForm({ username }: { username: string }) {
 			const result = await updateUser.mutateAsync({ data: { username: input.username } })
 			// Point the session cache at the renamed user without a refetch; the form stays
 			// mounted so the confirmation state below survives.
-			queryClient.setQueryData(getGetSessionQueryKey(), (old?: { data: { user: unknown } }) => ({
-				...old,
-				data: { user: result.data.user },
-			}))
+			queryClient.setQueryData(getGetSessionQueryKey(), (old) =>
+				old ? { ...old, data: { ...old.data, user: result.data.user } } : old,
+			)
 			setSaved(true)
 		} catch (caught) {
 			setServerError(getProblemMessage(caught, t, t("auth.errorFallback")))

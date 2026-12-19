@@ -131,9 +131,10 @@ export const getStatsOverview = async (params?: GetStatsOverviewParams, options?
 
 
 export const getGetStatsOverviewQueryKey = (params?: GetStatsOverviewParams,) => {
-    return [
+    const queryKey = [
     `/api/stats`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getStatsOverview>>, globalThis.Error & { info?: ProblemDetails; status?: number }>;
     }
 
 
@@ -152,7 +153,7 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getStatsOverview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getStatsOverview>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getStatsOverview>>, TError> }
 }
 
 export type GetStatsOverviewQueryResult = NonNullable<Awaited<ReturnType<typeof getStatsOverview>>>
@@ -168,7 +169,7 @@ export function useGetStatsOverview<TData = Awaited<ReturnType<typeof getStatsOv
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getStatsOverview>>, TError> }
 export function useGetStatsOverview<TData = Awaited<ReturnType<typeof getStatsOverview>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  params?: GetStatsOverviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getStatsOverview>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -178,19 +179,19 @@ export function useGetStatsOverview<TData = Awaited<ReturnType<typeof getStatsOv
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getStatsOverview>>, TError> }
 export function useGetStatsOverview<TData = Awaited<ReturnType<typeof getStatsOverview>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  params?: GetStatsOverviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getStatsOverview>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getStatsOverview>>, TError> }
 export function useGetStatsOverview<TData = Awaited<ReturnType<typeof getStatsOverview>>, TError = globalThis.Error & { info?: ProblemDetails; status?: number }>(
  params?: GetStatsOverviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getStatsOverview>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getStatsOverview>>, TError> } {
 
   const queryOptions = getGetStatsOverviewQueryOptions(params,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getStatsOverview>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

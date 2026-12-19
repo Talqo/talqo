@@ -1,6 +1,6 @@
 import { PROBLEM_CODES, problemResponse } from "@/http/problem.ts"
 import { HTTP_STATUS } from "@/http/status.ts"
-import { annotate } from "@/http/wide-event.ts"
+import { annotate, routeIds } from "@/http/wide-event.ts"
 import * as agent from "@/modules/agent/agent.service.ts"
 import { OpenAPIHono } from "@hono/zod-openapi"
 import { bodyLimit } from "hono/body-limit"
@@ -33,7 +33,11 @@ function contentDisposition(name: string): string {
 
 const uploadBodyLimit = bodyLimit({
 	maxSize: files.MAX_UPLOAD_BODY_BYTES,
-	onError: (c) => problemResponse(c, PROBLEM_CODES.PAYLOAD_TOO_LARGE, HTTP_STATUS.PAYLOAD_TOO_LARGE),
+	// Rejects before the access policy runs, so capture route IDs here.
+	onError: (c) => {
+		annotate(c, routeIds(c))
+		return problemResponse(c, PROBLEM_CODES.PAYLOAD_TOO_LARGE, HTTP_STATUS.PAYLOAD_TOO_LARGE)
+	},
 })
 
 const filesRoutes = new OpenAPIHono()
