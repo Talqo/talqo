@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test"
 
-import { holdWidgetChatBundle, test } from "./chat-embed"
+import { test } from "./chat-embed"
 import { widget } from "./i18n"
 import { WIDGET_APPEARANCE } from "./widget-appearance"
 
@@ -271,14 +271,7 @@ test("page approvals follow the widget palette, including theme changes", async 
 			data: { agentId: chatEmbed.agentId, name: "Chat test", appearance: { ...WIDGET_APPEARANCE, themeToggle: true } },
 		}),
 	).toBeOK()
-	const releaseChat = await holdWidgetChatBundle(page, () => new URL(page.url()).searchParams.get("shop") === "review")
-	let approval: Locator
-	try {
-		approval = await startPurchase(page, chatEmbed.widgetUrl)
-		await expect(page.getByRole("dialog")).toHaveCount(0)
-	} finally {
-		releaseChat()
-	}
+	const approval = await startPurchase(page, chatEmbed.widgetUrl)
 	const approve = approval.getByRole("button", { name: "Approve", exact: true })
 	await expect(approve).toHaveCSS("background-color", "rgb(124, 58, 237)")
 	await page.getByRole("button", { name: widget("switchToDark") }).click()

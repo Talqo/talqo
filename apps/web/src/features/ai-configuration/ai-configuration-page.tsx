@@ -452,10 +452,14 @@ export function AiConfigurationPage() {
 									<div className="min-w-0 flex-1">
 										<p className="font-medium">{connection.name}</p>
 										<p className="text-muted-foreground text-xs wrap-anywhere">
-											{t(providerLabelKeys[connection.providerId])}
-											{connection.settings.baseURL
-												? ` · ${connection.settings.baseURL.replace(/^https?:\/\//, "")}`
-												: ""}
+											{[
+												Object.hasOwn(providerLabelKeys, connection.providerId)
+													? t(providerLabelKeys[connection.providerId])
+													: null,
+												connection.settings.baseURL?.replace(/^https?:\/\//, ""),
+											]
+												.filter(Boolean)
+												.join(" · ")}
 										</p>
 									</div>
 									<div className="text-right">

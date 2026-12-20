@@ -5,7 +5,7 @@ import type { WidgetAppearance } from "@talqo/shared/widget-appearance"
 import { ApiError, PROBLEM_CODES } from "@/http/problem.ts"
 import { HTTP_STATUS } from "@/http/status.ts"
 import { generateOpaqueToken } from "@/lib/opaque-token.ts"
-import { isForeignKeyViolation } from "@/lib/pg-error.ts"
+import { isForeignKeyViolation, retryOnDeadlock } from "@/lib/pg-error.ts"
 import * as agentService from "@/modules/agent/agent.service.ts"
 import * as aiProvider from "@/modules/ai-provider/ai-provider.service.ts"
 import * as roles from "@/modules/roles/roles.service.ts"
@@ -187,7 +187,8 @@ async function setDisabled(id: string, isDisabled: boolean, actorId: string): Pr
 
 export async function deleteEmbed(id: string, actorId: string): Promise<void> {
 	const current = await getEmbed(id, actorId, roles.AgentPermission.AgentManage)
-	if (!(await repo.deleteEmbed(id, current.agentId))) throw new EmbedNotFoundError(`Embed ${id} not found`)
+	if (!(await retryOnDeadlock(() => repo.deleteEmbed(id, current.agentId))))
+		throw new EmbedNotFoundError(`Embed ${id} not found`)
 }
 
 export async function getConfigByToken(embedToken: string, annotate: Annotate = () => {}): Promise<EmbedConfig> {

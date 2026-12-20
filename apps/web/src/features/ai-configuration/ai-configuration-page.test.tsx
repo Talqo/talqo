@@ -213,6 +213,18 @@ describe("connection-based AI configuration", () => {
 		await click(t("aiConfiguration.reloadSettings"), harness.host)
 		expect(input("ai-text-model").value).toBe("chat")
 	})
+	test("renders a connection whose provider is not recognized", async () => {
+		connections = connections.map((connection) =>
+			Object.assign({}, connection, {
+				providerId: "future-provider" as ProviderConnection["providerId"],
+				settings: { baseURL: "https://example.test/v1" },
+			}),
+		)
+		await render()
+		expect(harness.host.textContent).toContain("Primary")
+		expect(harness.host.textContent).toContain("example.test/v1")
+		expect(harness.host.textContent).not.toContain(" · example.test/v1")
+	})
 	test("keeps saved settings without reporting a conflict from a stale read", async () => {
 		await render()
 		await type("ai-text-reasoning", "custom-effort")

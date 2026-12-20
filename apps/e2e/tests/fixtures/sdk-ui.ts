@@ -28,11 +28,12 @@ client.subscribe(() => {
 	const snapshot = client.getSnapshot()
 	if (output) output.textContent = snapshot.messages.at(-1)?.text ?? ""
 })
-await client.initialize()
+const initializing = client.initialize()
 root.querySelector("form")?.addEventListener("submit", (event) => {
 	event.preventDefault()
 	if (!(event.target instanceof HTMLFormElement)) return
 	const message = new FormData(event.target).get("message")
 	if (typeof message !== "string") throw new Error("Missing message")
-	void client.sendMessage(message)
+	void initializing.then(() => client.sendMessage(message))
 })
+await initializing

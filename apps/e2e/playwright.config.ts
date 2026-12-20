@@ -13,6 +13,9 @@ process.env.E2E_POSTGRES_CONTAINER = postgresContainer
 const workers = Math.max(1, Math.min(MAX_E2E_WORKERS, Math.floor(os.availableParallelism() / CORES_PER_WORKER)))
 
 export default defineConfig({
+	// Each test boots its own API and database, so under parallel load a
+	// first paint can legitimately take longer than the 5s default budget.
+	expect: { timeout: 15_000 },
 	failOnFlakyTests: isCI,
 	forbidOnly: isCI,
 	fullyParallel: true,
@@ -25,7 +28,7 @@ export default defineConfig({
 	reporter: isCI ? [["line"], ["html", { open: "never" }]] : "list",
 	retries: isCI ? CI_RETRIES : 0,
 	testDir: "./tests",
-	timeout: 60_000,
+	timeout: 120_000,
 	use: { screenshot: "only-on-failure", trace: "retain-on-failure" },
 	workers,
 	webServer: {

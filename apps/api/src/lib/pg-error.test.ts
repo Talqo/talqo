@@ -1,6 +1,13 @@
 import { describe, expect, it } from "bun:test"
 
-import { isForeignKeyViolation, isRestrictViolation, isUniqueViolation, MAX_CAUSE_DEPTH } from "./pg-error.ts"
+import {
+	isDeadlockDetected,
+	isForeignKeyViolation,
+	isRestrictViolation,
+	isUniqueViolation,
+	MAX_CAUSE_DEPTH,
+	retryOnDeadlock,
+} from "./pg-error.ts"
 
 /** drizzle-orm surfaces the Postgres code on `.cause`. */
 function wrapped(code: string): Error {
@@ -41,5 +48,44 @@ describe("pg error predicates", () => {
 		expect(isRestrictViolation("not an error")).toBe(false)
 		expect(isRestrictViolation(null)).toBe(false)
 		expect(isRestrictViolation(new Error("plain"))).toBe(false)
+	})
+
+	it("recognizes a deadlock abort", () => {
+		expect(isDeadlockDetected(wrapped("40P01"))).toBe(true)
+		expect(isDeadlockDetected(wrapped("23505"))).toBe(false)
+		expect(isDeadlockDetected(null)).toBe(false)
+	})
+
+	it("retries a deadlocked statement and then returns its result", async () => {
+		let attempts = 0
+		const result = await retryOnDeadlock(async () => {
+			attempts += 1
+			if (attempts < 3) throw wrapped("40P01")
+			return "deleted"
+		})
+		expect(result).toBe("deleted")
+		expect(attempts).toBe(3)
+	})
+
+	it("propagates non-deadlock errors without retrying", async () => {
+		let attempts = 0
+		await expect(
+			retryOnDeadlock(async () => {
+				attempts += 1
+				throw wrapped("23505")
+			}),
+		).rejects.toThrow("Failed query")
+		expect(attempts).toBe(1)
+	})
+
+	it("gives up after the third deadlock", async () => {
+		let attempts = 0
+		await expect(
+			retryOnDeadlock(async () => {
+				attempts += 1
+				throw wrapped("40P01")
+			}),
+		).rejects.toThrow("Failed query")
+		expect(attempts).toBe(3)
 	})
 })
