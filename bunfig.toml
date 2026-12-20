@@ -247,7 +247,6 @@ prefer-object-has-own = "error"
 		"expectInvalidInvitation",
 		"expectMetrics",
 		"expectProblem",
-		"expectRecoveredPageTurn",
 		"expectSafeTail",
 		"expectValidationIssue",
 		"keyboardCases",
