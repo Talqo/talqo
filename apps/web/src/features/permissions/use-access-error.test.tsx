@@ -4,7 +4,7 @@ import { getListAgentsQueryKey } from "@/api/generated/agent/agent"
 import { getGetMyPermissionsQueryKey } from "@/api/generated/roles/roles"
 import { GlobalRegistrator } from "@happy-dom/global-registrator"
 import { afterEach, describe, expect, test } from "bun:test"
-import { setTimeout as sleep } from "node:timers/promises"
+import { setTimeout } from "node:timers/promises"
 
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register({ url: "http://localhost/" })
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -50,7 +50,7 @@ function AccessErrorHarness({
 
 async function settle() {
 	await act(async () => {
-		await sleep(0)
+		await setTimeout(0)
 	})
 }
 

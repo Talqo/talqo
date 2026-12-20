@@ -5,7 +5,7 @@ import type { QueryObserverOptions } from "@tanstack/react-query"
 import { json } from "@/testing/api-responses"
 import { act, createTestHarness, QueryClientProvider, type Root } from "@/testing/component-harness"
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test"
-import { setTimeout as sleep } from "node:timers/promises"
+import { setTimeout } from "node:timers/promises"
 
 const { AgentFilesCard } = await import("./agent-files-card")
 const { LanguageProvider } = await import("@/lib/use-language")
@@ -74,7 +74,7 @@ async function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Re
 
 async function settle() {
 	await act(async () => {
-		await sleep(0)
+		await setTimeout(0)
 	})
 }
 

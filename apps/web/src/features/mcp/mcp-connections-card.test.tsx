@@ -4,7 +4,7 @@ import { json } from "@/testing/api-responses"
 import { act, createTestHarness, QueryClientProvider, type Root } from "@/testing/component-harness"
 import { click, findButton as button } from "@/testing/dom"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { setTimeout as sleep } from "node:timers/promises"
+import { setTimeout } from "node:timers/promises"
 
 const { McpConnectionsCard } = await import("./mcp-connections-card")
 const { LanguageProvider } = await import("@/lib/use-language")
@@ -39,7 +39,7 @@ async function renderCard(canManage: boolean) {
 		),
 	)
 	await act(async () => {
-		await sleep(0)
+		await setTimeout(0)
 	})
 }
 
@@ -108,7 +108,7 @@ describe("McpConnectionsCard empty state", () => {
 
 		await act(async () => response.resolve(json({ servers: [], stdioAllowed: false })))
 		await act(async () => {
-			await sleep(0)
+			await setTimeout(0)
 		})
 		expect(host.textContent).not.toContain(t("mcp.loading"))
 		expect(addButtons()).toHaveLength(2)
@@ -143,7 +143,7 @@ describe("McpConnectionsCard empty state", () => {
 		body = { servers: [server()], stdioAllowed: false }
 		await act(async () => queryClient.refetchQueries())
 		await act(async () => {
-			await sleep(0)
+			await setTimeout(0)
 		})
 		expect(host.querySelector("[data-testid='mcp-server-card']")?.textContent).toContain(t("mcp.stdioDisabled"))
 	})

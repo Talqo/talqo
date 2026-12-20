@@ -1,4 +1,4 @@
-import { setTimeout as sleep } from "node:timers/promises"
+import { setTimeout } from "node:timers/promises"
 
 import { act, settle } from "./component-harness"
 
@@ -28,7 +28,7 @@ export async function waitFor(predicate: () => boolean): Promise<void> {
 		const remaining = deadline - Date.now()
 		if (remaining <= 0) throw new Error(`waitFor timed out after ${WAIT_TIMEOUT_MS}ms`)
 		await settle()
-		await sleep(Math.min(delay, remaining))
+		await setTimeout(Math.min(delay, remaining))
 		delay = Math.min(delay * WAIT_DELAY_FACTOR, WAIT_MAX_DELAY_MS)
 	}
 }
