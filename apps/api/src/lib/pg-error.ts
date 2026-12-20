@@ -11,7 +11,7 @@ function pgErrorCode(value: unknown): unknown {
 function hasPgErrorCode(error: unknown, code: string): boolean {
 	// drizzle-orm wraps the raw Postgres error in a DrizzleQueryError's `.cause`.
 	let current: unknown = error
-	for (let depth = 0; depth < MAX_CAUSE_DEPTH && current !== null && current !== undefined; depth += 1) {
+	for (let depth = 0; depth < MAX_CAUSE_DEPTH && current != null; depth += 1) {
 		if (pgErrorCode(current) === code) return true
 		current = current instanceof Error ? current.cause : undefined
 	}

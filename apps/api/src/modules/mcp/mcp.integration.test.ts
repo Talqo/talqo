@@ -28,7 +28,7 @@ async function expectCheckViolation(insert: Promise<unknown>): Promise<void> {
 		() => null,
 		(caught: unknown) => caught,
 	)
-	if (error === null || error === undefined) throw new Error("expected the insert to be refused")
+	if (error == null) throw new Error("expected the insert to be refused")
 	const text = [error, error instanceof Error ? error.cause : undefined]
 		.map((part) => (part instanceof Error ? part.message : (JSON.stringify(part) ?? "")))
 		.join(" ")

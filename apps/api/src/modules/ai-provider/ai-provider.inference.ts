@@ -21,8 +21,7 @@ function isApiContextLimit(error: APICallError): boolean {
 export function isProviderContextLimit(error: unknown): boolean {
 	if (APICallError.isInstance(error) && isApiContextLimit(error)) return true
 	if (RetryError.isInstance(error)) return error.errors.some(isProviderContextLimit)
-	if (error instanceof Error && error.cause !== null && error.cause !== undefined)
-		return isProviderContextLimit(error.cause)
+	if (error instanceof Error && error.cause != null) return isProviderContextLimit(error.cause)
 	return false
 }
 

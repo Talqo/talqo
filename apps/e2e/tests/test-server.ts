@@ -109,7 +109,7 @@ function streamCompletion(
 	)
 	const order = ordering ? orderAction(messages) : undefined
 	let clientTool: NonNullable<CompletionRequest["tools"]>[number] | undefined
-	if (ordering && order?.input !== null && order?.input !== undefined)
+	if (ordering && order?.input != null)
 		clientTool = tools?.find((entry) => entry.function.description?.includes("Observe and operate"))
 	else if (asksForPage)
 		clientTool = tools?.find((entry) => entry.function.description?.includes("Read the host page title"))

@@ -24,9 +24,7 @@ export function EmptyState({
 				<p className="text-foreground font-medium">{title}</p>
 				{description && <p className="text-muted-foreground max-w-prose text-sm">{description}</p>}
 			</div>
-			{actions !== null && actions !== undefined ? (
-				<div className="flex flex-wrap items-center justify-center gap-2 pt-1">{actions}</div>
-			) : null}
+			{actions != null ? <div className="flex flex-wrap items-center justify-center gap-2 pt-1">{actions}</div> : null}
 		</div>
 	)
 }

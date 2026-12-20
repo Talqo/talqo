@@ -37,7 +37,7 @@ function requestDetails(input: RequestInfo | URL, init?: RequestInit): RecordedR
 	return {
 		url: requestUrl(input),
 		method,
-		body: body !== undefined && body !== null && body !== "" ? parseJsonBody(body) : undefined,
+		body: body != null && body !== "" ? parseJsonBody(body) : undefined,
 	}
 }
 

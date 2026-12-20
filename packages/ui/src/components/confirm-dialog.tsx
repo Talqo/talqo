@@ -64,12 +64,12 @@ function TypeToConfirmField({
 }
 
 function ConfirmDescription({ description }: { description: ReactNode }) {
-	if (description === null || description === undefined) return null
+	if (description == null) return null
 	return <DialogDescription>{description}</DialogDescription>
 }
 
 function ConfirmError({ error }: { error: ReactNode }) {
-	if (error === null || error === undefined) return null
+	if (error == null) return null
 	return (
 		<div role="alert" className="text-destructive text-sm">
 			{error}

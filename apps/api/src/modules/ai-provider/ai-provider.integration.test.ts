@@ -43,7 +43,7 @@ const models = (id: string, expectedRevision = 0) => ({
 function request(path: string, token: string, method = "GET", body?: unknown) {
 	const headers: Record<string, string> = { Cookie: token }
 	const init: { method: string; headers: Record<string, string>; body?: string } = { method, headers }
-	if (body !== null && body !== undefined) {
+	if (body != null) {
 		headers["Content-Type"] = "application/json"
 		init.body = JSON.stringify(body)
 	}

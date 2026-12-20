@@ -68,8 +68,7 @@ async function respond(request: RequestInfo | URL, init?: RequestInit): Promise<
 	requests.push({
 		url,
 		method,
-		body:
-			requestBody !== undefined && requestBody !== null && requestBody !== "" ? parseJsonBody(requestBody) : undefined,
+		body: requestBody != null && requestBody !== "" ? parseJsonBody(requestBody) : undefined,
 	})
 
 	if (url === "/api/agents") {
