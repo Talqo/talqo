@@ -54,6 +54,8 @@ export function ProviderConnectionDialog({
 	const { t } = useTranslation()
 	const [open, setOpen] = useState(false)
 	const [pending, setPending] = useState(false)
+	// A provider this build does not know cannot be edited; omit the trigger instead of opening an empty dialog.
+	if (connection && !providers.some(({ id }) => id === connection.providerId)) return null
 	return (
 		<Dialog
 			open={open}
@@ -117,7 +119,20 @@ function ConnectionEditor({
 	const update = useUpdateAiProviderConnection()
 	const pending = create.isPending || update.isPending || busy
 	const provider = providers.find(({ id }) => id === form.draft.providerId)
-	if (!provider) return null
+	if (!provider)
+		return (
+			<DialogContent closeLabel={t("common.close")} showCloseButton>
+				<DialogHeader>
+					<DialogTitle>{connection ? t("aiConfiguration.editProvider") : t("aiConfiguration.addProvider")}</DialogTitle>
+					<DialogDescription>{t("aiConfiguration.connectionUnavailable")}</DialogDescription>
+				</DialogHeader>
+				<DialogFooter>
+					<Button type="button" variant="outline" onClick={close}>
+						{t("common.cancel")}
+					</Button>
+				</DialogFooter>
+			</DialogContent>
+		)
 	const reindex = connection?.id === embeddingConnectionId && form.changedSettings
 
 	async function submit() {
