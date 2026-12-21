@@ -17,8 +17,8 @@ import {
 	listWebsites as listWebsiteSources,
 	MAX_FILE_SIZE_BYTES,
 	reconcileDanglingRows,
-	rename as renameUploadFile,
 	refreshWebsite as refreshWebsiteSource,
+	rename as renameUploadFile,
 	runIngestion,
 	searchKnowledge,
 	upload as uploadFile,
@@ -585,9 +585,9 @@ describe("agent knowledge files", () => {
 		expect(renamed.status).toBe(200)
 		expect(((await renamed.json()) as { file: { name: string } }).file.name).toBe("renamed.md")
 		expect(
-			(await sql<Array<{ name: string; kind: string }>>`SELECT name, kind FROM agent_file WHERE agent_id = ${agentId}`).map(
-				({ name, kind }) => ({ name, kind }),
-			),
+			(
+				await sql<Array<{ name: string; kind: string }>>`SELECT name, kind FROM agent_file WHERE agent_id = ${agentId}`
+			).map(({ name, kind }) => ({ name, kind })),
 		).toEqual([{ name: "renamed.md", kind: "file" }])
 
 		const removed = await app.request(`/api/agents/${agentId}/files/renamed.md`, {

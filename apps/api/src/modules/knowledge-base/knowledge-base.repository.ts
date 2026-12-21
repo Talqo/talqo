@@ -40,7 +40,7 @@ export async function listAll(): Promise<Array<{ agentId: string; name: string }
 }
 
 export async function insertWebsite(agentId: string, name: string): Promise<StoredWebsite> {
-	const [website] = await sql<StoredWebsiteRow[]>`
+	const [website] = await sql<Array<StoredWebsiteRow>>`
 		INSERT INTO agent_file (id, agent_id, name, kind, status)
 		VALUES (${crypto.randomUUID()}, ${agentId}, ${name}, 'website', 'pending')
 		RETURNING id, agent_id AS "agentId", name, created_at AS "createdAt", status, error`
@@ -48,15 +48,15 @@ export async function insertWebsite(agentId: string, name: string): Promise<Stor
 	return storedWebsite(website)
 }
 
-export async function listWebsites(agentId: string): Promise<StoredWebsite[]> {
-	const rows = await sql<StoredWebsiteRow[]>`
+export async function listWebsites(agentId: string): Promise<Array<StoredWebsite>> {
+	const rows = await sql<Array<StoredWebsiteRow>>`
 		SELECT id, agent_id AS "agentId", name, created_at AS "createdAt", status, error
 		FROM agent_file WHERE agent_id = ${agentId} AND kind = 'website' ORDER BY created_at, id`
 	return rows.map(storedWebsite)
 }
 
 export async function findWebsite(agentId: string, id: string): Promise<StoredWebsite | undefined> {
-	const rows = await sql<StoredWebsiteRow[]>`
+	const rows = await sql<Array<StoredWebsiteRow>>`
 		SELECT id, agent_id AS "agentId", name, created_at AS "createdAt", status, error
 		FROM agent_file WHERE agent_id = ${agentId} AND id = ${id} AND kind = 'website'`
 	const website = rows[0]

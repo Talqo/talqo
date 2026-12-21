@@ -233,7 +233,6 @@
 		"editProvider": "Upravit poskytovatele",
 		"editProviderNamed": "Upravit {{name}}",
 		"embeddingDescription": "Vyberte model pro vytváření embeddingů ze znalostních zdrojů.",
-		"embeddingSourceLabel": "Připojení pro embeddingy",
 		"embeddingTitle": "Embeddingy",
 		"fields": {
 			"accessKeyId": "ID přístupového klíče",

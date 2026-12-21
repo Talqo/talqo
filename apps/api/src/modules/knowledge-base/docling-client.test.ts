@@ -135,9 +135,8 @@ describe("Docling Serve chunking", () => {
 	})
 
 	it("cancels requests and the polling wait through the caller signal", async () => {
-		const controller = new AbortController()
+		const callerSignal = AbortSignal.timeout(20)
 		const signals: Array<AbortSignal | null> = []
-		setTimeout(() => controller.abort(), 20)
 
 		await expect(
 			chunkFile(
@@ -149,7 +148,7 @@ describe("Docling Serve chunking", () => {
 					if (String(input).endsWith("/async")) return Response.json({ task_id: "t1" })
 					return Response.json({ task_status: "pending" })
 				},
-				controller.signal,
+				callerSignal,
 			),
 		).rejects.toThrow()
 

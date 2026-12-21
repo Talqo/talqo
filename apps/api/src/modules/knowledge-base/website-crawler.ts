@@ -37,6 +37,10 @@ const MAX_DISCOVERED_PAGES = 5000
 const REQUEST_TIMEOUT_MS = 15_000
 export const WEBSITE_CRAWL_TIMEOUT_MS = 120_000
 const DEFAULT_PORTS: Record<string, string> = { "http:": "80", "https:": "443" }
+const NETWORK_FAMILIES = new Map<number, NetworkFamily>([
+	[NetworkFamily.IPv4, NetworkFamily.IPv4],
+	[NetworkFamily.IPv6, NetworkFamily.IPv6],
+])
 const REDIRECT_STATUSES = new Set<number>([
 	RedirectStatus.MovedPermanently,
 	RedirectStatus.Found,
@@ -161,10 +165,8 @@ async function defaultResolve(hostname: string): Promise<Array<ResolvedAddress>>
 			}
 			resolve(
 				found.flatMap(({ address, family }) => {
-					const networkFamily = [NetworkFamily.IPv4, NetworkFamily.IPv6].find(
-						(candidate) => (candidate as number) === family,
-					)
-					return networkFamily ? [{ address, family: networkFamily }] : []
+					const networkFamily = NETWORK_FAMILIES.get(family)
+					return networkFamily === undefined ? [] : [{ address, family: networkFamily }]
 				}),
 			)
 		})

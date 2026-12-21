@@ -223,7 +223,7 @@ function WebsiteRow(props: {
 }
 
 function WebsitesContent(props: {
-	websites: AgentWebsite[]
+	websites: Array<AgentWebsite>
 	canManage: boolean
 	isLoading: boolean
 	isError: boolean

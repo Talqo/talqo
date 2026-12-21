@@ -32,9 +32,9 @@ function xml(content: string): Response {
 type Reply = Response | ((url: URL) => Response | Promise<Response>)
 
 function fakeCrawler(routes: Record<string, Reply>, limits?: Partial<WebsiteCrawlerLimits>) {
-	const requests: string[] = []
-	const addresses: string[] = []
-	const timeouts: number[] = []
+	const requests: Array<string> = []
+	const addresses: Array<string> = []
+	const timeouts: Array<number> = []
 	const dependencies: WebsiteCrawlerDependencies = {
 		resolve: async () => [PUBLIC_ADDRESS],
 		fetchResource: async (url, address, timeoutMs) => {
@@ -54,7 +54,7 @@ function fakeCrawler(routes: Record<string, Reply>, limits?: Partial<WebsiteCraw
 	return { dependencies, requests, addresses, timeouts }
 }
 
-function paths(pages: Awaited<ReturnType<typeof crawlWebsite>>): string[] {
+function paths(pages: Awaited<ReturnType<typeof crawlWebsite>>): Array<string> {
 	return pages.map(({ url }) => {
 		const parsed = new URL(url)
 		return `${parsed.pathname}${parsed.search}`
@@ -689,7 +689,7 @@ describe("website network and response safety", () => {
 			server.listen(0, "127.0.0.1", resolve)
 		})
 		const address = server.address()
-		if (!address || typeof address === "string") throw new Error("Missing test server port")
+		if (address === null || typeof address === "string") throw new Error("Missing test server port")
 		try {
 			await expect(
 				crawlWebsite(`http://public-fixture.test:${address.port}/`, {
@@ -786,7 +786,7 @@ describe("website network and response safety", () => {
 	})
 
 	it("bounds per-request and overall time", async () => {
-		const perRequest = fakeCrawler({ "/": html() }, { requestTimeoutMs: 123, overallTimeoutMs: 1_000 })
+		const perRequest = fakeCrawler({ "/": html() }, { requestTimeoutMs: 123, overallTimeoutMs: 1000 })
 		await expect(crawlWebsite("https://example.test/", perRequest.dependencies)).resolves.toHaveLength(1)
 		expect(perRequest.timeouts).toEqual([123, 123])
 
@@ -831,14 +831,12 @@ describe("website network and response safety", () => {
 	})
 
 	it("aborts an in-flight body read through the caller signal", async () => {
-		const controller = new AbortController()
 		const stream = new ReadableStream<Uint8Array>({ pull: () => new Promise(() => {}) })
 		const { dependencies } = fakeCrawler(
 			{ "/": new Response(stream, { headers: { "Content-Type": "text/html" } }) },
 			{ overallTimeoutMs: 1000 },
 		)
-		dependencies.signal = controller.signal
-		setTimeout(() => controller.abort(), 20)
+		dependencies.signal = AbortSignal.timeout(20)
 
 		await expect(crawlWebsite("https://example.test/", dependencies)).rejects.toMatchObject({
 			reason: "website-unreachable",
@@ -847,7 +845,7 @@ describe("website network and response safety", () => {
 
 	it("rejects canonical URLs beyond the character cap", async () => {
 		const { dependencies } = fakeCrawler({
-			"/": html(`<a href="/${"a".repeat(2_048)}">too long</a>`),
+			"/": html(`<a href="/${"a".repeat(2048)}">too long</a>`),
 		})
 		await expect(crawlWebsite("https://example.test/", dependencies)).rejects.toMatchObject({
 			reason: "website-too-large",
