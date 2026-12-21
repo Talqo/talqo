@@ -24,6 +24,7 @@ let requests: Array<RecordedRequest>
 let evidenceFails: boolean
 let historyPageSize: number
 let hideHistory: boolean
+let failRetry: boolean
 let harness: ReturnType<typeof createTestHarness>
 
 function savedReport(overrides: Partial<Report> = {}): Report {
@@ -76,6 +77,7 @@ beforeEach(() => {
 	evidenceFails = false
 	historyPageSize = 20
 	hideHistory = false
+	failRetry = false
 	harness = createTestHarness({
 		fetch: (async (input, init) => {
 			const request = recordRequest(requests, input, init)
@@ -99,6 +101,7 @@ beforeEach(() => {
 						report.status === "running" ? { ...report, status: "cancelled", retryable: true } : report,
 					)
 				} else if (url.pathname.endsWith("/retry")) {
+					if (failRetry) return problem("provider-error", 500)
 					reports = [savedReport({ status: "running", stage: "extraction", retryable: false })]
 				} else throw new Error(`Unexpected mutation ${url.pathname}`)
 				return json({ report: reports[0] })
@@ -165,12 +168,18 @@ test.each(["ready", "failed", "cancelled"] as const)(
 			requests.filter(
 				(request) => new URL(request.url, "http://localhost").pathname === `/api/analysis/reports/${REPORT}`,
 			).length
+		const historyRequests = () =>
+			requests.filter(
+				(request) => new URL(request.url, "http://localhost").pathname === `/api/analysis/agents/${AGENT}/reports`,
+			).length
 		expect(selectedRequests()).toBe(1)
+		expect(historyRequests()).toBe(1)
 		await act(async () => {
 			await Bun.sleep(2200)
 		})
 		await settled()
 		expect(selectedRequests()).toBe(1)
+		expect(historyRequests()).toBe(1)
 	},
 )
 
@@ -265,6 +274,19 @@ test.each([
 		expect(harness.host.querySelectorAll("li")).toHaveLength(0)
 	},
 )
+test("clears an earlier failed action when a later action starts", async () => {
+	reports = [savedReport({ status: "incomplete", retryable: true })]
+	failRetry = true
+	await renderPage()
+	await act(async () => button(t("common.retry")).click())
+	await settled()
+	expect(harness.host.textContent).toContain(t("problems.provider-error"))
+	failRetry = false
+	await act(async () => button(t("analysis.run")).click())
+	await settled()
+	expect(harness.host.textContent).not.toContain(t("problems.provider-error"))
+	expect(harness.host.textContent).toContain(t("analysis.queued"))
+})
 test("starts an empty agent only on explicit request and displays queued progress", async () => {
 	reports = []
 	await renderPage()

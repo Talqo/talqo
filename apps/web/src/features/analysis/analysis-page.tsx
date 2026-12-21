@@ -32,6 +32,9 @@ type SearchProps = {
 }
 type RunActions = ReturnType<typeof useAnalysisRun>
 const REFRESH_INTERVAL_MS = 2000
+function reportHistoryRefetchInterval(query: { state: { data?: { data?: GetAnalysisReports200 } } }) {
+	return query.state.data?.data?.active ? REFRESH_INTERVAL_MS : false
+}
 const stageLabels = {
 	snapshot: "analysis.stageSnapshot",
 	extraction: "analysis.stageExtraction",
@@ -177,7 +180,7 @@ function ReportProgress({ report, canRun, actions }: { report: Report; canRun: b
 							disabled={actions.pending}
 							onClick={() => {
 								setConfirmingId(undefined)
-								actions.cancel.mutate({ reportId: report.id })
+								actions.cancelReport({ reportId: report.id })
 							}}
 						>
 							{t("analysis.confirmCancel")}
@@ -245,7 +248,7 @@ function NewAttemptNotice({
 			report={attempt}
 			canRun={canRun}
 			pending={actions.pending}
-			onRetry={() => actions.retry.mutate({ reportId: attempt.id, data: { requestId: crypto.randomUUID() } })}
+			onRetry={() => actions.retryReport({ reportId: attempt.id, data: { requestId: crypto.randomUUID() } })}
 		/>
 	)
 }
@@ -290,7 +293,7 @@ function ReportBody({
 				report={report}
 				canRun={canRun}
 				pending={actions.pending}
-				onRetry={() => actions.retry.mutate({ reportId: report.id, data: { requestId: crypto.randomUUID() } })}
+				onRetry={() => actions.retryReport({ reportId: report.id, data: { requestId: crypto.randomUUID() } })}
 			/>
 			{content}
 		</>
@@ -418,11 +421,11 @@ function useSelectedReport({
 	return { selectedId, selectedQuery, report }
 }
 function useReportHistory(agentId: string, page: number) {
-	const history = useGetAnalysisReports(agentId, { page }, { query: { refetchInterval: REFRESH_INTERVAL_MS } })
+	const history = useGetAnalysisReports(agentId, { page }, { query: { refetchInterval: reportHistoryRefetchInterval } })
 	const firstPage = useGetAnalysisReports(
 		agentId,
 		{ page: 1 },
-		{ query: { enabled: page > 1, refetchInterval: REFRESH_INTERVAL_MS } },
+		{ query: { enabled: page > 1, refetchInterval: reportHistoryRefetchInterval } },
 	)
 	const latestAttempt = (page > 1 ? firstPage.data?.data : history.data?.data)?.reports[0]
 	return { history, firstPage: page > 1 ? firstPage : undefined, latestAttempt }
@@ -496,10 +499,7 @@ function AgentAnalysis({
 		})
 	}
 	function run() {
-		actions.create.mutate(
-			{ agentId, data: { period, language, requestId: crypto.randomUUID() } },
-			{ onSuccess: reportCreated },
-		)
+		actions.createReport({ agentId, data: { period, language, requestId: crypto.randomUUID() } }, reportCreated)
 	}
 	const runButton = canRun ? (
 		<Button disabled={history.isPending || actions.pending || !!data?.active} onClick={run}>

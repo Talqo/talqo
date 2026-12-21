@@ -1,3 +1,10 @@
+import type {
+	CancelAnalysisReportMutationVariables,
+	createAnalysisReport,
+	CreateAnalysisReportMutationVariables,
+	RetryAnalysisReportMutationVariables,
+} from "@/api/generated/analysis/analysis"
+
 import {
 	getGetAnalysisItemsQueryKey,
 	getGetAnalysisReportQueryKey,
@@ -20,9 +27,24 @@ export function useAnalysisRun() {
 	const cancel = useCancelAnalysisReport({ mutation: { onSuccess: ({ data }) => refresh(data.report) } })
 	const retry = useRetryAnalysisReport({ mutation: { onSuccess: ({ data }) => refresh(data.report) } })
 	return {
-		create,
-		cancel,
-		retry,
+		createReport(
+			variables: CreateAnalysisReportMutationVariables,
+			onSuccess?: (result: Awaited<ReturnType<typeof createAnalysisReport>>) => void,
+		) {
+			cancel.reset()
+			retry.reset()
+			create.mutate(variables, { onSuccess })
+		},
+		cancelReport(variables: CancelAnalysisReportMutationVariables) {
+			create.reset()
+			retry.reset()
+			cancel.mutate(variables)
+		},
+		retryReport(variables: RetryAnalysisReportMutationVariables) {
+			create.reset()
+			cancel.reset()
+			retry.mutate(variables)
+		},
 		pending: create.isPending || cancel.isPending || retry.isPending,
 		error: create.error ?? cancel.error ?? retry.error,
 	}
