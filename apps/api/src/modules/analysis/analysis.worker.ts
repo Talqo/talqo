@@ -332,8 +332,9 @@ async function runStages(
 		generateAnalysisText(report, models.text, prompt, JSON.stringify(input), stage, signal)
 	summary.stage = "grouping"
 	await repository.setStage(job, summary.stage)
+	const remainingNeeds = await repository.extractedItems(report.id, "question")
 	const questions = await groupQuestions({
-		needs,
+		needs: remainingNeeds,
 		embeddings: await repository.needEmbeddings(report.id),
 		edges: (add) => repository.neighborEdges(job, add),
 		generate: generateReport,
