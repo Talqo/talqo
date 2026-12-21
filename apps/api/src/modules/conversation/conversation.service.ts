@@ -50,6 +50,7 @@ export type AnalysisSourceBatch = {
 const COMPLETED_PAIR_WIDTH = 2
 const FRESH_PROMPT_MESSAGE_COUNT = 2
 const MILLISECONDS_PER_SECOND = 1000
+const COUNTER_PRUNE_INTERVAL_MS = 5000
 const MAX_HISTORY_ACCEPT_ATTEMPTS = 3
 const OUTPUT_BATCH_SIZE = 1024
 const OUTPUT_FLUSH_MS = 100
@@ -757,6 +758,25 @@ async function findMatchingSession(
 
 export function createConversationService(dependencies: Dependencies) {
 	const poller = createGenerationPoller()
+	let lastCounterPrune = -Infinity
+	let pruningCounters: Promise<void> | undefined
+	async function pruneDailyCounters(): Promise<void> {
+		if (pruningCounters) {
+			await pruningCounters
+			return
+		}
+		if (performance.now() - lastCounterPrune < COUNTER_PRUNE_INTERVAL_MS) return
+		pruningCounters = (async () => {
+			await repository.pruneDailyCounters()
+			lastCounterPrune = performance.now()
+		})()
+		try {
+			await pruningCounters
+		} finally {
+			pruningCounters = undefined
+		}
+	}
+
 	async function run(
 		accepted: repository.AcceptedGenerationAttempt,
 		agent: agentService.Agent,
@@ -903,7 +923,7 @@ export function createConversationService(dependencies: Dependencies) {
 
 	return {
 		async send(input: SendInput, emit: (event: ChatEvent) => void = () => {}, annotate: Annotate = () => {}) {
-			await repository.pruneDailyCounters()
+			await pruneDailyCounters()
 			validateMessage(input)
 			annotate({ "chat.request_id": input.requestId })
 			const currentEmbed = await embedService.getEmbedByToken(input.embedToken)

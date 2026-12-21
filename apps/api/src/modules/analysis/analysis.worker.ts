@@ -384,7 +384,7 @@ function ownershipWatcher(job: Job) {
 			.then((owned) => {
 				if (!owned) controller.abort(new StaleAnalysisWorkerError())
 			})
-			.catch(() => controller.abort(new StaleAnalysisWorkerError()))
+			.catch(() => undefined)
 			.finally(() => {
 				checking = false
 			})

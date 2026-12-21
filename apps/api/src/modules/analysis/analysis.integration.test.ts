@@ -14,6 +14,7 @@ import { DEFAULT_WIDGET_APPEARANCE } from "@talqo/shared/widget-appearance"
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test"
 import { z } from "zod"
 
+import * as analysisRepository from "./analysis.repository.ts"
 import * as service from "./analysis.service.ts"
 
 const requestSchema = z.object({
@@ -324,6 +325,11 @@ async function retryToReady(reportId: string, actorId: string) {
 	await service.processNextReportInternal()
 	return service.getReport(reportId, actorId)
 }
+function apiPath(suffix: string, params: Record<string, string>) {
+	const route = app.routes.find((candidate) => candidate.method === "GET" && candidate.path.endsWith(suffix))
+	if (!route) throw new Error(`Missing route ending with ${suffix}`)
+	return Object.entries(params).reduce((path, [name, value]) => path.replace(`:${name}`, value), route.path)
+}
 
 describe("analysis reports", () => {
 	it("runs the real pipeline, counts distinct source chats, links evidence, and reuses completed extraction", async () => {
@@ -537,8 +543,8 @@ describe("analysis reports", () => {
 		await giveRole(outsider.id, ["conversations:read"], [otherAgent.id])
 		await expectConcealedResource(
 			outsider.id,
-			`/api/analysis/reports/${report.id}`,
-			`/api/analysis/reports/${crypto.randomUUID()}`,
+			apiPath("/reports/:reportId", { reportId: report.id }),
+			apiPath("/reports/:reportId", { reportId: crypto.randomUUID() }),
 		)
 	})
 	it("retries unfinished work against the saved snapshot and rejects incompatible configuration", async () => {
@@ -597,6 +603,24 @@ describe("analysis reports", () => {
 		]) {
 			const rows = await sql.unsafe(`SELECT count(*)::int AS count FROM ${table}`)
 			expect(rows[0]?.count).toBe(0)
+		}
+	})
+	it("keeps processing through a transient ownership check failure", async () => {
+		const fixture = await setup()
+		await fixture.chat("What is the shipping fee?")
+		fixture.external.setBlock(true)
+		const owned = spyOn(analysisRepository, "isOwned").mockRejectedValueOnce(new Error("Database unavailable"))
+		try {
+			const report = await service.createReport(fixture.input, fixture.actorId)
+			const running = service.processNextReportInternal()
+			await fixture.external.entered.promise
+			await Bun.sleep(1100)
+			fixture.external.setBlock(false)
+			fixture.external.release.resolve()
+			await running
+			expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({ status: "ready", revision: 1 })
+		} finally {
+			owned.mockRestore()
 		}
 	})
 	it("fences an interrupted worker and resumes its captured source with a new lease", async () => {

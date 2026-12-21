@@ -202,6 +202,8 @@ ALTER TABLE "generation_attempt" DROP COLUMN "estimated_input_tokens";--> statem
 ALTER TABLE "generation_attempt" DROP COLUMN "usage_input_tokens";--> statement-breakpoint
 ALTER TABLE "generation_attempt" DROP COLUMN "usage_output_tokens";--> statement-breakpoint
 ALTER TABLE "generation_attempt" DROP COLUMN "usage_recorded_at";--> statement-breakpoint
+ALTER TABLE "role_agent_permission" DROP CONSTRAINT "role_agent_permission_catalog";--> statement-breakpoint
+ALTER TABLE "role_agent_permission" ADD CONSTRAINT "role_agent_permission_catalog" CHECK ("role_agent_permission"."permission" in ('stats:read', 'conversations:read', 'analysis:run', 'agents:read', 'agents:manage', 'agents:delete'));--> statement-breakpoint
 ALTER TABLE "usage_record" ADD CONSTRAINT "usage_record_attribution_check" CHECK ((
 				("usage_record"."purpose" = 'chat' AND "usage_record"."agent_id" IS NOT NULL AND "usage_record"."conversation_id" IS NOT NULL AND "usage_record"."generation_attempt_id" IS NOT NULL AND "usage_record"."report_id" IS NULL AND "usage_record"."stage" IS NULL)
 				OR ("usage_record"."purpose" = 'analysis' AND "usage_record"."agent_id" IS NOT NULL AND "usage_record"."report_id" IS NOT NULL AND "usage_record"."stage" IS NOT NULL AND "usage_record"."conversation_id" IS NULL AND "usage_record"."generation_attempt_id" IS NULL)

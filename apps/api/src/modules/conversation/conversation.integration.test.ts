@@ -640,6 +640,33 @@ describe("structured tool history", () => {
 })
 
 describe("conversation lifecycle", () => {
+	it("throttles daily counter pruning across chat sends", async () => {
+		const { createdEmbed } = await fixture()
+		const prune = spyOn(repository, "pruneDailyCounters")
+		try {
+			const instance = service()
+			const first = await instance.service.send({
+				embedToken: createdEmbed.embedToken,
+				credential: CREDENTIAL_1,
+				requestId: REQUEST_1,
+				text: "first",
+				networkHash: "network-a",
+			})
+			await first.done
+			const second = await instance.service.send({
+				embedToken: createdEmbed.embedToken,
+				credential: CREDENTIAL_1,
+				requestId: REQUEST_2,
+				text: "second",
+				networkHash: "network-a",
+			})
+			await second.done
+			expect(prune).toHaveBeenCalledTimes(1)
+		} finally {
+			prune.mockRestore()
+		}
+	})
+
 	it("retains partial output and provider attribution when a stream fails", async () => {
 		const { createdEmbed } = await fixture()
 		const instance = customService(async function* () {
