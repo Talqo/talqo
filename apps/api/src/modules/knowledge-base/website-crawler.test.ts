@@ -787,6 +787,7 @@ describe("website network and response safety", () => {
 
 	it("bounds per-request and overall time", async () => {
 		const perRequest = fakeCrawler({ "/": html() }, { requestTimeoutMs: 123, overallTimeoutMs: 1000 })
+		perRequest.dependencies.now = () => 0
 		await expect(crawlWebsite("https://example.test/", perRequest.dependencies)).resolves.toHaveLength(1)
 		expect(perRequest.timeouts).toEqual([123, 123])
 
