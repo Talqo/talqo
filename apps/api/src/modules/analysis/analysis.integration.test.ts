@@ -706,7 +706,7 @@ describe("analysis reports", () => {
 		const report = await service.createReport(fixture.input, fixture.actorId)
 		await sql`UPDATE analysis_report SET status='running',lease_token=${crypto.randomUUID()} WHERE id=${report.id}`
 		await sql`INSERT INTO analysis_source(id,report_id,conversation_id,reference_id,fingerprint)
-			SELECT ${crypto.randomUUID()},${report.id},id,reference_id,'interrupted' FROM conversation WHERE agent_id=${fixture.createdAgent.id}`
+			SELECT gen_random_uuid()::text,${report.id},id,reference_id,'interrupted' FROM conversation WHERE agent_id=${fixture.createdAgent.id}`
 		await service.processNextReportInternal()
 		expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({
 			status: "failed",
@@ -880,7 +880,7 @@ describe("analysis reports", () => {
 		const report = await service.createReport(fixture.input, fixture.actorId)
 		await sql`UPDATE analysis_report SET snapshot_ready=true WHERE id=${report.id}`
 		await sql`INSERT INTO analysis_source(id,report_id,conversation_id,reference_id,fingerprint)
-			SELECT ${crypto.randomUUID()},${report.id},id,reference_id,'lost-ownership' FROM conversation
+			SELECT gen_random_uuid()::text,${report.id},id,reference_id,'lost-ownership' FROM conversation
 			WHERE agent_id=${fixture.createdAgent.id}`
 		const loseOwnership = spyOn(analysisRepository, "setStage").mockRejectedValue(new StaleAnalysisWorkerError())
 		let current: Awaited<ReturnType<typeof service.getReport>> | undefined
