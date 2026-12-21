@@ -17,7 +17,18 @@ export function useMobileNavigation() {
 
 	useEffect(() => {
 		if (!open) return undefined
-		panelRef.current?.querySelector<HTMLElement>("a, button")?.focus()
+		// Links arrive asynchronously; focus the first one when it appears, never the footer controls.
+		let focused = false
+		const focusFirstLink = () => {
+			if (focused) return
+			const link = panelRef.current?.querySelector<HTMLElement>("nav a")
+			if (!link) return
+			focused = true
+			link.focus()
+		}
+		focusFirstLink()
+		const observer = new MutationObserver(focusFirstLink)
+		if (panelRef.current) observer.observe(panelRef.current, { childList: true, subtree: true })
 
 		function onKeyDown(event: KeyboardEvent) {
 			if (event.key !== "Escape") return
@@ -33,6 +44,7 @@ export function useMobileNavigation() {
 		document.addEventListener("keydown", onKeyDown)
 		document.addEventListener("pointerdown", onPointerDown)
 		return () => {
+			observer.disconnect()
 			document.removeEventListener("keydown", onKeyDown)
 			document.removeEventListener("pointerdown", onPointerDown)
 		}
