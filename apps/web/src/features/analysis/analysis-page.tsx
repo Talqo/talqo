@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/page-header"
 import { PagePagination } from "@/components/page-pagination"
 import { ProblemAlert } from "@/components/problem-alert"
 import { ProviderNoticeBanner } from "@/features/ai-configuration/provider-notice-banner"
+import { AccessDenied } from "@/features/permissions/components/access-denied"
 import { AgentFilter } from "@/features/statistics/components/agent-filter"
 import { RangeFilter } from "@/features/statistics/components/range-filter"
 import { agentLineColor } from "@/features/statistics/components/stats-charts"
@@ -340,7 +341,14 @@ function SelectedReport({
 export function AnalysisPage({ search, onSearchChange }: SearchProps) {
 	const { t } = useTranslation()
 	const agentQuery = useListAgents()
-	const agents = agentQuery.data?.data.agents.filter((agent) => agent.permissions.includes("conversations:read")) ?? []
+	const allAgents = agentQuery.data?.data.agents ?? []
+	const agents = allAgents.filter((agent) => agent.permissions.includes("conversations:read"))
+	const requestedAgent = search.agent ? allAgents.find((item) => item.id === search.agent) : undefined
+	const accessDenied =
+		agentQuery.isSuccess &&
+		(search.agent !== undefined
+			? requestedAgent?.permissions.includes("conversations:read") !== true
+			: allAgents.length > 0 && agents.length === 0)
 	const agent = search.agent ? agents.find((item) => item.id === search.agent) : agents[0]
 	const agentId = agent?.id
 	const canRun = agent?.permissions.includes("analysis:run") ?? false
@@ -359,10 +367,12 @@ export function AnalysisPage({ search, onSearchChange }: SearchProps) {
 	return (
 		<div className="space-y-6">
 			<PageHeader title={t("analysis.heading")} />
-			{(agentQuery.isPending || !agentId) && filters}
+			{(agentQuery.isPending || (!agentId && !accessDenied)) && filters}
 			<ProblemAlert error={agentQuery.error} onRetry={() => void agentQuery.refetch()} />
 			{agentQuery.isPending ? (
 				<Skeleton className="h-40 w-full" />
+			) : accessDenied ? (
+				<AccessDenied />
 			) : !agentId ? (
 				<EmptyState
 					icon={ChartNoAxesCombined}

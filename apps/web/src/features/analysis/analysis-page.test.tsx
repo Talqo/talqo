@@ -359,10 +359,11 @@ test("does not stack a newer failure onto an older failed report", async () => {
 	expect(harness.host.textContent).toContain(t("analysis.stageExtraction"))
 	expect(harness.host.textContent).not.toContain(t("analysis.failed"))
 })
-test("does not fetch reports for an agent the operator cannot read", async () => {
+test("renders access denied without fetching reports for an agent the operator cannot read", async () => {
 	permissions = []
 	await renderPage({ agent: AGENT })
-	expect(harness.host.textContent).toContain(t("analysis.chooseAgent"))
+	expect(harness.host.textContent).toContain(t("permissions.accessDeniedTitle"))
+	expect(harness.host.textContent).not.toContain(t("analysis.chooseAgent"))
 	expect(requests.filter((request) => request.url.startsWith("/api/analysis/"))).toHaveLength(0)
 })
 
