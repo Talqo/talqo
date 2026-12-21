@@ -17,7 +17,7 @@ import { EmptyState } from "@talqo/ui/components/empty-state"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@talqo/ui/components/select"
 import { Skeleton } from "@talqo/ui/components/skeleton"
 import { ChartNoAxesCombined } from "lucide-react"
-import { type ReactNode, useEffect, useRef } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { AnalysisSearch } from "./analysis-search"
@@ -160,20 +160,41 @@ function ReportHistory({
 }
 function ReportProgress({ report, canRun, actions }: { report: Report; canRun: boolean; actions: RunActions }) {
 	const { t } = useTranslation()
+	const [confirmingId, setConfirmingId] = useState<string>()
+	const confirming = confirmingId === report.id
 	return (
 		<AnalysisNotice>
-			<span>
-				{report.status === "queued" ? t("analysis.queued") : t(stageLabels[report.stage])} {t("analysis.mayLeave")}
-			</span>
-			{canRun && (
-				<Button
-					variant="outline"
-					size="sm"
-					disabled={actions.pending}
-					onClick={() => actions.cancel.mutate({ reportId: report.id })}
-				>
-					{t("analysis.cancel")}
-				</Button>
+			{confirming ? (
+				<>
+					<span>{t("analysis.cancelConfirm")}</span>
+					<div className="flex items-center gap-2">
+						<Button variant="outline" size="sm" disabled={actions.pending} onClick={() => setConfirmingId(undefined)}>
+							{t("analysis.keepRunning")}
+						</Button>
+						<Button
+							variant="destructive"
+							size="sm"
+							disabled={actions.pending}
+							onClick={() => {
+								setConfirmingId(undefined)
+								actions.cancel.mutate({ reportId: report.id })
+							}}
+						>
+							{t("analysis.confirmCancel")}
+						</Button>
+					</div>
+				</>
+			) : (
+				<>
+					<span>
+						{report.status === "queued" ? t("analysis.queued") : t(stageLabels[report.stage])} {t("analysis.mayLeave")}
+					</span>
+					{canRun && (
+						<Button variant="outline" size="sm" disabled={actions.pending} onClick={() => setConfirmingId(report.id)}>
+							{t("analysis.cancel")}
+						</Button>
+					)}
+				</>
 			)}
 		</AnalysisNotice>
 	)
