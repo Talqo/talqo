@@ -142,6 +142,7 @@ test("lets agent managers open agent pages before any agents exist", async () =>
 		t("nav.dashboard"),
 		t("nav.agents"),
 		t("nav.conversations"),
+		t("nav.analysis"),
 		t("nav.account"),
 	])
 	expect(rendered.host.querySelector("h1")?.textContent).toBe(t("agents.heading"))
