@@ -366,6 +366,13 @@ test("renders access denied without fetching reports for an agent the operator c
 	expect(harness.host.textContent).not.toContain(t("analysis.chooseAgent"))
 	expect(requests.filter((request) => request.url.startsWith("/api/analysis/"))).toHaveLength(0)
 })
+test("shows the agent chooser for an unknown agent URL instead of access denied", async () => {
+	await renderPage({ agent: "33333333-3333-4333-8333-333333333333" })
+	expect(harness.host.textContent).toContain(t("analysis.chooseAgent"))
+	expect(harness.host.textContent).not.toContain(t("permissions.accessDeniedTitle"))
+	expect(harness.host.querySelector(`[aria-label="${t("dashboard.agentLabel")}"]`)).not.toBeNull()
+	expect(requests.filter((request) => request.url.startsWith("/api/analysis/"))).toHaveLength(0)
+})
 
 async function refreshHistory() {
 	await act(async () => {

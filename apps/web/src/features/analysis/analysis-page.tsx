@@ -344,10 +344,9 @@ type AgentList = ListAgents200["agents"]
 function resolveAgentAccess(allAgents: AgentList, requestedId: string | undefined) {
 	const readable = allAgents.filter((agent) => agent.permissions.includes("conversations:read"))
 	const requested = requestedId ? allAgents.find((agent) => agent.id === requestedId) : undefined
-	const denied =
-		requestedId !== undefined
-			? requested?.permissions.includes("conversations:read") !== true
-			: allAgents.length > 0 && readable.length === 0
+	const denied = requested
+		? !requested.permissions.includes("conversations:read")
+		: allAgents.length > 0 && readable.length === 0
 	return {
 		readable,
 		agent: requestedId ? readable.find((agent) => agent.id === requestedId) : readable[0],
