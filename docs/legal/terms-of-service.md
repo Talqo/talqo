@@ -4,7 +4,7 @@ _Last updated: [DATE]_
 
 ## 1. Who we are and what these Terms cover
 
-1.1 These Terms of Service ("Terms") are a contract between you and Bc. Filip Krása, a sole trader with business ID (IČO) 30262313, with registered place of business at Domašov 452, 790 01 Bělá pod Pradědem, Czech Republic ("Talqo", "we", "us"). Contact: [Q-2: support@talqo.chat].
+1.1 These Terms of Service ("Terms") are a contract between you and Bc. Filip Krása, a sole trader with business ID (IČO) 30262313, with registered place of business at Domašov 452, 790 01 Bělá pod Pradědem, Czech Republic ("Talqo", "we", "us"). Contact: [support@talqo.chat](mailto:support@talqo.chat).
 
 1.2 These Terms govern your use of the hosted Talqo service at talqo.chat, including the website, documentation, dashboard, chat widget, SDK endpoints, and API that we operate (the "Service").
 
@@ -38,7 +38,7 @@ The [Privacy Policy](privacy-policy.md) describes how we handle personal data as
 
 4.1 You must provide accurate registration and billing information and keep it up to date.
 
-4.2 You are responsible for keeping your credentials confidential and for all activity in your Account, including activity of users you invite and the permissions you give them. Tell us promptly at [Q-2] if you suspect unauthorized access.
+4.2 You are responsible for keeping your credentials confidential and for all activity in your Account, including activity of users you invite and the permissions you give them. Tell us promptly at [support@talqo.chat](mailto:support@talqo.chat) if you suspect unauthorized access.
 
 ## 5. The Service
 
@@ -130,15 +130,15 @@ AI models make mistakes. Output may be inaccurate, incomplete, out of date, or i
 
 ## 12. Reporting illegal content
 
-12.1 Anyone can report content on the Service they believe to be illegal to [Q-2]. The report should explain why the content is illegal, where it is (for example the website and conversation), and who is reporting it.
+12.1 Anyone can report content on the Service they believe to be illegal to [support@talqo.chat](mailto:support@talqo.chat). The report should explain why the content is illegal, where it is (for example the website and conversation), and who is reporting it.
 
 12.2 We review reports diligently and may remove or disable access to content or suspend an Account. If we restrict your content, we will tell you why and how to object, unless the law prevents us. You may object by replying to that notice. We will review your objection and inform you of the result.
 
-12.3 Our single point of contact for authorities and users under the EU Digital Services Act is [Q-2]. We communicate in English and Czech.
+12.3 Our single point of contact for authorities and users under the EU Digital Services Act is [support@talqo.chat](mailto:support@talqo.chat). We communicate in English and Czech.
 
 ## 13. Availability and support
 
-We aim to keep the Service available and secure, but we do not guarantee uninterrupted availability and do not offer a service level agreement. We may perform maintenance, and we will announce planned maintenance in advance where practical. Support is provided by e-mail at [Q-2] on business days.
+We aim to keep the Service available and secure, but we do not guarantee uninterrupted availability and do not offer a service level agreement. We may perform maintenance, and we will announce planned maintenance in advance where practical. Support is provided by e-mail at [support@talqo.chat](mailto:support@talqo.chat) on business days.
 
 ## 14. Term, suspension, and termination
 
@@ -187,4 +187,4 @@ These Terms are governed by Czech law, excluding the UN Convention on Contracts 
 
 21.2 We may transfer these Terms to a successor operating the Service, and we will give you notice of the transfer. You may terminate if you do not agree. You may not transfer these Terms without our consent.
 
-21.3 We send notices to the e-mail address associated with your Account or show them in the dashboard. Notices to us must be sent to [Q-2].
+21.3 We send notices to the e-mail address associated with your Account or show them in the dashboard. Notices to us must be sent to [support@talqo.chat](mailto:support@talqo.chat).

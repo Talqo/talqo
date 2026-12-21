@@ -14,7 +14,7 @@ Zdrojový kód landing page není v tomto repu.
 |---|---|---|---|
 | Identifikace provozovatele | Patička | **Hned** | § 435 NOZ: podnikatel uvádí na svých webových stránkách jméno, IČO a sídlo |
 | Odkazy Terms of Service, Privacy Policy, Data Processing Addendum | Patička | Po zveřejnění dokumentů | Informační povinnost (čl. 13 GDPR), dohledatelnost |
-| Kontaktní e-mail [Q-2] | Patička | Po rozhodnutí Q-2 | Kontaktní místo podle DSA, žádosti podle GDPR |
+| Kontaktní e-mail `support@talqo.chat` | Patička | Hned | Kontaktní místo podle DSA, žádosti podle GDPR |
 | Odkaz na licenci pro self-hosting | U odkazu „Provoz na vlastním serveru“ nebo v patičce | Hned | Self-hosting se řídí jen [LICENSE.md](../../LICENSE.md) |
 
 Texty identifikace:

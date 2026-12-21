@@ -6,7 +6,7 @@ _Last updated: [DATE]_
 
 The controller of the personal data described in this policy is Bc. Filip Krása, a sole trader with business ID (IČO) 30262313, with registered place of business at Domašov 452, 790 01 Bělá pod Pradědem, Czech Republic ("Talqo", "we", "us").
 
-For any privacy question or request, contact [Q-2: privacy@talqo.chat]. We are not required to appoint a data protection officer.
+For any privacy question or request, contact [support@talqo.chat](mailto:support@talqo.chat). We are not required to appoint a data protection officer.
 
 ## 2. Which data this policy covers
 
@@ -49,7 +49,8 @@ We share personal data only with service providers that process it on our instru
 | Contabo GmbH | Servers, database, backups | European Union (Germany) | Not needed (EU) |
 | Cloudflare, Inc. | Network security and content delivery for talqo.chat and its subdomains | Global network; company in the USA | EU-US Data Privacy Framework, standard contractual clauses |
 | [Q-4: AI provider] | Generating responses of the assistant on talqo.chat | [Q-4] | [Q-4] |
-| [Q-3: e-mail provider] | Sending service e-mails | [Q-3] | [Q-3] |
+| Zoho Corporation B.V. | E-mail for support and privacy requests | European Union (Netherlands, Ireland) | Not needed (EU); access by Zoho group companies outside the EU under standard contractual clauses |
+| [Q-3: e-mail provider] | Sending automated service e-mails | [Q-3] | [Q-3] |
 | [Q-5: payment processor] | Processing payments | [Q-5] | [Q-5] |
 
 We may also disclose data to authorities when the law requires it, or to protect our rights in legal proceedings.
@@ -74,7 +75,7 @@ Under the GDPR, you have the right to:
 - object to processing based on legitimate interest;
 - withdraw consent at any time, without affecting earlier processing.
 
-Contact [Q-2] to exercise these rights. You can delete your own user account in the dashboard. We reply within one month. We may ask you to verify your identity.
+Contact [support@talqo.chat](mailto:support@talqo.chat) to exercise these rights. You can delete your own user account in the dashboard. We reply within one month. We may ask you to verify your identity.
 
 You may also lodge a complaint with a supervisory authority. In the Czech Republic, this is the Office for Personal Data Protection (Úřad pro ochranu osobních údajů, [www.uoou.gov.cz](https://www.uoou.gov.cz)).
 

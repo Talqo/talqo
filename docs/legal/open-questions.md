@@ -14,6 +14,7 @@ Dokumenty nejsou právní rada. Před spuštěním placené služby je nechte zk
 - **Model:** sdílená multi-tenant instance se samoregistrací; placené (paušál a/nebo přirážka k tokenům u našich modelů); zákazník může použít i vlastní API klíč (BYOK).
 - **Hosting:** Contabo GmbH, region EU (Německo).
 - **Cloudflare:** proxy a CDN. Dnes jde přes Cloudflare nejen `www.talqo.chat`, ale i `preview.talqo.chat` (dashboard, widget, API) a `docs.talqo.chat` (ověřeno hlavičkami `Server: cloudflare` a `CF-RAY`). Cloudflare ukončuje HTTPS a obsah chatů tak prochází jeho pamětí, proto je v DPA veden jako subdodavatel.
+- **Kontakt:** jediná adresa `support@talqo.chat` pro podporu, GDPR žádosti, DPA, incidenty a nahlášení nelegálního obsahu (DSA). Pošta domény běží přes Zoho Mail EU (MX `mx.zoho.eu`, ověřeno 21. 12. 2026), Zoho je proto v Privacy Policy mezi příjemci. **Před zveřejněním ověřte testovacím e-mailem, že schránka existuje a někdo ji čte.** Vyžádejte si od Zoho DPA (podle jejich GDPR stránky e-mailem na legal@zohocorp.com s uvedením EU datacentra).
 - **Analytika:** žádná. Landing page nenastavuje cookies ani nenačítá analytické skripty (ověřeno 10. 12. 2026). Cloudflare může nastavit bezpečnostní cookies (`__cf_bm`), které jsou nezbytné.
 - **Marketingové e-maily:** zatím žádné.
 - **Statistiky:** ano, jen agregované a de-identifikované (počty tokenů, chybovost, latence). Obsah konverzací se nikdy nepoužívá k tréninku.
@@ -25,21 +26,12 @@ Dokumenty nejsou právní rada. Před spuštěním placené služby je nechte zk
 
 ## Otevřené otázky
 
-### Q-2 Kontaktní e-maily
-
-Landing page dnes používá `preview@talqo.chat`. Navrhuji:
-
-- `privacy@talqo.chat` – GDPR žádosti, DPA, incidenty
-- `support@talqo.chat` – podpora, nahlášení nelegálního obsahu (DSA)
-
-Jedna adresa pro všechno je taky v pořádku; hlavně ať je reálně čtená.
-
 ### Q-3 Hosting – zbývající kroky a e-mail provider
 
 - **Uzavřít DPA s Contabo.** Neuzavírá se automaticky: Customer Panel → DPA → „Create new Data Processing Agreement“. Podle obchodních podmínek Contabo do té doby předpokládá, že nezpracováváme osobní údaje třetích osob.
 - **Ověřit skutečnou lokalitu serveru v panelu.** Stránka lokací uvádí pět datacenter v Německu pod volbou „European Union“, ale novější blog Contabo uvádí jako EU hub Lauterbourg (Francie). Obojí je EU; do dokumentů patří skutečná země.
 - **Cloudflare DPA.** Je součástí jejich self-serve podmínek; ověřit, že se vztahuje na náš plán.
-- **E-mail provider** pro transakční e-maily (ověření e-mailu, reset hesla, faktury), až bude potřeba.
+- **E-mail provider** pro automatické e-maily z aplikace (ověření e-mailu, reset hesla, faktury), až bude potřeba. Může to být i Zoho (ZeptoMail), pak stačí jeden DPA.
 
 ### Q-4 AI provider pro „naše“ modely
 
