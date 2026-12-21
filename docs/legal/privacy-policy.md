@@ -22,7 +22,7 @@ It does **not** cover:
 | Activity | Data | Purpose and legal basis (GDPR Art. 6(1)) | Retention |
 |---|---|---|---|
 | Visiting talqo.chat and documentation | IP address, browser user agent, requested URL, time | Delivering the website, security, and abuse prevention; legitimate interest (f) | [Q-9: 30 days] |
-| Chatting with the assistant on talqo.chat | Your messages and the assistant's responses, the path of the page you were on, and a keyed one-way hash of your IP address | Answering your questions about Talqo; legitimate interest (f) | [Q-14: 90 days] |
+| Chatting with the assistant on talqo.chat | Your messages and the assistant's responses, the path of the page you were on, and a keyed one-way hash of your IP address | Answering your questions about Talqo, and reading conversations to improve the assistant's answers and our product; legitimate interest (f) | [Q-14: 90 days] |
 | Your account | Name or username, e-mail address, password hash, role and permissions, invitations, record of accepting the Terms | Providing the Service; contract (b) | While your Account exists, then 30 days (section 14.5 of the [Terms](terms-of-service.md)) |
 | Signed-in sessions | Hashed session token, IP address, browser user agent, creation and expiry time | Keeping you signed in and detecting account misuse; contract (b), legitimate interest (f) | Until you sign out or the session expires (7 days) |
 | Billing | Name or company name, business and VAT ID, billing address, invoices, payment status. Card details are handled by our payment processor and never stored by us. | Billing; contract (b) and legal obligation (c) under Czech tax and accounting law | As long as tax and accounting law requires, up to 10 years |

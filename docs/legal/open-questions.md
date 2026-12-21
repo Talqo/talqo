@@ -17,6 +17,7 @@ Dokumenty nejsou právní rada. Před spuštěním placené služby je nechte zk
 - **Analytika:** žádná. Landing page nenastavuje cookies ani nenačítá analytické skripty (ověřeno 10. 12. 2026). Cloudflare může nastavit bezpečnostní cookies (`__cf_bm`), které jsou nezbytné.
 - **Marketingové e-maily:** zatím žádné.
 - **Statistiky:** ano, jen agregované a de-identifikované (počty tokenů, chybovost, latence). Obsah konverzací se nikdy nepoužívá k tréninku.
+- **Konverzace z naší landing page:** čteme je kvůli zlepšování asistenta a produktu (oprávněný zájem). Návštěvník nic nepodepisuje ani neodsouhlasuje; stačí upozornění přímo v chatu (AI, doba uchování, odkaz na Privacy Policy) – viz implementační mezery.
 - **Přístup k datům zákazníků:** když zákazník požádá o pomoc, smíme se podívat na jeho agenty, konfiguraci a konverzace. Jinak jen kvůli bezpečnosti nebo ze zákona.
 - **Retence konverzací zákazníků:** do smazání operátorem; po ukončení účtu 30 dní na export, pak smazání, ze záloh do dalších 30 dní.
 - **AI disclosure:** widget musí konverzaci viditelně označit jako AI (viz implementační mezery).
@@ -94,7 +95,7 @@ Tyto body je nutné vyřešit před spuštěním placené služby, jinak dokumen
 5. **Automatické smazání tenanta** 30 dní po ukončení účtu a odpovídající rotace záloh.
 6. **Retence konverzací na landing page** podle Q-14 – mazací job.
 7. **Čištění expirovaných session.** Mažou se jen příležitostně, když se na ně narazí při čtení (`identity.service.ts`). Session bez dalšího přístupu tak zůstane v DB i s IP adresou a user agentem.
-8. **AI štítek ve widgetu.** Výchozí titulek je „AI Chat“, ale operátor ho může přepsat. AI Act (čl. 50, účinný od 2. 8. 2026) vyžaduje, aby lidé věděli, že mluví s AI. ToS §7.3 slibuje, že widget konverzaci označí – potřeba nevypnutelný štítek nebo úvodní větu.
+8. **AI štítek ve widgetu.** Výchozí titulek je „AI Chat“, ale operátor ho může přepsat. AI Act (čl. 50, účinný od 2. 8. 2026) vyžaduje, aby lidé věděli, že mluví s AI. ToS §7.3 slibuje, že widget konverzaci označí – potřeba nevypnutelný štítek nebo úvodní větu. Spolu s tím volitelný odkaz na zásady ochrany osobních údajů webu (nastavení vzhledu embedu), aby návštěvník dostal informace podle čl. 13 GDPR už v chatu. Na naší landing page dnes widget s titulkem „Talqo“ neříká nic o AI ani o ukládání.
 9. **SSRF na sdílené instanci.** OpenAI-compatible provider povoluje privátní a loopback adresy (viz `ai-provider-configuration.mdx`). Na multi-tenant hostingu by kterýkoli zákazník s oprávněním „Configure AI“ mohl z našeho serveru volat interní síť. Totéž platí pro MCP servery.
 10. **Odkazy na dokumenty v UI.** Patička webu, registrace, dashboard.
 
