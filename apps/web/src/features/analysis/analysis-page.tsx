@@ -368,6 +368,7 @@ export function AnalysisPage({ search, onSearchChange }: SearchProps) {
 	else if (agentId)
 		content = (
 			<AgentAnalysis
+				key={agentId}
 				agentId={agentId}
 				canRun={canRun}
 				filters={filters}

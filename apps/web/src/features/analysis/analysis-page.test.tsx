@@ -2,7 +2,7 @@ import type { GetAnalysisReport200 } from "@/api/generated/models/analysis/getAn
 
 import { json, problem, type RecordedRequest, recordRequest } from "@/testing/api-responses"
 import { act, createTestHarness, settle } from "@/testing/component-harness"
-import { findButton } from "@/testing/dom"
+import { click, findButton, findCombobox } from "@/testing/dom"
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { z } from "zod"
 
@@ -17,6 +17,7 @@ const { t } = await import("i18next")
 
 type Report = GetAnalysisReport200["report"]
 const AGENT = "11111111-1111-4111-8111-111111111111"
+const OTHER_AGENT = "44444444-4444-4444-8444-444444444444"
 const REPORT = "22222222-2222-4222-8222-222222222222"
 let reports: Array<Report>
 let permissions: Array<string>
@@ -25,6 +26,7 @@ let evidenceFails: boolean
 let historyPageSize: number
 let hideHistory: boolean
 let failRetry: boolean
+let questionTotal: number
 let harness: ReturnType<typeof createTestHarness>
 
 function savedReport(overrides: Partial<Report> = {}): Report {
@@ -78,11 +80,18 @@ beforeEach(() => {
 	historyPageSize = 20
 	hideHistory = false
 	failRetry = false
+	questionTotal = 1
 	harness = createTestHarness({
 		fetch: (async (input, init) => {
 			const request = recordRequest(requests, input, init)
 			const url = new URL(request.url, "http://localhost")
-			if (url.pathname === "/api/agents") return json({ agents: [{ id: AGENT, name: "Shop", permissions }] })
+			if (url.pathname === "/api/agents")
+				return json({
+					agents: [
+						{ id: AGENT, name: "Shop", permissions },
+						{ id: OTHER_AGENT, name: "Support", permissions: ["conversations:read", "analysis:run"] },
+					],
+				})
 			if (url.pathname === "/api/me/permissions") return json({ permissions: [], agentPermissions: [] })
 			if (request.method === "POST") {
 				if (url.pathname.endsWith("/reports")) {
@@ -130,22 +139,29 @@ beforeEach(() => {
 			}
 			if (url.pathname.endsWith("/items")) {
 				const kind = url.searchParams.get("kind")
+				const page = Number(url.searchParams.get("page") ?? 1)
+				const pageSize = 20
+				const total = kind === "question" ? questionTotal : 1
+				const pages = Math.max(1, Math.ceil(total / pageSize))
 				const report = reports.find((item) => url.pathname.includes(item.id))
 				return json({
-					page: 1,
-					pageSize: 20,
-					total: 1,
-					items: [
-						{
-							id: `${kind}-one`,
-							kind,
-							title: kind === "finding" ? "Shipping price unanswered" : "What does shipping cost?",
-							category: kind === "finding" ? "no_answer" : null,
-							explanation: "The reply only gave delivery timing.",
-							advice: kind === "finding" ? "Check the published shipping prices." : "",
-							chatCount: report && report.revision > 1 ? 5 : 3,
-						},
-					],
+					page,
+					pageSize,
+					total,
+					items:
+						page > pages
+							? []
+							: [
+									{
+										id: `${kind}-one`,
+										kind,
+										title: kind === "finding" ? "Shipping price unanswered" : "What does shipping cost?",
+										category: kind === "finding" ? "no_answer" : null,
+										explanation: "The reply only gave delivery timing.",
+										advice: kind === "finding" ? "Check the published shipping prices." : "",
+										chatCount: report && report.revision > 1 ? 5 : 3,
+									},
+								],
 				})
 			}
 			const report = reports.find((item) => url.pathname.endsWith(`/${item.id}`))
@@ -372,6 +388,47 @@ test("shows the agent chooser for an unknown agent URL instead of access denied"
 	expect(harness.host.textContent).not.toContain(t("permissions.accessDeniedTitle"))
 	expect(harness.host.querySelector(`[aria-label="${t("dashboard.agentLabel")}"]`)).not.toBeNull()
 	expect(requests.filter((request) => request.url.startsWith("/api/analysis/"))).toHaveLength(0)
+})
+test("clears an action error after switching to another agent", async () => {
+	reports = [savedReport({ status: "incomplete", retryable: true })]
+	failRetry = true
+	await renderPage({ agent: AGENT, report: REPORT })
+	await act(async () => button(t("common.retry")).click())
+	await settled()
+	expect(harness.host.textContent).toContain(t("problems.provider-error"))
+	await click(findCombobox(t("dashboard.agentLabel"), harness.host))
+	const support = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+		(option) => option.textContent?.trim() === "Support",
+	)
+	if (!support) throw new Error("Support option not rendered")
+	await click(support)
+	await settled()
+	expect(harness.host.textContent).toContain("Support")
+	expect(harness.host.textContent).not.toContain(t("problems.provider-error"))
+})
+test("clamps an out-of-range question page when a report revision shrinks", async () => {
+	questionTotal = 100
+	reports = [savedReport({ revision: 2 })]
+	await renderPage({ agent: AGENT, report: REPORT, questionsPage: 5 })
+	expect(harness.host.textContent).toContain(t("conversations.pageOf", { page: 5, pages: 5 }))
+	expect(harness.host.textContent).toContain("What does shipping cost?")
+	questionTotal = 1
+	reports = [savedReport({ revision: 3 })]
+	await refreshHistory()
+	await settled()
+	expect(
+		requests.some((request) => {
+			const url = new URL(request.url, "http://localhost")
+			return (
+				url.pathname === `/api/analysis/reports/${REPORT}/items` &&
+				url.searchParams.get("kind") === "question" &&
+				url.searchParams.get("page") === "1"
+			)
+		}),
+	).toBe(true)
+	expect(harness.host.textContent).not.toContain("Page 5")
+	expect(harness.host.textContent).not.toContain(t("analysis.pageEmpty"))
+	expect(harness.host.textContent).toContain("What does shipping cost?")
 })
 
 async function refreshHistory() {

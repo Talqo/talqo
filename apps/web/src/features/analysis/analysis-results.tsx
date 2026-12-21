@@ -263,6 +263,9 @@ export function AnalysisResults({
 	)
 	const data = query.data?.data
 	const pageCount = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 1)))
+	useEffect(() => {
+		if (data && page > pageCount) onPageChange(pageCount)
+	}, [data, onPageChange, page, pageCount])
 	function goToPage(next: number) {
 		onPageChange(next)
 		heading.current?.focus()
