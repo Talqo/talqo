@@ -16,22 +16,22 @@
 		"typecheck": "bun check -i ${CI:+--force}"
 	},
 	"dependencies": {
-		"@ai-sdk/amazon-bedrock": "5.0.161",
-		"@ai-sdk/anthropic": "4.0.120",
-		"@ai-sdk/azure": "4.0.142",
-		"@ai-sdk/google": "4.0.139",
-		"@ai-sdk/mcp": "2.0.115",
-		"@ai-sdk/mistral": "4.0.99",
-		"@ai-sdk/openai": "4.0.134",
-		"@ai-sdk/openai-compatible": "3.0.105",
-		"@ai-sdk/provider": "4.0.40",
+		"@ai-sdk/amazon-bedrock": "5.0.168",
+		"@ai-sdk/anthropic": "4.0.125",
+		"@ai-sdk/azure": "4.0.149",
+		"@ai-sdk/google": "4.0.146",
+		"@ai-sdk/mcp": "2.0.119",
+		"@ai-sdk/mistral": "4.0.104",
+		"@ai-sdk/openai": "4.0.141",
+		"@ai-sdk/openai-compatible": "3.0.109",
+		"@ai-sdk/provider": "4.0.43",
 		"@azure/identity": "4.14.1",
 		"@hono/bun": "1.0.2",
 		"@hono/zod-openapi": "1.6.4",
 		"@talqo/shared": "workspace:*",
-		"ai": "7.1.5",
+		"ai": "7.1.15",
 		"drizzle-orm": "0.45.4",
-		"hono": "5.0.2",
+		"hono": "5.0.3",
 		"ipaddr.js": "2.5.0",
 		"pino": "10.4.0",
 		"postgres": "4.3.0",
@@ -39,8 +39,8 @@
 	},
 	"devDependencies": {
 		"@talqo/typescript-config": "workspace:*",
-		"@types/bun": "1.4.5",
+		"@types/bun": "1.5.0",
 		"drizzle-kit": "0.31.11",
-		"typescript": "7.0.2"
+		"typescript": "7.1.2"
 	}
 }
