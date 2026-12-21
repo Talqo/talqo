@@ -52,7 +52,7 @@ Talqo implements the technical and organisational measures in Annex II. Talqo ma
 
 ## 7. Personal data breaches
 
-7.1 Talqo notifies the Customer without undue delay, and in any case within [Q-11: 48 hours], after becoming aware of a personal data breach affecting Customer Personal Data.
+7.1 Talqo notifies the Customer without undue delay, and in any case within 48 hours, after becoming aware of a personal data breach affecting Customer Personal Data.
 
 7.2 The notification includes, as far as is then known:
 
@@ -108,7 +108,7 @@ Each party's liability under this DPA is governed by section 17 of the Terms, to
 | **Special categories** | Not intended. The Customer must not configure the Service to collect them (section 7.5 of the Terms). |
 | **Nature of processing** | Storing data and retrieving it (including searching the knowledge base and generating embeddings). Sending it to the AI provider and MCP servers in use. Generating responses. Displaying conversations and usage to the Customer. |
 | **Purpose** | Providing the Service to the Customer. |
-| **Duration** | Until the Customer deletes the data or the Agent, or until deletion under section 8. Daily rate-limit counters are kept until the end of the day. Network and server logs are kept for [Q-9: 30 days]. |
+| **Duration** | Until the Customer deletes the data or the Agent, or until deletion under section 8. Daily rate-limit counters are kept until the end of the day. Talqo keeps network and server logs for 7 days; Cloudflare keeps its logs according to its data processing terms. |
 
 ## Annex II – Technical and organisational measures
 
@@ -120,7 +120,7 @@ Each party's liability under this DPA is governed by section 17 of the Terms, to
 - Logical separation of Customer data per Account. [Multi-tenant isolation – to be implemented, see open questions.]
 - Production access limited to authorised personnel, using individual credentials.
 - Rate limiting of chat and sign-in requests.
-- Regular backups. [Q-3: backup location, encryption, and frequency.]
+- Regular backups. [Q-3: backup location, encryption, frequency, and retention.]
 - Dependency updates and security fixes applied regularly.
 
 ## Annex III – Subprocessors

@@ -21,15 +21,15 @@ It does **not** cover:
 
 | Activity | Data | Purpose and legal basis (GDPR Art. 6(1)) | Retention |
 |---|---|---|---|
-| Any request to talqo.chat or its subdomains (website, documentation, dashboard, chat widget, API) | IP address, browser user agent, requested URL, time, in the logs of our server and of Cloudflare | Delivering the Service, security, and abuse prevention; legitimate interest (f) | [Q-9: 30 days] |
-| Chatting with the assistant on talqo.chat | Your messages and the assistant's responses, the path of the page you were on, and a keyed one-way hash of your IP address | Answering your questions about Talqo, and reading conversations to improve the assistant's answers and our product; legitimate interest (f) | [Q-14: 90 days], then deleted from backups within a further 30 days |
+| Any request to talqo.chat or its subdomains (website, documentation, dashboard, chat widget, API) | IP address, browser user agent, requested URL, time, in the logs of our server and of Cloudflare | Delivering the Service, security, and abuse prevention; legitimate interest (f) | 7 days on our server; Cloudflare keeps its logs according to its data processing terms |
+| Chatting with the assistant on talqo.chat | Your messages and the assistant's responses, the path of the page you were on, and a keyed one-way hash of your IP address | Answering your questions about Talqo, and reading conversations to improve the assistant's answers and our product; legitimate interest (f) | 90 days, then deleted from backups within a further 30 days |
 | Your account | Name or username, e-mail address, password hash, role and permissions, invitations, record of accepting the Terms | Providing the Service; contract (b) | While your Account exists, then 30 days (section 14.5 of the [Terms](terms-of-service.md)), then deleted from backups within a further 30 days |
 | Signed-in sessions | Hashed session token, IP address, browser user agent, creation and expiry time | Keeping you signed in and detecting account misuse; contract (b), legitimate interest (f) | Until you sign out or the session expires (7 days) |
 | Billing | Name or company name, business and VAT ID, billing address, invoices, payment status. Card details are handled by our payment processor and never stored by us. | Billing; contract (b) and legal obligation (c) under Czech tax and accounting law | As long as tax and accounting law requires, up to 10 years |
 | Usage metering | Number of tokens, AI provider and model, time, per conversation | Billing usage-based fees and showing your usage; contract (b) | While your Account exists, and for billing purposes as above |
-| Support | Your messages and our replies | Answering your request; contract (b), legitimate interest (f) | [Q-10: 3 years] after the last contact |
+| Support | Your messages and our replies | Answering your request; contract (b), legitimate interest (f) | 3 years after the last contact |
 | Service e-mails | E-mail address | Account, security, billing, and legal notices; contract (b) | While your Account exists |
-| Reports of illegal content | Reporter's name and e-mail address, the report, our decision | Handling reports under the EU Digital Services Act; legal obligation (c) | [Q-10: 3 years] after the decision |
+| Reports of illegal content | Reporter's name and e-mail address, the report, our decision | Handling reports under the EU Digital Services Act; legal obligation (c) | 3 years after the decision |
 
 **Our legitimate interests** are:
 
@@ -110,7 +110,7 @@ When you use a chat assistant on a website that uses the hosted Talqo service:
 - We store your messages, the assistant's responses, and the path of the page you were on when you sent each message on the operator's behalf. We keep them until the operator deletes them. If the operator closes its account, we delete them within 30 days, and from backups within a further 30 days.
 - The operator can read your conversations in its dashboard.
 - Your messages are sent to the AI provider chosen by the operator to generate a response.
-- For abuse and rate-limit protection, the application stores only a keyed one-way hash of your IP address. Your full IP address appears only in the logs of our server and of Cloudflare, which we keep for [Q-9: 30 days].
+- For abuse and rate-limit protection, the application stores only a keyed one-way hash of your IP address. Your full IP address appears only in the logs of our server, which we keep for 7 days, and of Cloudflare, which keeps its logs according to its data processing terms.
 - Exercise your rights with the website operator. If you contact us, we will pass your request to the operator.
 
 ## 10. Children

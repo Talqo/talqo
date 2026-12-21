@@ -157,7 +157,7 @@ We aim to keep the Service available and secure, but we do not guarantee uninter
 
 14.2 You may cancel at any time in the dashboard or by e-mail. Cancellation takes effect at the end of the current billing period, and you can use the Service until then.
 
-14.3 We may terminate for any reason with 30 days' notice. In that case, we refund any prepaid fees for the period after termination.
+14.3 We may terminate for any reason with 30 days' notice, or with 7 days' notice if you use only a free plan. In that case, we refund any prepaid fees for the period after termination.
 
 14.4 We may suspend or terminate immediately if you materially breach these Terms (including section 8), if required by law, or if continuing would put the Service, other customers, or End Users at risk. Where practical, we will notify you first and give you a chance to fix the problem. Suspension will be limited to the affected Agent or Embed where possible.
 
@@ -177,7 +177,8 @@ We do not promise that the Service will be uninterrupted, error-free, or suitabl
 
 - neither party is liable for lost profits or revenue, or for indirect or consequential damages;
 - we are not liable for lost data, unless the loss was caused by our breach of the security obligations in the DPA;
-- each party's total liability arising out of these Terms and the DPA is limited to the greater of the fees you paid us in the 12 months before the event giving rise to the claim and [Q-15: CZK 25,000].
+- each party's total liability arising out of these Terms and the DPA is limited to the fees you paid us in the 12 months before the event giving rise to the claim;
+- if you use only a free plan, the Service is provided free of charge and we are not liable to you, except for liability that cannot be limited by law (section 17.3).
 
 17.2 The limits in section 17.1 do not apply to your obligation to pay fees or to your obligations under section 18.
 
