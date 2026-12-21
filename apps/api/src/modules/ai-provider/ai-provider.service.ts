@@ -15,7 +15,7 @@ import type {
 	UpdateConnectionInput,
 } from "./ai-provider.contract.ts"
 import type * as repositoryModule from "./ai-provider.repository.ts"
-import type { ModelSelection, StoredConnection } from "./ai-provider.types.ts"
+import type { ModelSelection, StoredConfiguration, StoredConnection } from "./ai-provider.types.ts"
 
 import { createAdmission } from "./ai-provider.admission.ts"
 import { validateConnection } from "./ai-provider.configuration.ts"
@@ -27,6 +27,7 @@ import {
 import {
 	admittedEmbeddingModel,
 	admittedTextModel,
+	isProviderAuthenticationError,
 	isProviderContextLimit,
 	isRetryableProviderError,
 	reasoningOptions,
@@ -84,8 +85,8 @@ type ServiceDependencies = {
 	usage?: UsageRecorder
 }
 class InvalidConfigurationError extends ApiError {
-	constructor(message = "Invalid AI configuration") {
-		super(PROBLEM_CODES.INVALID_AI_PROVIDER_CONFIGURATION, HTTP_STATUS.BAD_REQUEST, message)
+	constructor(message = "Invalid AI configuration", options?: ErrorOptions) {
+		super(PROBLEM_CODES.INVALID_AI_PROVIDER_CONFIGURATION, HTTP_STATUS.BAD_REQUEST, message, undefined, options)
 	}
 }
 class RevisionConflictError extends ApiError {
@@ -99,6 +100,7 @@ export class ProviderRequestError extends UnusableConfigurationError {
 	constructor(
 		message: string,
 		readonly retryable: boolean,
+		readonly authentication = false,
 	) {
 		super(message)
 	}
@@ -137,11 +139,18 @@ function operationSignal(signal: AbortSignal | undefined, timeoutMs: number) {
 	const timeout = AbortSignal.timeout(timeoutMs)
 	return signal ? AbortSignal.any([signal, timeout]) : timeout
 }
+function configuredModel<T>(message: string, build: () => T): T {
+	try {
+		return build()
+	} catch (error) {
+		throw new UnusableConfigurationError(message, { cause: error })
+	}
+}
 function providerRequestFailure(error: unknown, signal: AbortSignal, message: string): unknown {
 	if (error instanceof UsageRecordingError) return new ProviderRequestError(error.message, false)
 	if (signal.aborted) return signal.reason
 	if (isProviderContextLimit(error)) return new ProviderContextLimitError("Provider context limit exceeded")
-	return new ProviderRequestError(message, isRetryableProviderError(error))
+	return new ProviderRequestError(message, isRetryableProviderError(error), isProviderAuthenticationError(error))
 }
 
 function draftFailureOutcome(signal: AbortSignal, callerSignal?: AbortSignal): "rejected" | "timeout" | "cancelled" {
@@ -185,9 +194,12 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 	function credentialsFor(connection: StoredConnection) {
 		if (connection.authMode === "static" && !connection.credentials)
 			throw new InvalidConfigurationError("Provider credentials must be entered again")
-		return connection.credentials
-			? vault.decrypt(connection.credentials, { connectionId: connection.id, providerId: connection.providerId })
-			: undefined
+		if (!connection.credentials) return undefined
+		try {
+			return vault.decrypt(connection.credentials, { connectionId: connection.id, providerId: connection.providerId })
+		} catch (error) {
+			throw new InvalidConfigurationError("Provider credentials must be entered again", { cause: error })
+		}
 	}
 
 	async function resolve(selection: ModelSelection | null, role: "text" | "embedding") {
@@ -256,7 +268,9 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		options?: { timeoutMs?: number; background?: boolean },
 	) {
 		const { connection, credentials, selection: selected } = await resolve(selection, "embedding")
-		const model = createProviderModel({ ...connection, modelId: selected.modelId, credentials, role: "embedding" })
+		const model = configuredModel("AI embedding configuration is unusable", () =>
+			createProviderModel({ ...connection, modelId: selected.modelId, credentials, role: "embedding" }),
+		)
 		async function embed(text: string, attribution: usage.UsageAttribution, signal?: AbortSignal) {
 			const deadline = operationSignal(signal, options?.timeoutMs ?? EMBEDDING_TIMEOUT_MS)
 			const releaseOperation = admission.retain(connection.id)
@@ -289,16 +303,17 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 		}
 	}
 
-	async function preparedBackgroundText(options: PrepareBackgroundTextOperationInput) {
-		const stored = await repository.find()
+	async function preparedBackgroundText(stored: StoredConfiguration, options: PrepareBackgroundTextOperationInput) {
 		const selected = options.role === "smallText" ? (stored.smallText ?? stored.text) : stored.text
 		const { connection, credentials, selection } = await resolve(selected, "text")
-		const model = createProviderModel({
-			...connection,
-			credentials,
-			modelId: selection.modelId,
-			role: "text",
-		})
+		const model = configuredModel("AI text configuration is unusable", () =>
+			createProviderModel({
+				...connection,
+				credentials,
+				modelId: selection.modelId,
+				role: "text",
+			}),
+		)
 		return {
 			key: effectiveIdentity(connection, selection),
 			provider: connection.providerId,
@@ -633,29 +648,38 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 			return { results }
 		},
 		async prepareEmbeddingOperation(options?: { timeoutMs?: number; background?: boolean }) {
+			const stored = await repository.find()
 			try {
-				return await preparedEmbedding((await repository.find()).embedding, options)
-			} catch {
-				throw new UnusableConfigurationError("AI embedding configuration is unusable")
+				return await preparedEmbedding(stored.embedding, options)
+			} catch (error) {
+				if (error instanceof InvalidConfigurationError)
+					throw new UnusableConfigurationError("AI embedding configuration is unusable", { cause: error })
+				throw error
 			}
 		},
 		async prepareBackgroundTextOperation(options: PrepareBackgroundTextOperationInput) {
+			const stored = await repository.find()
 			try {
-				return await preparedBackgroundText(options)
-			} catch {
-				throw new UnusableConfigurationError("AI text configuration is unusable")
+				return await preparedBackgroundText(stored, options)
+			} catch (error) {
+				if (error instanceof InvalidConfigurationError)
+					throw new UnusableConfigurationError("AI text configuration is unusable", { cause: error })
+				throw error
 			}
 		},
 		async prepareTextOperation(input: PrepareTextOperationInput) {
+			const stored = await repository.find()
 			try {
-				const { connection, credentials, selection } = await resolve((await repository.find()).text, "text")
-				const model = createProviderModel({
-					...connection,
-					credentials,
-					modelId: selection.modelId,
-					role: "text",
-					sessionId: input.sessionId,
-				})
+				const { connection, credentials, selection } = await resolve(stored.text, "text")
+				const model = configuredModel("AI text configuration is unusable", () =>
+					createProviderModel({
+						...connection,
+						credentials,
+						modelId: selection.modelId,
+						role: "text",
+						sessionId: input.sessionId,
+					}),
+				)
 				return {
 					provider: connection.providerId,
 					model: selection.modelId,
@@ -666,8 +690,10 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 						onToolEvent?: (event: ToolEvent) => void | Promise<void>,
 					) => invokeText(model, connection, selection, input, signal, attribution, tools, onToolEvent),
 				}
-			} catch {
-				throw new UnusableConfigurationError("AI text configuration is unusable")
+			} catch (error) {
+				if (error instanceof InvalidConfigurationError)
+					throw new UnusableConfigurationError("AI text configuration is unusable", { cause: error })
+				throw error
 			}
 		},
 	}

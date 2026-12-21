@@ -57,6 +57,14 @@ export function isRetryableProviderError(error: unknown): boolean {
 	if (RetryError.isInstance(error)) return error.errors.some(isRetryableProviderError)
 	return true
 }
+export function isProviderAuthenticationError(error: unknown): boolean {
+	if (APICallError.isInstance(error)) {
+		return error.statusCode === HTTP_STATUS.UNAUTHORIZED || error.statusCode === HTTP_STATUS.FORBIDDEN
+	}
+	if (RetryError.isInstance(error)) return error.errors.some(isProviderAuthenticationError)
+	if (error instanceof Error && error.cause != null) return isProviderAuthenticationError(error.cause)
+	return false
+}
 type AdmissionContext = {
 	admission: Admission
 	connectionId: string

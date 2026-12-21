@@ -1,7 +1,7 @@
 import { HTTP_STATUS } from "@/http/status.ts"
 import { createCredentialVault } from "@/lib/credential-vault.ts"
 import { tool } from "ai"
-import { afterAll, describe, expect, it, mock } from "bun:test"
+import { afterAll, describe, expect, it, mock, spyOn } from "bun:test"
 import { z } from "zod"
 
 import type { ModelDraft } from "./ai-provider.contract.ts"
@@ -16,6 +16,7 @@ const vault = createCredentialVault(Buffer.alloc(32, 1).toString("base64url"), "
 
 function memoryService(
 	usage: UsageRecorder = { startUsage: async () => crypto.randomUUID(), finishUsage: async () => {} },
+	failFind = false,
 ) {
 	let configuration: StoredConfiguration = { revision: 0, text: null, embedding: null, smallText: null }
 	const connections = new Map<string, StoredConnection>()
@@ -24,7 +25,10 @@ function memoryService(
 		usage,
 		discover: async () => ["discovered-model"],
 		repository: {
-			find: async () => structuredClone(configuration),
+			find: async () => {
+				if (failFind) throw new Error("Database unavailable")
+				return structuredClone(configuration)
+			},
 			listConnections: async () => [...connections.values()],
 			findConnection: async (id) => connections.get(id),
 			createConnection: async (connection) => {
@@ -185,15 +189,13 @@ describe("AI provider service", () => {
 		})
 	})
 
-	it.each(["start", "finish"])("does not repeat a paid request when usage %s fails", async (failure) => {
+	it("does not make a paid request when usage start fails", async () => {
+		const finishUsage = mock(async () => {})
 		const { service } = memoryService({
 			startUsage: async () => {
-				if (failure === "start") throw new Error("Usage database unavailable")
-				return crypto.randomUUID()
-			},
-			finishUsage: async () => {
 				throw new Error("Usage database unavailable")
 			},
+			finishUsage,
 		})
 		const connection = await service.createConnection(connectionInput)
 		await service.saveConfiguration({ ...draft(connection.id), expectedRevision: 0 })
@@ -202,7 +204,52 @@ describe("AI provider service", () => {
 		await expect(operation.embed("Customer need", { purpose: "configuration" })).rejects.toMatchObject({
 			retryable: false,
 		})
-		expect(requests.length - before).toBe(failure === "start" ? 0 : 1)
+		expect(requests.length - before).toBe(0)
+		expect(finishUsage).not.toHaveBeenCalled()
+	})
+
+	it("keeps the paid result when usage finish fails after retries", async () => {
+		const finishUsage = mock(async () => {
+			throw new Error("Usage database unavailable")
+		})
+		const consoleError = spyOn(console, "error").mockImplementation(() => undefined)
+		try {
+			const { service } = memoryService({
+				startUsage: async () => crypto.randomUUID(),
+				finishUsage,
+			})
+			const connection = await service.createConnection(connectionInput)
+			await service.saveConfiguration({ ...draft(connection.id), expectedRevision: 0 })
+			const operation = await service.prepareEmbeddingOperation()
+			const before = requests.length
+			expect(await operation.embed("Customer need", { purpose: "configuration" })).toEqual([0.1, 0.2])
+			expect(requests.length - before).toBe(1)
+			expect(finishUsage).toHaveBeenCalledTimes(3)
+			expect(consoleError).toHaveBeenCalledWith("ai-provider.usage.failed", {
+				purpose: "configuration",
+				provider: "openai-compatible",
+				attempts: 3,
+				errorType: "Error",
+			})
+		} finally {
+			consoleError.mockRestore()
+		}
+	})
+
+	it("does not turn transient configuration reads into unusable configuration", async () => {
+		const { service } = memoryService(undefined, true)
+		await expect(service.prepareEmbeddingOperation()).rejects.toThrow("Database unavailable")
+		await expect(service.prepareBackgroundTextOperation({ role: "text", timeoutMs: 2000 })).rejects.toThrow(
+			"Database unavailable",
+		)
+		await expect(
+			service.prepareTextOperation({
+				messages: [{ role: "user", content: "Hello" }],
+				maxOutputTokens: 20,
+				sessionId: "session",
+				timeoutMs: 2000,
+			}),
+		).rejects.toThrow("Database unavailable")
 	})
 
 	it("inherits the complete text selection for background small-text generation without tools", async () => {

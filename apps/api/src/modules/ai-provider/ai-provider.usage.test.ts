@@ -1,18 +1,44 @@
 import type { LanguageModelV4StreamPart } from "@ai-sdk/provider"
 
-import { expect, it, mock } from "bun:test"
+import { expect, it, mock, spyOn } from "bun:test"
+
+import type { UsageRecorder } from "./ai-provider.usage.ts"
 
 import { beginUsage, captureUsageStream } from "./ai-provider.usage.ts"
 
-it("preserves reported consumption when a provider emits an error before its final usage", async () => {
-	const finishUsage = mock(async () => {})
-	const finish = await beginUsage({
+const COMPLETED_PARTS: Array<LanguageModelV4StreamPart> = [
+	{ type: "text-delta", id: "answer", delta: "Done" },
+	{
+		type: "finish",
+		finishReason: { unified: "stop", raw: undefined },
+		usage: {
+			inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
+			outputTokens: { total: 1, text: 1, reasoning: undefined },
+		},
+	},
+]
+function usageFinish(finishUsage: UsageRecorder["finishUsage"]) {
+	return beginUsage({
 		attribution: { purpose: "configuration" },
 		provider: "test",
 		model: "test",
 		pending: [],
 		recorder: { startUsage: async () => "request", finishUsage },
 	})
+}
+function capturedStream(parts: Array<LanguageModelV4StreamPart>, finish: Awaited<ReturnType<typeof usageFinish>>) {
+	const source = new ReadableStream<LanguageModelV4StreamPart>({
+		start(controller) {
+			for (const part of parts) controller.enqueue(part)
+			controller.close()
+		},
+	})
+	return captureUsageStream(source, finish, "Question", new AbortController().signal)
+}
+
+it("preserves reported consumption when a provider emits an error before its final usage", async () => {
+	const finishUsage = mock(async () => {})
+	const finish = await usageFinish(finishUsage)
 	const parts: Array<LanguageModelV4StreamPart> = [
 		{ type: "reasoning-delta", id: "reasoning", delta: "Thinking" },
 		{ type: "text-delta", id: "answer", delta: "Partial" },
@@ -26,14 +52,7 @@ it("preserves reported consumption when a provider emits an error before its fin
 			},
 		},
 	]
-	const source = new ReadableStream<LanguageModelV4StreamPart>({
-		start(controller) {
-			for (const part of parts) controller.enqueue(part)
-			controller.close()
-		},
-	})
-	const stream = captureUsageStream(source, finish, "Question", new AbortController().signal)
-	expect(await Array.fromAsync(stream)).toEqual(parts)
+	expect(await Array.fromAsync(capturedStream(parts, finish))).toEqual(parts)
 	expect(finishUsage).toHaveBeenCalledTimes(1)
 	expect(finishUsage).toHaveBeenCalledWith("request", {
 		outcome: "failed",
@@ -48,4 +67,35 @@ it("preserves reported consumption when a provider emits an error before its fin
 			},
 		},
 	})
+})
+
+it("retries a failed usage finalization without failing the completed stream", async () => {
+	let calls = 0
+	const finishUsage = mock(async () => {
+		calls += 1
+		if (calls < 3) throw new Error("Database unavailable")
+	})
+	const finish = await usageFinish(finishUsage)
+	expect(await Array.fromAsync(capturedStream(COMPLETED_PARTS, finish))).toEqual(COMPLETED_PARTS)
+	expect(finishUsage).toHaveBeenCalledTimes(3)
+})
+
+it("logs a persistent usage finalization failure after retries and resolves the stream", async () => {
+	const finishUsage = mock(async () => {
+		throw new Error("Database unavailable")
+	})
+	const consoleError = spyOn(console, "error").mockImplementation(() => undefined)
+	try {
+		const finish = await usageFinish(finishUsage)
+		expect(await Array.fromAsync(capturedStream(COMPLETED_PARTS, finish))).toEqual(COMPLETED_PARTS)
+		expect(finishUsage).toHaveBeenCalledTimes(3)
+		expect(consoleError).toHaveBeenCalledWith("ai-provider.usage.failed", {
+			purpose: "configuration",
+			provider: "test",
+			attempts: 3,
+			errorType: "Error",
+		})
+	} finally {
+		consoleError.mockRestore()
+	}
 })

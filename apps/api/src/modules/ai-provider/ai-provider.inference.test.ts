@@ -9,12 +9,17 @@ import { createOpenAI } from "@ai-sdk/openai"
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible"
 import { APICallError } from "@ai-sdk/provider"
 import { generateText, RetryError } from "ai"
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it, spyOn } from "bun:test"
 
 import type { AiProviderId } from "./ai-provider.registry.ts"
 
 import { createAdmission } from "./ai-provider.admission.ts"
-import { admittedTextModel, isProviderContextLimit, reasoningOptions } from "./ai-provider.inference.ts"
+import {
+	admittedTextModel,
+	isProviderAuthenticationError,
+	isProviderContextLimit,
+	reasoningOptions,
+} from "./ai-provider.inference.ts"
 
 const usage = {
 	attribution: { purpose: "configuration" as const },
@@ -164,6 +169,20 @@ describe("provider error classification", () => {
 		expect(isProviderContextLimit(rejection(400, "invalid credentials"))).toBe(false)
 		expect(isProviderContextLimit(new Error("unreachable"))).toBe(false)
 		expect(isProviderContextLimit(null)).toBe(false)
+	})
+	it("recognizes authentication failures without treating transient or malformed responses as authentication errors", () => {
+		const retry = new RetryError({
+			message: "exhausted",
+			reason: "maxRetriesExceeded",
+			errors: [new Error("temporary"), rejection(401, "Invalid credentials")],
+		})
+		expect(isProviderAuthenticationError(rejection(401, "Invalid credentials"))).toBe(true)
+		expect(isProviderAuthenticationError(rejection(403, "Forbidden"))).toBe(true)
+		expect(isProviderAuthenticationError(retry)).toBe(true)
+		expect(isProviderAuthenticationError(new Error("wrapped", { cause: rejection(403, "Forbidden") }))).toBe(true)
+		expect(isProviderAuthenticationError(rejection(429, "Rate limited"))).toBe(false)
+		expect(isProviderAuthenticationError(rejection(400, "Invalid request"))).toBe(false)
+		expect(isProviderAuthenticationError(null)).toBe(false)
 	})
 })
 
@@ -346,12 +365,14 @@ describe("inference admission", () => {
 		const writing = Promise.withResolvers<void>()
 		const persisted = Promise.withResolvers<void>()
 		const controller = new AbortController()
+		let finishCalls = 0
 		const context = {
 			...usage,
 			pending: [] as Array<Promise<void>>,
 			recorder: {
 				startUsage: async () => "request",
 				finishUsage: async () => {
+					finishCalls += 1
 					writing.resolve()
 					await persisted.promise
 				},
@@ -383,17 +404,16 @@ describe("inference admission", () => {
 		await writing.promise
 		await Promise.resolve()
 		expect(ended).toBe(false)
-		if (outcome === "reject") persisted.reject(new Error("Database unavailable"))
-		else persisted.resolve()
-		const [settled] = await Promise.allSettled([read])
-		const resolvedValue = settled.status === "fulfilled" ? settled.value : undefined
-		const failure = settled.status === "rejected" ? String(settled.reason) : ""
-		expect(settled.status).toBe(outcome === "resolve" ? "fulfilled" : "rejected")
-		expect({ resolvedValue, failureMatches: failure.includes("Provider usage could not be recorded") }).toEqual(
-			outcome === "resolve"
-				? { resolvedValue: { done: true, value: undefined }, failureMatches: false }
-				: { resolvedValue: undefined, failureMatches: true },
-		)
+		const consoleError = spyOn(console, "error").mockImplementation(() => undefined)
+		try {
+			if (outcome === "reject") persisted.reject(new Error("Database unavailable"))
+			else persisted.resolve()
+			const [settled] = await Promise.allSettled([read])
+			expect(settled).toEqual({ status: "fulfilled", value: { done: true, value: undefined } })
+			expect(finishCalls).toBe(outcome === "reject" ? 3 : 1)
+		} finally {
+			consoleError.mockRestore()
+		}
 		const release = await admission.acquire("connection", AbortSignal.timeout(1000))
 		release()
 	})

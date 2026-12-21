@@ -16,6 +16,9 @@ export class UsageRecordingError extends Error {
 	}
 }
 
+const USAGE_WRITE_ATTEMPTS = 3
+const USAGE_WRITE_RETRY_MS = 25
+
 export function textUsage(value: LanguageModelV4Usage): usage.ProviderUsage {
 	return {
 		inputTokens: value.inputTokens.total,
@@ -43,15 +46,22 @@ export async function beginUsage(context: UsageContext) {
 		return (input: Parameters<UsageRecorder["finishUsage"]>[1]) => {
 			// Concurrent stream-end and cancellation paths must await the same accounting write.
 			finalization ??= (async () => {
-				try {
-					await context.recorder.finishUsage(id, input)
-				} catch (cause) {
-					console.error("ai-provider.usage.failed", {
-						purpose: context.attribution.purpose,
-						provider: context.provider,
-					})
-					throw new UsageRecordingError(cause)
+				let lastError: unknown
+				for (let attempt = 1; attempt <= USAGE_WRITE_ATTEMPTS; attempt += 1) {
+					try {
+						await context.recorder.finishUsage(id, input)
+						return
+					} catch (cause) {
+						lastError = cause
+						if (attempt < USAGE_WRITE_ATTEMPTS) await Bun.sleep(USAGE_WRITE_RETRY_MS)
+					}
 				}
+				console.error("ai-provider.usage.failed", {
+					purpose: context.attribution.purpose,
+					provider: context.provider,
+					attempts: USAGE_WRITE_ATTEMPTS,
+					errorType: lastError instanceof Error ? lastError.constructor.name : typeof lastError,
+				})
 			})()
 			void finalization.then(completion.resolve, completion.reject)
 			return finalization
