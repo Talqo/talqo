@@ -16,6 +16,7 @@ import { z } from "zod"
 
 import * as analysisRepository from "./analysis.repository.ts"
 import * as service from "./analysis.service.ts"
+import { StaleAnalysisWorkerError } from "./analysis.types.ts"
 
 const requestSchema = z.object({
 	model: z.string(),
@@ -106,6 +107,7 @@ it("seeds a saved report with repeatable memberships and evidence from seeded co
 
 function controlledProvider() {
 	const failures = new Set<string>()
+	const embeddingFailures = new Set<string>()
 	const extractions: Array<string> = []
 	const entered = Promise.withResolvers<void>()
 	const release = Promise.withResolvers<void>()
@@ -126,6 +128,11 @@ function controlledProvider() {
 				const body = requestSchema.parse(await request.json())
 				if (request.url.endsWith("/embeddings")) {
 					const inputs = typeof body.input === "string" ? [body.input] : (body.input ?? [])
+					if ([...embeddingFailures].some((text) => inputs.some((input) => input.includes(text))))
+						return Response.json(
+							{ error: { message: "Controlled embedding failure" } },
+							{ status: 503, headers: { "retry-after-ms": "1" } },
+						)
 					return Response.json({
 						data: inputs.map((text, index) => ({
 							index,
@@ -217,6 +224,7 @@ function controlledProvider() {
 	return {
 		server,
 		failures,
+		embeddingFailures,
 		extractions,
 		entered,
 		release,
@@ -325,10 +333,16 @@ async function retryToReady(reportId: string, actorId: string) {
 	await service.processNextReportInternal()
 	return service.getReport(reportId, actorId)
 }
-function apiPath(suffix: string, params: Record<string, string>) {
-	const route = app.routes.find((candidate) => candidate.method === "GET" && candidate.path.endsWith(suffix))
-	if (!route) throw new Error(`Missing route ending with ${suffix}`)
-	return Object.entries(params).reduce((path, [name, value]) => path.replace(`:${name}`, value), route.path)
+function apiRoute(method: "GET" | "POST", suffix: string) {
+	const route = app.routes.find((candidate) => candidate.method === method && candidate.path.endsWith(suffix))
+	if (!route) throw new Error(`Missing ${method} route ending with ${suffix}`)
+	return route.path
+}
+function apiPath(method: "GET" | "POST", suffix: string, params: Record<string, string>) {
+	return Object.entries(params).reduce(
+		(path, [name, value]) => path.replace(`:${name}`, value),
+		apiRoute(method, suffix),
+	)
 }
 
 describe("analysis reports", () => {
@@ -543,8 +557,8 @@ describe("analysis reports", () => {
 		await giveRole(outsider.id, ["conversations:read"], [otherAgent.id])
 		await expectConcealedResource(
 			outsider.id,
-			apiPath("/reports/:reportId", { reportId: report.id }),
-			apiPath("/reports/:reportId", { reportId: crypto.randomUUID() }),
+			apiPath("GET", "/reports/:reportId", { reportId: report.id }),
+			apiPath("GET", "/reports/:reportId", { reportId: crypto.randomUUID() }),
 		)
 	})
 	it("retries unfinished work against the saved snapshot and rejects incompatible configuration", async () => {
@@ -709,22 +723,41 @@ describe("analysis reports", () => {
 		const { token } = await identity.createSession(await testAdminId())
 		const logged = spyOn(stdoutWideEventLog, "write").mockImplementation(() => undefined)
 		try {
-			const response = await app.request(`/api/analysis/agents/${fixture.createdAgent.id}/reports`, {
-				method: "POST",
-				headers: { Cookie: `${identity.SESSION_COOKIE}=${token}`, "Content-Type": "application/json" },
-				body: JSON.stringify({ period: "30", language: "en", requestId: crypto.randomUUID() }),
-			})
+			const response = await app.request(
+				apiPath("POST", "/agents/:agentId/reports", { agentId: fixture.createdAgent.id }),
+				{
+					method: "POST",
+					headers: { Cookie: `${identity.SESSION_COOKIE}=${token}`, "Content-Type": "application/json" },
+					body: JSON.stringify({ period: "30", language: "en", requestId: crypto.randomUUID() }),
+				},
+			)
 			expect(response.status).toBe(200)
 			const { report } = (await response.json()) as { report: { id: string } }
 			expect(logged).toHaveBeenCalledTimes(1)
 			expect(logged.mock.calls[0]?.[0]).toMatchObject({
-				"http.route": "/api/analysis/agents/:agentId/reports",
+				"http.route": apiRoute("POST", "/agents/:agentId/reports"),
 				"agent.id": fixture.createdAgent.id,
 				"analysis.report.id": report.id,
 			})
 		} finally {
 			logged.mockRestore()
 		}
+	})
+	it("publishes an incomplete report when one need embedding fails", async () => {
+		const fixture = await setup()
+		await fixture.chat("How much does shipping cost?")
+		await fixture.chat("What is the shipping fee?")
+		await fixture.chat("Please add accessible invoices.")
+		fixture.external.embeddingFailures.add("Add accessible invoices")
+		const report = await service.createReport(fixture.input, fixture.actorId)
+		await service.processNextReportInternal()
+		expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({
+			status: "incomplete",
+			revision: 1,
+			retryable: true,
+		})
+		const questions = await service.listItems(report.id, "question", 1, fixture.actorId)
+		expect(questions.items).toMatchObject([{ title: "What does shipping cost?", chatCount: 2 }])
 	})
 	it("emits one safe run event with outcome, stage, timing, and conversation counts", async () => {
 		const fixture = await setup()
@@ -841,18 +874,26 @@ describe("analysis reports", () => {
 		expect(fixture.external.extractions.length).toBeGreaterThan(0)
 		expect(fixture.external.extractions.length).toBeLessThanOrEqual(2)
 	})
-	it("fails a report after repeated worker claims and resets attempts on manual retry", async () => {
+	it("fails a report when workers repeatedly lose ownership and succeeds after manual retry", async () => {
 		const fixture = await setup()
+		await fixture.chat("What is the shipping fee?")
 		const report = await service.createReport(fixture.input, fixture.actorId)
-		await sql`UPDATE analysis_report SET status='running', snapshot_ready=true, attempts=3,
-			lease_token=${crypto.randomUUID()} WHERE id=${report.id}`
-		await service.processNextReportInternal()
-		expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({
-			status: "failed",
-			error: "processing_failed",
-			retryable: true,
-		})
+		await sql`UPDATE analysis_report SET snapshot_ready=true WHERE id=${report.id}`
+		await sql`INSERT INTO analysis_source(id,report_id,conversation_id,reference_id,fingerprint)
+			SELECT ${crypto.randomUUID()},${report.id},id,reference_id,'lost-ownership' FROM conversation
+			WHERE agent_id=${fixture.createdAgent.id}`
+		const loseOwnership = spyOn(analysisRepository, "setStage").mockRejectedValue(new StaleAnalysisWorkerError())
+		let current: Awaited<ReturnType<typeof service.getReport>> | undefined
+		try {
+			for (let claim = 0; claim < 20; claim++) {
+				await service.processNextReportInternal()
+				current = await service.getReport(report.id, fixture.actorId)
+				if (current.status === "failed") break
+			}
+		} finally {
+			loseOwnership.mockRestore()
+		}
+		expect(current).toMatchObject({ status: "failed", error: "processing_failed", retryable: true })
 		expect(await retryToReady(report.id, fixture.actorId)).toMatchObject({ status: "ready", revision: 1 })
-		expect((await sql`SELECT attempts FROM analysis_report WHERE id=${report.id}`)[0]?.attempts).toBe(1)
 	})
 })

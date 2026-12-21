@@ -667,6 +667,48 @@ describe("conversation lifecycle", () => {
 		}
 	})
 
+	it("isolates daily counter pruning failures from concurrent sends and throttles retries", async () => {
+		const { createdEmbed } = await fixture()
+		const entered = deferred()
+		const release = deferred()
+		const prune = spyOn(repository, "pruneDailyCounters").mockImplementation(async () => {
+			entered.resolve()
+			await release.promise
+			throw new Error("Database unavailable")
+		})
+		const consoleError = spyOn(console, "error").mockImplementation(() => undefined)
+		try {
+			const instance = service().service
+			const first = instance.send({
+				embedToken: createdEmbed.embedToken,
+				credential: CREDENTIAL_1,
+				requestId: REQUEST_1,
+				text: "first",
+				networkHash: "network-a",
+			})
+			const second = instance.send({
+				embedToken: createdEmbed.embedToken,
+				credential: CREDENTIAL_2,
+				requestId: REQUEST_2,
+				text: "second",
+				networkHash: "network-b",
+			})
+			await entered.promise
+			release.resolve()
+			const accepted = await Promise.all([first, second])
+			await Promise.all(accepted.map((result) => result.done))
+			expect(prune).toHaveBeenCalledTimes(1)
+			expect(consoleError).toHaveBeenCalledTimes(1)
+			for (const credential of [CREDENTIAL_1, CREDENTIAL_2]) {
+				const session = await instance.getSession(credential)
+				expect(session.messages.find((message) => message.role === "assistant")?.outcome).toBe("completed")
+			}
+		} finally {
+			prune.mockRestore()
+			consoleError.mockRestore()
+		}
+	})
+
 	it("retains partial output and provider attribution when a stream fails", async () => {
 		const { createdEmbed } = await fixture()
 		const instance = customService(async function* () {
