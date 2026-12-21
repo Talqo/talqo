@@ -3,7 +3,7 @@ import { sql } from "@/db/client.ts"
 export type SourceKind = "file" | "website"
 export type FileStatus = "pending" | "processing" | "ready" | "failed"
 export type FileFailureReason = "conversion-failed" | "empty-document" | "provider-error" | "unknown"
-export type WebsiteFailureReason = "website-blocked" | "website-unreachable" | "website-too-large"
+type WebsiteFailureReason = "website-blocked" | "website-unreachable" | "website-too-large"
 export type FailureReason = FileFailureReason | WebsiteFailureReason
 export type Job = { id: string; agentId: string; name: string; kind: SourceKind; generation: number }
 export type StoredWebsite = {

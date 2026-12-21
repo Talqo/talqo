@@ -2,7 +2,7 @@ import { CircleAlertIcon, CircleCheckIcon, ClockIcon, LoaderCircleIcon } from "l
 
 export const INGESTION_REFRESH_MS = 3000
 
-export type IngestionStatus = "pending" | "processing" | "ready" | "failed"
+type IngestionStatus = "pending" | "processing" | "ready" | "failed"
 
 const styles = {
 	pending: { Icon: ClockIcon, className: "text-muted-foreground" },

@@ -53,7 +53,7 @@ const XML_CONTENT_TYPES = new Set(["application/xml", "text/xml", "application/r
 const HTML_CONTENT_TYPES = new Set(["text/html", "application/xhtml+xml"])
 
 export type WebsiteCrawlFailure = "website-blocked" | "website-unreachable" | "website-too-large"
-export type CrawledPage = { url: string; html: Uint8Array }
+type CrawledPage = { url: string; html: Uint8Array }
 type ResolvedAddress = { address: string; family: NetworkFamily }
 type Resolve = (hostname: string) => Promise<Array<ResolvedAddress>>
 type FetchResource = (url: URL, address: ResolvedAddress, timeoutMs: number, signal?: AbortSignal) => Promise<Response>
@@ -373,6 +373,15 @@ function declaresMoreThan(response: Response, maximum: number): boolean {
 
 type ReadContext = Pick<CrawlContext, "now" | "deadline" | "signal">
 
+function shouldSkipUnavailablePage(error: unknown, context: ReadContext): boolean {
+	return (
+		error instanceof WebsiteCrawlError &&
+		error.reason === "website-unreachable" &&
+		!context.signal?.aborted &&
+		context.now() < context.deadline
+	)
+}
+
 async function readStream(
 	reader: ReadableStreamDefaultReader<Uint8Array>,
 	maximum: number,
@@ -444,36 +453,37 @@ class RobotsRules {
 	}
 }
 
+function lastPathSegmentMatches(
+	segment: string,
+	target: string,
+	position: number,
+	anchored: boolean,
+	trailingStar: boolean,
+): boolean {
+	if (!anchored || trailingStar) return target.includes(segment, position)
+	const start = target.length - segment.length
+	return start >= position && target.startsWith(segment, start)
+}
+
+function wildcardPathMatches(pattern: string, target: string, anchored: boolean): boolean {
+	const segments = pattern.split("*")
+	const first = segments.shift() ?? ""
+	if (!target.startsWith(first)) return false
+	const last = segments.pop()
+	if (last === undefined) return !anchored || target === pattern
+	let position = first.length
+	for (const segment of segments) {
+		const found = target.indexOf(segment, position)
+		if (found < 0) return false
+		position = found + segment.length
+	}
+	return lastPathSegmentMatches(last, target, position, anchored, pattern.endsWith("*"))
+}
+
 function pathMatches(rule: string, target: string): boolean {
 	if (!rule) return true
 	const anchored = rule.endsWith("$")
-	const pattern = anchored ? rule.slice(0, -1) : rule
-	let patternIndex = 0
-	let targetIndex = 0
-	let starIndex = -1
-	let retryIndex = 0
-	while (targetIndex < target.length) {
-		if (patternIndex === pattern.length) return !anchored
-		if (pattern[patternIndex] === target[targetIndex]) {
-			patternIndex++
-			targetIndex++
-			continue
-		}
-		if (pattern[patternIndex] === "*") {
-			starIndex = patternIndex++
-			retryIndex = targetIndex
-			continue
-		}
-		if (starIndex >= 0) {
-			patternIndex = starIndex + 1
-			retryIndex++
-			targetIndex = retryIndex
-			continue
-		}
-		return false
-	}
-	while (pattern[patternIndex] === "*") patternIndex++
-	return patternIndex === pattern.length
+	return wildcardPathMatches(anchored ? rule.slice(0, -1) : rule, target, anchored)
 }
 
 function robotsLine(rawLine: string): RobotsLine | undefined {
@@ -720,14 +730,7 @@ class SitemapCrawler {
 				const resource = await this.fetchPage(candidate)
 				await storeHtmlPage(resource, collection, this.context, false)
 			} catch (error) {
-				if (
-					!(error instanceof WebsiteCrawlError) ||
-					error.reason !== "website-unreachable" ||
-					this.context.signal?.aborted ||
-					this.context.now() >= this.context.deadline
-				) {
-					throw error
-				}
+				if (!shouldSkipUnavailablePage(error, this.context)) throw error
 			}
 		}
 	}
@@ -765,15 +768,7 @@ class BreadthFirstCrawler {
 				const page = await storeHtmlPage(resource, this.collection, this.context, required)
 				if (page) this.enqueueLinks(page, resource.url)
 			} catch (error) {
-				if (
-					required ||
-					!(error instanceof WebsiteCrawlError) ||
-					error.reason !== "website-unreachable" ||
-					this.context.signal?.aborted ||
-					this.context.now() >= this.context.deadline
-				) {
-					throw error
-				}
+				if (required || !shouldSkipUnavailablePage(error, this.context)) throw error
 			}
 		}
 		return this.collection.pages
