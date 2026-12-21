@@ -144,6 +144,27 @@ describe("website ingestion", () => {
 		}
 	})
 
+	it("starts a fresh conversion budget after the crawl finishes", async () => {
+		const job = ingestionJob("website")
+		const crawl = spyOn(crawler, "crawlWebsite").mockImplementation(async () => {
+			await Bun.sleep(40)
+			return [{ url: job.name, html: new TextEncoder().encode("<h1>Guide</h1>") }]
+		})
+		const chunk = spyOn(doclingClient, "chunkFile").mockImplementation(
+			async (name, bytes, baseUrl, fetcher, signal) => {
+				await Bun.sleep(30)
+				if (signal?.aborted) throw signal.reason
+				return [name]
+			},
+		)
+		try {
+			await expect(convertWebsite(job, 50)).resolves.toEqual(["website-page-1.html"])
+		} finally {
+			crawl.mockRestore()
+			chunk.mockRestore()
+		}
+	})
+
 	it("keeps safe failure reasons for crawler and conversion errors", async () => {
 		const job = ingestionJob("website")
 		const crawl = spyOn(crawler, "crawlWebsite").mockRejectedValue(new WebsiteCrawlError("website-blocked"))

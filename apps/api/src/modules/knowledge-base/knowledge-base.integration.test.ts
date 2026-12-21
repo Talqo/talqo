@@ -51,11 +51,7 @@ async function createAgent(cookie: string, name: string): Promise<string> {
 function upload(cookie: string, agentId: string, name = "a.md", contents = "hello") {
 	const form = new FormData()
 	form.append("file", new File([contents], name, { type: "text/markdown" }))
-	return app.request(`/api/agents/${agentId}/files`, {
-		method: "POST",
-		headers: { Cookie: cookie },
-		body: form,
-	})
+	return app.request(`/api/agents/${agentId}/files`, { method: "POST", headers: { Cookie: cookie }, body: form })
 }
 
 function addWebsite(cookie: string, agentId: string, url: string) {
@@ -89,11 +85,7 @@ afterAll(async () => {
 })
 
 async function createOwner(name: string) {
-	return agent.createAgent({
-		name: `${name} ${crypto.randomUUID()}`,
-		systemPrompt: "Answer",
-		wordBlacklist: [],
-	})
+	return agent.createAgent({ name: `${name} ${crypto.randomUUID()}`, systemPrompt: "Answer", wordBlacklist: [] })
 }
 
 describe("knowledge embeddings", () => {
@@ -530,23 +522,15 @@ describe("agent knowledge files", () => {
 			"agent-file-not-retryable",
 		)
 		await sql`UPDATE agent_file SET status = 'failed', error = 'provider-error' WHERE agent_id = ${agentId}`
-		const listed = await app.request(`/api/agents/${agentId}/files`, {
-			headers: { Cookie: cookie },
-		})
+		const listed = await app.request(`/api/agents/${agentId}/files`, { headers: { Cookie: cookie } })
 		expect(
-			(
-				(await listed.json()) as {
-					files: Array<{ embeddingStatus: string; embeddingError: string | null }>
-				}
-			).files[0],
+			((await listed.json()) as { files: Array<{ embeddingStatus: string; embeddingError: string | null }> }).files[0],
 		).toMatchObject({
 			embeddingStatus: "failed",
 			embeddingError: "provider-error",
 		})
 		expect((await app.request(retryUrl, { method: "POST", headers: { Cookie: cookie } })).status).toBe(204)
-		const queued = await app.request(`/api/agents/${agentId}/files`, {
-			headers: { Cookie: cookie },
-		})
+		const queued = await app.request(`/api/agents/${agentId}/files`, { headers: { Cookie: cookie } })
 		expect(((await queued.json()) as { files: Array<{ embeddingStatus: string }> }).files[0]?.embeddingStatus).toBe(
 			"pending",
 		)
@@ -558,16 +542,12 @@ describe("agent knowledge files", () => {
 
 		const uploaded = await upload(cookie, agentId)
 		expect(uploaded.status).toBe(201)
-		const { file } = (await uploaded.json()) as {
-			file: { name: string; sizeBytes: number; createdAt: string }
-		}
+		const { file } = (await uploaded.json()) as { file: { name: string; sizeBytes: number; createdAt: string } }
 		expect(file.name).toBe("a.md")
 		expect(file.sizeBytes).toBe(5)
 		expect(await readFile(join(UPLOAD_ROOT, agentId, "a.md"), "utf8")).toBe("hello")
 
-		const listed = await app.request(`/api/agents/${agentId}/files`, {
-			headers: { Cookie: cookie },
-		})
+		const listed = await app.request(`/api/agents/${agentId}/files`, { headers: { Cookie: cookie } })
 		expect(listed.status).toBe(200)
 		const listBody = (await listed.json()) as {
 			files: Array<{ name: string; sizeBytes: number; createdAt: string }>
@@ -595,9 +575,7 @@ describe("agent knowledge files", () => {
 			headers: { Cookie: cookie },
 		})
 		expect(removed.status).toBe(204)
-		const after = await app.request(`/api/agents/${agentId}/files`, {
-			headers: { Cookie: cookie },
-		})
+		const after = await app.request(`/api/agents/${agentId}/files`, { headers: { Cookie: cookie } })
 		expect(((await after.json()) as { files: Array<unknown> }).files).toEqual([])
 		expect((await sql`SELECT id FROM agent_file WHERE agent_id = ${agentId}`).length).toBe(0)
 	})
@@ -631,9 +609,7 @@ describe("agent knowledge files", () => {
 		const agentId = await createAgent(cookie, "Download")
 		expect((await upload(cookie, agentId)).status).toBe(201)
 
-		const response = await app.request(`/api/agents/${agentId}/files/a.md`, {
-			headers: { Cookie: cookie },
-		})
+		const response = await app.request(`/api/agents/${agentId}/files/a.md`, { headers: { Cookie: cookie } })
 		expect(response.status).toBe(200)
 		expect(await response.text()).toBe("hello")
 		expect(response.headers.get("content-type")).toBe("application/octet-stream")
@@ -668,9 +644,7 @@ describe("agent knowledge files", () => {
 	it("returns 404 when downloading an unknown file", async () => {
 		const { cookie } = await createAdminSession()
 		const agentId = await createAgent(cookie, "Missing")
-		const response = await app.request(`/api/agents/${agentId}/files/missing.md`, {
-			headers: { Cookie: cookie },
-		})
+		const response = await app.request(`/api/agents/${agentId}/files/missing.md`, { headers: { Cookie: cookie } })
 		await expectProblem(response, 404, "agent-file-not-found")
 	})
 
@@ -678,9 +652,7 @@ describe("agent knowledge files", () => {
 		const { cookie } = await createAdminSession()
 		const agentId = await createAgent(cookie, "GetTraversal")
 		expect((await upload(cookie, agentId)).status).toBe(201)
-		const response = await app.request(`/api/agents/${agentId}/files/..%2Fa.md`, {
-			headers: { Cookie: cookie },
-		})
+		const response = await app.request(`/api/agents/${agentId}/files/..%2Fa.md`, { headers: { Cookie: cookie } })
 		await expectProblem(response, 400, "agent-file-invalid")
 	})
 
@@ -697,9 +669,7 @@ describe("agent knowledge files", () => {
 		await expect(
 			uploadFile(missingAgentId, "guide.md", new TextEncoder().encode("content").buffer),
 		).rejects.toMatchObject({ code: "23503" })
-		await expect(stat(join(UPLOAD_ROOT, missingAgentId, "guide.md"))).rejects.toMatchObject({
-			code: "ENOENT",
-		})
+		await expect(stat(join(UPLOAD_ROOT, missingAgentId, "guide.md"))).rejects.toMatchObject({ code: "ENOENT" })
 	})
 
 	it("renames a file to its current name without touching its contents", async () => {
@@ -716,11 +686,9 @@ describe("agent knowledge files", () => {
 		expect(response.status).toBe(200)
 		expect(((await response.json()) as { file: { name: string } }).file.name).toBe("a.md")
 		expect(await readFile(join(UPLOAD_ROOT, agentId, "a.md"), "utf8")).toBe("hello")
-		expect(
-			(await sql`SELECT name FROM agent_file WHERE agent_id = ${agentId}`) as Array<{
-				name: string
-			}>,
-		).toEqual([{ name: "a.md" }])
+		expect((await sql`SELECT name FROM agent_file WHERE agent_id = ${agentId}`) as Array<{ name: string }>).toEqual([
+			{ name: "a.md" },
+		])
 	})
 
 	it("rejects a rename onto an existing file and keeps both files", async () => {
@@ -740,9 +708,7 @@ describe("agent knowledge files", () => {
 		expect(await readFile(join(UPLOAD_ROOT, agentId, "b.md"), "utf8")).toBe("second")
 		expect(
 			(
-				(await sql`SELECT name FROM agent_file WHERE agent_id = ${agentId} ORDER BY name`) as Array<{
-					name: string
-				}>
+				(await sql`SELECT name FROM agent_file WHERE agent_id = ${agentId} ORDER BY name`) as Array<{ name: string }>
 			).map(({ name }) => name),
 		).toEqual(["a.md", "b.md"])
 	})
@@ -788,9 +754,7 @@ describe("agent knowledge files", () => {
 
 	it("returns 404 when the agent does not exist", async () => {
 		const { cookie } = await createAdminSession()
-		const response = await app.request(`/api/agents/${crypto.randomUUID()}/files`, {
-			headers: { Cookie: cookie },
-		})
+		const response = await app.request(`/api/agents/${crypto.randomUUID()}/files`, { headers: { Cookie: cookie } })
 		await expectProblem(response, 404, "agent-not-found")
 	})
 
@@ -800,12 +764,8 @@ describe("agent knowledge files", () => {
 		expect((await upload(cookie, agentId)).status).toBe(201)
 		const { cookie: reader } = await createReaderSession()
 
-		const listed = await app.request(`/api/agents/${agentId}/files`, {
-			headers: { Cookie: reader },
-		})
-		const downloaded = await app.request(`/api/agents/${agentId}/files/a.md`, {
-			headers: { Cookie: reader },
-		})
+		const listed = await app.request(`/api/agents/${agentId}/files`, { headers: { Cookie: reader } })
+		const downloaded = await app.request(`/api/agents/${agentId}/files/a.md`, { headers: { Cookie: reader } })
 
 		expect(listed.status).toBe(200)
 		expect(downloaded.status).toBe(200)
@@ -826,10 +786,7 @@ describe("agent knowledge files", () => {
 		expect((await upload(cookie, agentId)).status).toBe(201)
 		expect((await stat(join(UPLOAD_ROOT, agentId))).isDirectory()).toBe(true)
 
-		const deleted = await app.request(`/api/agents/${agentId}`, {
-			method: "DELETE",
-			headers: { Cookie: cookie },
-		})
+		const deleted = await app.request(`/api/agents/${agentId}`, { method: "DELETE", headers: { Cookie: cookie } })
 		expect(deleted.status).toBe(204)
 		await expect(readdir(join(UPLOAD_ROOT, agentId))).rejects.toMatchObject({ code: "ENOENT" })
 	})

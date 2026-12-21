@@ -335,17 +335,20 @@ describe("website sitemaps", () => {
 describe("website breadth-first crawling", () => {
 	it("deduplicates fragments and enforces origin and path scope", async () => {
 		const { dependencies, requests } = fakeCrawler({
-			"/docs/": html(`<a href="/docs/a#one">one</a><a href="/docs/a#two">two</a>
+			"/docs": html(`<a href="/docs/a#one">one</a><a href="/docs/a#two">two</a>
 				<a href="/docs/a?x=1#three">three</a><a href="mailto:a@example.test">mail</a>
-				<a href="https://other.test/docs/other">other origin</a><a href="/outside">outside</a>`),
+				<a href="https://other.test/docs/other">other origin</a><a href="/outside">outside</a>
+				<a href="/docs-secret">sibling</a><a href="/docs2/escape">sibling directory</a>`),
 			"/docs/a": html("A"),
 			"/docs/a?x=1": html("Query"),
 		})
 
-		const pages = await crawlWebsite("https://EXAMPLE.test:443/docs/../docs/#start", dependencies)
+		const pages = await crawlWebsite("https://EXAMPLE.test:443/docs/../docs#start", dependencies)
 
-		expect(paths(pages)).toEqual(["/docs/", "/docs/a", "/docs/a?x=1"])
+		expect(paths(pages)).toEqual(["/docs", "/docs/a", "/docs/a?x=1"])
 		expect(requests).not.toContain("/outside")
+		expect(requests).not.toContain("/docs-secret")
+		expect(requests).not.toContain("/docs2/escape")
 		const bodies = pages.map(({ html: bytes }) => new TextDecoder().decode(bytes))
 		expect(bodies[0]).toContain("/docs/a#one")
 		expect(bodies.slice(1)).toEqual(["A", "Query"])
@@ -564,12 +567,14 @@ Disallow: /docs/*.html$`
 })
 
 describe("website network and response safety", () => {
-	it("rejects private, loopback, link-local, and IPv4-mapped addresses in production", async () => {
-		process.env.NODE_ENV = "production"
-		for (const host of ["10.0.0.1", "127.0.0.1", "169.254.169.254", "[::ffff:127.0.0.1]"]) {
-			const { dependencies, requests } = fakeCrawler({})
-			await expect(crawlWebsite(`http://${host}/`, dependencies)).rejects.toMatchObject({ reason: "website-blocked" })
-			expect(requests).toEqual([])
+	it("rejects private and loopback addresses without an explicit opt-in in every environment", async () => {
+		for (const environment of ["production", "test"]) {
+			process.env.NODE_ENV = environment
+			for (const host of ["10.0.0.1", "127.0.0.1", "169.254.169.254", "[::ffff:127.0.0.1]"]) {
+				const { dependencies, requests } = fakeCrawler({})
+				await expect(crawlWebsite(`http://${host}/`, dependencies)).rejects.toMatchObject({ reason: "website-blocked" })
+				expect(requests).toEqual([])
+			}
 		}
 	})
 
@@ -636,7 +641,6 @@ describe("website network and response safety", () => {
 	})
 
 	it("uses the validated resolved address for the actual connection", async () => {
-		process.env.NODE_ENV = "test"
 		const hosts: Array<string | null> = []
 		const server = Bun.serve({
 			hostname: "127.0.0.1",
@@ -652,6 +656,7 @@ describe("website network and response safety", () => {
 		try {
 			const pages = await crawlWebsite(`http://public-fixture.test:${server.port}/docs/`, {
 				resolve: async () => [LOOPBACK_ADDRESS],
+				allowLoopback: true,
 			})
 			expect(new TextDecoder().decode(pages[0]?.html)).toBe("Pinned")
 			expect(hosts).toEqual([`public-fixture.test:${server.port}`, `public-fixture.test:${server.port}`])
@@ -694,6 +699,7 @@ describe("website network and response safety", () => {
 			await expect(
 				crawlWebsite(`http://public-fixture.test:${address.port}/`, {
 					resolve: async () => [LOOPBACK_ADDRESS],
+					allowLoopback: true,
 					limits: { overallTimeoutMs: 1000 },
 				}),
 			).rejects.toMatchObject({ reason: "website-unreachable" })
@@ -800,6 +806,18 @@ describe("website network and response safety", () => {
 		await expect(crawlWebsite("https://example.test/", overall.dependencies)).rejects.toMatchObject({
 			reason: "website-unreachable",
 		})
+	})
+
+	it("handles late rejections from operations started after the deadline", async () => {
+		const { dependencies } = fakeCrawler({}, { overallTimeoutMs: 0 })
+		dependencies.resolve = async () => {
+			throw new Error("late DNS rejection")
+		}
+
+		await expect(crawlWebsite("https://example.test/", dependencies)).rejects.toMatchObject({
+			reason: "website-unreachable",
+		})
+		await Bun.sleep(0)
 	})
 
 	it("enforces the overall deadline during DNS resolution", async () => {

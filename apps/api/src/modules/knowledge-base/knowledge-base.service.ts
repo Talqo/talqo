@@ -316,11 +316,7 @@ export async function rename(agentId: string, oldName: string, newName: string):
 		throw error
 	}
 	const status = (await repository.statuses(agentId)).get(newName)
-	return {
-		...file,
-		embeddingStatus: status?.status ?? "pending",
-		embeddingError: status?.error ?? null,
-	}
+	return { ...file, embeddingStatus: status?.status ?? "pending", embeddingError: status?.error ?? null }
 }
 
 export async function deleteFile(agentId: string, name: string): Promise<void> {
@@ -436,28 +432,33 @@ export async function reconcileDanglingRows(): Promise<void> {
 	)
 	if (!missing.length) return
 	await Promise.all(missing.map((row) => repository.remove(row.agentId, row.name)))
-	console.error("agent-file.recovery.dangling_rows_removed", {
-		scanned: rows.length,
-		removed: missing.length,
-	})
+	console.error("agent-file.recovery.dangling_rows_removed", { scanned: rows.length, removed: missing.length })
 }
 
 export function websiteIngestionError(error: WebsiteCrawlError): IngestionError {
 	return new IngestionError(error.reason, { cause: error })
 }
 
-export async function convertWebsite(job: repository.Job): Promise<Array<string>> {
+export async function convertWebsite(
+	job: repository.Job,
+	timeoutMs = WEBSITE_CRAWL_TIMEOUT_MS,
+): Promise<Array<string>> {
 	const controller = new AbortController()
-	const timeout = setTimeout(() => controller.abort(), WEBSITE_CRAWL_TIMEOUT_MS)
+	let timeout = setTimeout(() => controller.abort(), timeoutMs)
 	activeWebsiteConversions.set(job.id, controller)
 	try {
 		let pages: Awaited<ReturnType<typeof crawlWebsite>>
 		try {
-			pages = await crawlWebsite(job.name, { signal: controller.signal })
+			pages = await crawlWebsite(job.name, {
+				signal: controller.signal,
+				allowLoopback: env.TALQO_ALLOW_LOOPBACK_CRAWLING,
+			})
 		} catch (error) {
 			if (error instanceof WebsiteCrawlError) throw websiteIngestionError(error)
 			throw error
 		}
+		clearTimeout(timeout)
+		timeout = setTimeout(() => controller.abort(), timeoutMs)
 		const texts: Array<string> = []
 		for (const [pageIndex, page] of pages.entries()) {
 			try {
@@ -560,10 +561,7 @@ function logWorkerFailure(error: unknown): void {
 }
 
 async function runIngestionBatch(connection: WorkerConnection): Promise<void> {
-	const model = await aiProvider.prepareEmbeddingOperation({
-		timeoutMs: EMBEDDING_TIMEOUT_MS,
-		background: true,
-	})
+	const model = await aiProvider.prepareEmbeddingOperation({ timeoutMs: EMBEDDING_TIMEOUT_MS, background: true })
 	await repository.reindexChanged(model.key)
 	await processPendingSources(ingestionDependencies(model, connection))
 }

@@ -76,6 +76,7 @@ export type WebsiteCrawlerDependencies = {
 	fetchResource?: FetchResource
 	now?: () => number
 	signal?: AbortSignal
+	allowLoopback?: boolean
 	limits?: Partial<WebsiteCrawlerLimits>
 }
 
@@ -140,7 +141,7 @@ function isSitemapLocation(url: URL, response?: Response): boolean {
 	return url.pathname.toLowerCase().endsWith(".xml") || (response ? XML_CONTENT_TYPES.has(mediaType(response)) : false)
 }
 
-function isPublicAddress(value: string): boolean {
+function isPublicAddress(value: string, allowLoopback: boolean): boolean {
 	let parsed: ipaddr.IPv4 | ipaddr.IPv6
 	try {
 		parsed = ipaddr.parse(value)
@@ -152,7 +153,7 @@ function isPublicAddress(value: string): boolean {
 			? (parsed as ipaddr.IPv6).toIPv4Address()
 			: parsed
 	const range = address.range()
-	if (range === "loopback") return process.env.NODE_ENV === "test"
+	if (range === "loopback") return allowLoopback
 	return range === "unicast"
 }
 
@@ -199,9 +200,13 @@ async function resolvedAddresses(hostname: string, resolve: Resolve): Promise<Ar
 	}
 }
 
-async function resolvePublicAddresses(url: URL, resolve: Resolve): Promise<Array<ResolvedAddress>> {
+async function resolvePublicAddresses(
+	url: URL,
+	resolve: Resolve,
+	allowLoopback: boolean,
+): Promise<Array<ResolvedAddress>> {
 	const addresses = await resolvedAddresses(hostnameOf(url), resolve)
-	if (addresses.some(({ address }) => !isPublicAddress(address))) blocked()
+	if (addresses.some(({ address }) => !isPublicAddress(address, allowLoopback))) blocked()
 	return addresses.length > 0 ? addresses : blocked()
 }
 
@@ -260,6 +265,7 @@ type CrawlContext = {
 	fetchResource: FetchResource
 	now: () => number
 	signal?: AbortSignal
+	allowLoopback: boolean
 	limits: WebsiteCrawlerLimits
 	deadline: number
 	robots: RobotsRules
@@ -272,6 +278,7 @@ async function withinDeadline<T>(
 	signal?: AbortSignal,
 ): Promise<T> {
 	if (timeoutMs <= 0 || signal?.aborted) {
+		void operation.catch(() => undefined)
 		onTimeout()
 		return unreachable()
 	}
@@ -296,7 +303,7 @@ async function withinDeadline<T>(
 async function fetchOnce(url: URL, context: CrawlContext): Promise<Response> {
 	const requestDeadline = Math.min(context.deadline, context.now() + context.limits.requestTimeoutMs)
 	const addresses = await withinDeadline(
-		resolvePublicAddresses(url, context.resolve),
+		resolvePublicAddresses(url, context.resolve, context.allowLoopback),
 		requestDeadline - context.now(),
 		() => undefined,
 		context.signal,
@@ -590,6 +597,12 @@ function sameOrigin(url: URL, start: URL): boolean {
 	return url.origin === start.origin
 }
 
+function withinStartPath(url: URL, start: URL): boolean {
+	if (url.pathname === start.pathname) return true
+	const prefix = start.pathname.endsWith("/") ? start.pathname : `${start.pathname}/`
+	return url.pathname.startsWith(prefix)
+}
+
 function canonicalDiscoveredLink(raw: string, base: string, start: URL, sitemap: boolean): string | undefined {
 	let canonical: string
 	try {
@@ -599,7 +612,7 @@ function canonicalDiscoveredLink(raw: string, base: string, start: URL, sitemap:
 		return undefined
 	}
 	const url = new URL(canonical)
-	if (!sameOrigin(url, start) || (!sitemap && !url.pathname.startsWith(start.pathname))) return undefined
+	if (!sameOrigin(url, start) || (!sitemap && !withinStartPath(url, start))) return undefined
 	return canonical
 }
 
@@ -775,7 +788,7 @@ class BreadthFirstCrawler {
 	}
 
 	private inScope(url: URL): boolean {
-		return sameOrigin(url, this.start) && url.pathname.startsWith(this.start.pathname)
+		return sameOrigin(url, this.start) && withinStartPath(url, this.start)
 	}
 
 	private async fetchCandidate(candidate: string): Promise<FetchedResource> {
@@ -816,6 +829,7 @@ export async function crawlWebsite(
 		fetchResource: dependencies.fetchResource ?? defaultFetchResource,
 		now,
 		signal: dependencies.signal,
+		allowLoopback: dependencies.allowLoopback ?? false,
 		limits,
 		deadline: now() + limits.overallTimeoutMs,
 	}
@@ -825,7 +839,7 @@ export async function crawlWebsite(
 	const initial = await fetchFollowingRedirects(
 		start.href,
 		fullContext,
-		(url) => sameOrigin(url, start) && (sitemap || url.pathname.startsWith(start.pathname)),
+		(url) => sameOrigin(url, start) && (sitemap || withinStartPath(url, start)),
 		true,
 	)
 	return isSitemapLocation(new URL(initial.url), initial.response)

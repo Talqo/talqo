@@ -65,6 +65,15 @@ describe("parseEnv", () => {
 		expect(env.TALQO_WIDGET_DIST).toBe("/app/apps/widget/dist")
 	})
 
+	it("controls loopback crawling independently of NODE_ENV", () => {
+		expect(parseEnv({ ...BASE, NODE_ENV: "test" }).TALQO_ALLOW_LOOPBACK_CRAWLING).toBe(false)
+		expect(
+			parseEnv({ ...BASE, NODE_ENV: "test", TALQO_ALLOW_LOOPBACK_CRAWLING: "true" }).TALQO_ALLOW_LOOPBACK_CRAWLING,
+		).toBe(true)
+		expect(() => parseEnv({ ...BASE, TALQO_ALLOW_LOOPBACK_CRAWLING: "true" })).toThrow(/not available in production/)
+		expect(() => parseEnv({ ...BASE, TALQO_ALLOW_LOOPBACK_CRAWLING: "yes" })).toThrow(/TALQO_ALLOW_LOOPBACK_CRAWLING/)
+	})
+
 	it("rejects an invalid static serving switch", () => {
 		expect(() =>
 			parseEnv({
