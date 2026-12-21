@@ -17,6 +17,8 @@ _Last updated: [DATE]_
 
 The [Privacy Policy](privacy-policy.md) describes how we handle personal data as a controller.
 
+1.5 When you register, you expressly accept these Terms, including in particular sections 14.3 (our right to terminate), 16 (defects), 17 (limitation of liability), 18 (indemnity), and 19 (changes to these Terms).
+
 ## 2. Definitions
 
 - **Account**: your workspace on the Service, including all users you invite to it.
@@ -32,7 +34,7 @@ The [Privacy Policy](privacy-policy.md) describes how we handle personal data as
 
 3.2 If you register on behalf of a company or other organization, you confirm that you have authority to bind it. In that case "you" means that organization.
 
-3.3 Each person using the Service must be at least 18 years old.
+3.3 Each person who signs in to your Account must be at least 18 years old. Your End Users are your responsibility (section 7).
 
 ## 4. Accounts
 
@@ -63,7 +65,7 @@ The [Privacy Policy](privacy-policy.md) describes how we handle personal data as
 
 6.4 Payments are processed by [Q-5: payment processor]. Subscription fees are charged in advance for each billing period. Usage-based fees are charged [Q-5: in arrears / from prepaid credit].
 
-6.5 We may change our prices by giving you at least 30 days' notice by e-mail or in the dashboard. A change takes effect at the start of your next billing period after the notice period ends. If you do not agree, you may cancel before the change takes effect.
+6.5 We may change our prices to reflect changes in our costs (such as AI provider or infrastructure prices), in the Service, or in the law, by giving you at least 30 days' notice by e-mail or in the dashboard. A change takes effect at the start of your next billing period after the notice period ends. If you do not agree, you may cancel before the change takes effect.
 
 6.6 If a payment fails, we will notify you. If it is not paid within 14 days of that notice, we may suspend the Service until it is paid. We will not delete your Customer Content because of non-payment without first terminating under section 14.
 
@@ -132,9 +134,18 @@ AI models make mistakes. Output may be inaccurate, incomplete, out of date, or i
 
 12.1 Anyone can report content on the Service they believe to be illegal to [support@talqo.chat](mailto:support@talqo.chat). The report should explain why the content is illegal, where it is (for example the website and conversation), and who is reporting it.
 
-12.2 We review reports diligently and may remove or disable access to content or suspend an Account. If we restrict your content, we will tell you why and how to object, unless the law prevents us. You may object by replying to that notice. We will review your objection and inform you of the result.
+12.2 We confirm receipt of each report. A person reviews every report; we do not use automated tools to decide on reports or to moderate content. We may remove or disable access to content or suspend an Agent, Embed, or Account. We tell the reporter what we decided and how they can seek redress.
 
-12.3 Our single point of contact for authorities and users under the EU Digital Services Act is [support@talqo.chat](mailto:support@talqo.chat). We communicate in English and Czech.
+12.3 If we restrict your content or Account, we will tell you, unless the law prevents us:
+
+- what we restricted and for how long;
+- the facts and the legal or contractual ground for the decision;
+- that the decision was made by a person;
+- how to object.
+
+You may object by replying to that notice. We will review your objection and inform you of the result. You may also turn to the courts.
+
+12.4 Our single point of contact for authorities and users under the EU Digital Services Act is [support@talqo.chat](mailto:support@talqo.chat). We communicate in English and Czech.
 
 ## 13. Availability and support
 
@@ -150,24 +161,27 @@ We aim to keep the Service available and secure, but we do not guarantee uninter
 
 14.4 We may suspend or terminate immediately if you materially breach these Terms (including section 8), if required by law, or if continuing would put the Service, other customers, or End Users at risk. Where practical, we will notify you first and give you a chance to fix the problem. Suspension will be limited to the affected Agent or Embed where possible.
 
-14.5 **After termination.** For 30 days you can sign in to export your Customer Content. After that period, we permanently delete your Account and Customer Content. Deleted data is removed from our backups within a further 30 days. We keep billing records for as long as tax and accounting law requires.
+14.5 **After termination.** For 30 days you can sign in to export your Customer Content, or ask us to delete it sooner. After that period, we permanently delete your Account and Customer Content. Deleted data is removed from our backups within a further 30 days. We keep billing records for as long as tax and accounting law requires.
 
 ## 15. Intellectual property
 
 The Talqo software is available under the [Sustainable Use License](../../LICENSE.md). These Terms do not grant you additional rights to the software. The Talqo name, logo, website, and documentation belong to us. Feedback you send us may be used without obligation to you.
 
-## 16. Warranties
+## 16. Defects
 
-To the extent permitted by law, the Service is provided "as is" and "as available". We disclaim all implied warranties, including merchantability, fitness for a particular purpose, and non-infringement.
+We do not promise that the Service will be uninterrupted, error-free, or suitable for your particular purpose. If the Service does not work as described in its documentation, report it to [support@talqo.chat](mailto:support@talqo.chat). Your rights for defective performance are limited to having the defect remedied within a reasonable time or, if we do not remedy it, terminating these Terms and receiving a refund of prepaid fees for the affected period.
 
 ## 17. Limitation of liability
 
 17.1 To the extent permitted by law:
 
-- neither party is liable for lost profits, revenue, or data, or for indirect or consequential damages;
-- each party's total liability arising out of these Terms is limited to the fees you paid us in the 12 months before the event giving rise to the claim.
+- neither party is liable for lost profits or revenue, or for indirect or consequential damages;
+- we are not liable for lost data, unless the loss was caused by our breach of the security obligations in the DPA;
+- each party's total liability arising out of these Terms and the DPA is limited to the greater of the fees you paid us in the 12 months before the event giving rise to the claim and [Q-15: CZK 25,000].
 
-17.2 Nothing in these Terms limits liability for intentional harm, gross negligence, harm to a person's life, health, or other natural rights (§ 2898 of the Czech Civil Code), or any other liability that cannot be limited by law.
+17.2 The limits in section 17.1 do not apply to your obligation to pay fees or to your obligations under section 18.
+
+17.3 Nothing in these Terms limits liability for intentional harm, gross negligence, harm to a person's life, health, or other natural rights (§ 2898 of the Czech Civil Code), or any other liability that cannot be limited by law.
 
 ## 18. Indemnity
 
@@ -175,7 +189,7 @@ You will compensate us for losses and reasonable costs arising from third-party 
 
 ## 19. Changes to these Terms
 
-We may update these Terms. We will notify you of material changes by e-mail or in the dashboard at least 30 days before they take effect, unless a change is required by law sooner. If you do not agree, you may terminate before the change takes effect, and we will refund any prepaid fees for the period after termination. If you continue using the Service after that date, you accept the updated Terms.
+We may change these Terms to a reasonable extent (§ 1752 of the Czech Civil Code) when there is a reason to do so, such as a change in the law or a regulator's guidance, in the Service or its features, in our subprocessors or AI providers, or in security requirements. We will notify you of material changes by e-mail or in the dashboard at least 30 days before they take effect, unless a change is required by law sooner. If you do not agree, you may terminate before the change takes effect, and we will refund any prepaid fees for the period after termination. If you continue using the Service after that date, you accept the updated Terms.
 
 ## 20. Governing law and disputes
 

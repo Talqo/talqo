@@ -21,14 +21,25 @@ It does **not** cover:
 
 | Activity | Data | Purpose and legal basis (GDPR Art. 6(1)) | Retention |
 |---|---|---|---|
-| Visiting talqo.chat and documentation | IP address, browser user agent, requested URL, time | Delivering the website, security, and abuse prevention; legitimate interest (f) | [Q-9: 30 days] |
-| Chatting with the assistant on talqo.chat | Your messages and the assistant's responses, the path of the page you were on, and a keyed one-way hash of your IP address | Answering your questions about Talqo, and reading conversations to improve the assistant's answers and our product; legitimate interest (f) | [Q-14: 90 days] |
-| Your account | Name or username, e-mail address, password hash, role and permissions, invitations, record of accepting the Terms | Providing the Service; contract (b) | While your Account exists, then 30 days (section 14.5 of the [Terms](terms-of-service.md)) |
+| Any request to talqo.chat or its subdomains (website, documentation, dashboard, chat widget, API) | IP address, browser user agent, requested URL, time, in the logs of our server and of Cloudflare | Delivering the Service, security, and abuse prevention; legitimate interest (f) | [Q-9: 30 days] |
+| Chatting with the assistant on talqo.chat | Your messages and the assistant's responses, the path of the page you were on, and a keyed one-way hash of your IP address | Answering your questions about Talqo, and reading conversations to improve the assistant's answers and our product; legitimate interest (f) | [Q-14: 90 days], then deleted from backups within a further 30 days |
+| Your account | Name or username, e-mail address, password hash, role and permissions, invitations, record of accepting the Terms | Providing the Service; contract (b) | While your Account exists, then 30 days (section 14.5 of the [Terms](terms-of-service.md)), then deleted from backups within a further 30 days |
 | Signed-in sessions | Hashed session token, IP address, browser user agent, creation and expiry time | Keeping you signed in and detecting account misuse; contract (b), legitimate interest (f) | Until you sign out or the session expires (7 days) |
 | Billing | Name or company name, business and VAT ID, billing address, invoices, payment status. Card details are handled by our payment processor and never stored by us. | Billing; contract (b) and legal obligation (c) under Czech tax and accounting law | As long as tax and accounting law requires, up to 10 years |
 | Usage metering | Number of tokens, AI provider and model, time, per conversation | Billing usage-based fees and showing your usage; contract (b) | While your Account exists, and for billing purposes as above |
 | Support | Your messages and our replies | Answering your request; contract (b), legitimate interest (f) | [Q-10: 3 years] after the last contact |
 | Service e-mails | E-mail address | Account, security, billing, and legal notices; contract (b) | While your Account exists |
+| Reports of illegal content | Reporter's name and e-mail address, the report, our decision | Handling reports under the EU Digital Services Act; legal obligation (c) | [Q-10: 3 years] after the decision |
+
+**Our legitimate interests** are:
+
+- keeping the Service available and secure, and preventing abuse (server logs, rate limiting, session data);
+- answering questions from people interested in Talqo, and learning from those conversations which answers are wrong or missing, so we can fix the assistant and the product;
+- handling support requests efficiently.
+
+**Where the data comes from.** We collect data directly from you, except when a customer invites you: the inviting administrator gives us your name or username and e-mail address.
+
+**Is providing data required?** Account and billing data are required to conclude and perform the contract; without them we cannot provide the Service. Chatting with the assistant and contacting support are voluntary.
 
 We do not use analytics or advertising tools, and we do not send marketing e-mails.
 
@@ -36,9 +47,16 @@ We do not sell personal data, and we do not use it for advertising or to train A
 
 ## 4. Cookies and browser storage
 
-**On talqo.chat**, the website sets no cookies. When you sign in to the dashboard, we set one strictly necessary cookie, `session`, which keeps you signed in and is deleted when you sign out or it expires. Our network provider Cloudflare may set strictly necessary security cookies (such as `__cf_bm`) to tell people from bots. Strictly necessary cookies do not need consent, and we use no other cookies.
+**On talqo.chat**, the website sets no cookies. Our network provider Cloudflare may set strictly necessary security cookies (such as `__cf_bm`) to tell people from bots.
 
-**The chat widget** (on our website and on our customers' websites) stores a conversation credential, and briefly any message still being sent, in the browser's local storage. This allows the chat to continue across pages. It is strictly necessary for the chat that you started. Website operators using Talqo should mention it in their own cookie notice.
+**In the dashboard**, we set one strictly necessary cookie, `session`, when you sign in. It keeps you signed in and is deleted when you sign out or it expires. The dashboard also remembers your chosen language and colour theme in the browser's local storage.
+
+**The chat widget** (on our website and on our customers' websites) stores in the browser:
+
+- in local storage: a conversation credential, briefly any message still being sent, and whether the chat window is open, so the chat continues across pages;
+- in session storage: the size of the chat window, until you close the browser tab.
+
+None of this is used to track you. It is strictly necessary for features you use, so no consent is needed, and we use no other cookies or storage. Website operators using Talqo should mention the widget's storage in their own cookie notice.
 
 ## 5. Who receives the data
 
@@ -72,10 +90,13 @@ Under the GDPR, you have the right to:
 - erase your data;
 - restrict processing;
 - receive your data in a portable format;
-- object to processing based on legitimate interest;
 - withdraw consent at any time, without affecting earlier processing.
 
+**Right to object.** You may object at any time to processing based on our legitimate interests (section 3), including the reading of your conversations with the assistant on talqo.chat. We will then stop, unless we have compelling legitimate grounds or need the data for legal claims.
+
 Contact [support@talqo.chat](mailto:support@talqo.chat) to exercise these rights. You can delete your own user account in the dashboard. We reply within one month. We may ask you to verify your identity.
+
+We do not link chats with the assistant on talqo.chat to a name or account. To exercise your rights for such a chat, tell us roughly when it took place and what you wrote, so we can find it. If we cannot identify your conversation, we will tell you (GDPR Art. 11).
 
 You may also lodge a complaint with a supervisory authority. In the Czech Republic, this is the Office for Personal Data Protection (Úřad pro ochranu osobních údajů, [www.uoou.gov.cz](https://www.uoou.gov.cz)).
 
@@ -86,9 +107,10 @@ We do not make decisions about you based solely on automated processing that hav
 When you use a chat assistant on a website that uses the hosted Talqo service:
 
 - The website operator is the controller and decides why your conversation is processed. Its privacy notice applies.
-- We store your messages, the assistant's responses, and the path of the page you were on when you sent each message on the operator's behalf. We keep them until the operator deletes them or closes its account.
+- We store your messages, the assistant's responses, and the path of the page you were on when you sent each message on the operator's behalf. We keep them until the operator deletes them. If the operator closes its account, we delete them within 30 days, and from backups within a further 30 days.
+- The operator can read your conversations in its dashboard.
 - Your messages are sent to the AI provider chosen by the operator to generate a response.
-- For abuse and rate-limit protection, we derive a keyed one-way hash from your IP address. We do not store the IP address itself for chats.
+- For abuse and rate-limit protection, the application stores only a keyed one-way hash of your IP address. Your full IP address appears only in the logs of our server and of Cloudflare, which we keep for [Q-9: 30 days].
 - Exercise your rights with the website operator. If you contact us, we will pass your request to the operator.
 
 ## 10. Children

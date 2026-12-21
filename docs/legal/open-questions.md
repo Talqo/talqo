@@ -18,7 +18,7 @@ Dokumenty nejsou právní rada. Před spuštěním placené služby je nechte zk
 - **Analytika:** žádná. Landing page nenastavuje cookies ani nenačítá analytické skripty (ověřeno 10. 12. 2026). Cloudflare může nastavit bezpečnostní cookies (`__cf_bm`), které jsou nezbytné.
 - **Marketingové e-maily:** zatím žádné.
 - **Statistiky:** ano, jen agregované a de-identifikované (počty tokenů, chybovost, latence). Obsah konverzací se nikdy nepoužívá k tréninku.
-- **Konverzace z naší landing page:** čteme je kvůli zlepšování asistenta a produktu (oprávněný zájem). Návštěvník nic nepodepisuje ani neodsouhlasuje; stačí upozornění přímo v chatu (AI, doba uchování, odkaz na Privacy Policy) – viz implementační mezery.
+- **Konverzace z naší landing page:** čteme je kvůli zlepšování asistenta a produktu (oprávněný zájem). Návštěvník nic nepodepisuje ani neodsouhlasuje; stačí upozornění přímo v chatu (AI, ukládání, odkaz na Privacy Policy s dobou uchování) – viz implementační mezery.
 - **Přístup k datům zákazníků:** když zákazník požádá o pomoc, smíme se podívat na jeho agenty, konfiguraci a konverzace. Jinak jen kvůli bezpečnosti nebo ze zákona.
 - **Retence konverzací zákazníků:** do smazání operátorem; po ukončení účtu 30 dní na export, pak smazání, ze záloh do dalších 30 dní.
 - **AI disclosure:** widget musí konverzaci viditelně označit jako AI (viz implementační mezery).
@@ -31,6 +31,7 @@ Dokumenty nejsou právní rada. Před spuštěním placené služby je nechte zk
 - **Uzavřít DPA s Contabo.** Neuzavírá se automaticky: Customer Panel → DPA → „Create new Data Processing Agreement“. Podle obchodních podmínek Contabo do té doby předpokládá, že nezpracováváme osobní údaje třetích osob.
 - **Ověřit skutečnou lokalitu serveru v panelu.** Stránka lokací uvádí pět datacenter v Německu pod volbou „European Union“, ale novější blog Contabo uvádí jako EU hub Lauterbourg (Francie). Obojí je EU; do dokumentů patří skutečná země.
 - **Cloudflare DPA.** Je součástí jejich self-serve podmínek; ověřit, že se vztahuje na náš plán.
+- **Zálohy.** Kde jsou uložené, zda jsou šifrované a jak často se dělají (DPA Annex II). Rotace musí odpovídat slibu, že smazaná data zmizí ze záloh do 30 dní.
 - **E-mail provider** pro automatické e-maily z aplikace (ověření e-mailu, reset hesla, faktury), až bude potřeba. Může to být i Zoho (ZeptoMail), pak stačí jeden DPA.
 
 ### Q-4 AI provider pro „naše“ modely
@@ -76,6 +77,10 @@ Návrh: bez zbytečného odkladu, nejpozději do 48 hodin od zjištění. Zákaz
 
 Na `talqo.chat` běží živý widget z `preview.talqo.chat`. Konverzace s ním jsou naše vlastní data (jsme správce), ne data zákazníka. Návrh: 90 dní, pak automaticky smazat. Vyžaduje mazací job (viz implementační mezery).
 
+### Q-15 Minimální limit odpovědnosti
+
+ToS §17.1 omezuje odpovědnost na poplatky za posledních 12 měsíců. Na free plánu nebo v trialu by to byla nula, což by soud mohl považovat za faktické vyloučení odpovědnosti a zákazník by to v procurementu odmítl. Návrh: vyšší z obou částek – poplatky za 12 měsíců, nebo pevná částka 25 000 Kč.
+
 ## Co dokumenty slibují a kód zatím nedělá
 
 Tyto body je nutné vyřešit před spuštěním placené služby, jinak dokumenty nebudou pravdivé.
@@ -83,7 +88,7 @@ Tyto body je nutné vyřešit před spuštěním placené služby, jinak dokumen
 1. **Multi-tenance a samoregistrace.** Dnes platí jedna instance = jedna organizace, účty vznikají jen přes pozvánky. Uživatel nemá e-mail.
 2. **Evidence při registraci.** Uložit verzi přijatých ToS s časovým razítkem, prohlášení o podnikatelském účelu a IČO/DIČ.
 3. **Mazání jednotlivých konverzací.** Operátor dnes konverzace jen čte (`GET /conversations`, `GET /conversations/{id}`), smazat je může jen smazáním celého agenta. Bez toho e-shop nesplní žádost návštěvníka o výmaz (čl. 17 GDPR) a DPA §6.1 není pravdivý.
-4. **Export dat zákazníka.** ToS slibují 30 dní na export po ukončení účtu; export dnes neexistuje.
+4. **Export a smazání dat zákazníka.** ToS §14.5 a DPA §8 slibují export kdykoli i 30 dní po ukončení účtu a smazání na žádost; export dnes neexistuje.
 5. **Automatické smazání tenanta** 30 dní po ukončení účtu a odpovídající rotace záloh.
 6. **Retence konverzací na landing page** podle Q-14 – mazací job.
 7. **Čištění expirovaných session.** Mažou se jen příležitostně, když se na ně narazí při čtení (`identity.service.ts`). Session bez dalšího přístupu tak zůstane v DB i s IP adresou a user agentem.
@@ -91,9 +96,9 @@ Tyto body je nutné vyřešit před spuštěním placené služby, jinak dokumen
 9. **SSRF na sdílené instanci.** OpenAI-compatible provider povoluje privátní a loopback adresy (viz `ai-provider-configuration.mdx`). Na multi-tenant hostingu by kterýkoli zákazník s oprávněním „Configure AI“ mohl z našeho serveru volat interní síť. Totéž platí pro MCP servery.
 10. **Právní informace v UI.** Patička webu, registrace, pozvánky, dashboard a docs – podrobně v [ui-requirements.md](ui-requirements.md).
 
-## Opravy oproti `legal.md` v rootu repa
+## Opravy oproti starému draftu `legal.md`
 
-Původní draft obsahuje tvrzení, která neodpovídají kódu:
+Starší draft `legal.md` existuje jen jako neverzovaný soubor v lokálních checkoutech, v repu není. Nepoužívejte ho – obsahuje tvrzení, která neodpovídají kódu:
 
 - „Talqo's own database does not store the content of these conversations“ – **nepravda**, tabulka `message` ukládá plný text zpráv návštěvníka i odpovědi a k tomu cestu stránky, na které návštěvník je.
 - Zmiňuje SSO a e-mail z identity providera – v kódu není.
