@@ -92,7 +92,7 @@ function validateItemEvidence(
 	const sources = sourceEvidence(item.evidence, messages)
 	if (!sources.some(({ role }) => role === "user")) throw new InvalidExtractionError()
 	if (!("category" in item) || item.category === "customer_request") return
-	if (!sources.some(({ role, text }) => role === "assistant" && text.trim())) throw new InvalidExtractionError()
+	if (!sources.some(({ role, text }) => role === "assistant" && text.trim() !== "")) throw new InvalidExtractionError()
 	if (
 		item.category === "no_answer" &&
 		!sources.some(({ role, outcome }) => role === "assistant" && outcome === "completed")

@@ -435,7 +435,7 @@ function AnalysisToolbar({
 	onDaysChange,
 }: {
 	filters: ReactNode
-	runButton: ReactNode
+	runButton?: ReactNode
 	pending: boolean
 	days: StatsDays
 	onDaysChange: (days: StatsDays) => void
@@ -445,7 +445,7 @@ function AnalysisToolbar({
 		<>
 			<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 				{filters}
-				{runButton && (
+				{runButton !== undefined && (
 					<div className="flex flex-col gap-3 sm:flex-row sm:items-center">
 						<RangeFilter label={t("analysis.nextRunPeriod")} days={days} onChange={onDaysChange} />
 						{runButton}

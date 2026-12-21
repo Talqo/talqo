@@ -167,9 +167,7 @@ test.each(["ready", "failed", "cancelled"] as const)(
 			).length
 		expect(selectedRequests()).toBe(1)
 		await act(async () => {
-			await new Promise((resolve) => {
-				setTimeout(resolve, 2200)
-			})
+			await Bun.sleep(2200)
 		})
 		await settled()
 		expect(selectedRequests()).toBe(1)

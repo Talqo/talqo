@@ -143,8 +143,7 @@ describe("createProviderModel", () => {
 
 			expect(seen[0]?.url).toBe("https://opencode.ai/inference/go/openai/v1/chat/completions")
 			const sentSession = seen[0]?.headers.get("x-opencode-session")
-			if (sessionId) expect(sentSession).toBe(sessionId)
-			else expect(sentSession).toMatch(/^[a-f0-9-]{36}$/)
+			expect(sessionId === undefined ? /^[a-f0-9-]{36}$/.test(sentSession ?? "") : sentSession === sessionId).toBe(true)
 			expect(seen[1]?.headers.get("x-opencode-session")).toBe(sentSession)
 			expect(seen[0]?.headers.get("user-agent")).toBe("talqo")
 		},

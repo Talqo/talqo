@@ -411,7 +411,7 @@ export async function saveEmbedding(job: Job, input: { itemId: string; key: stri
 	})
 }
 function neighborDimensions(size: { min: number | null; max: number | null } | undefined) {
-	if (!size || size.min === null) return undefined
+	if (size?.min == null) return undefined
 	if (size.min !== size.max) throw new Error("Incompatible embedding dimensions")
 	return size.min
 }

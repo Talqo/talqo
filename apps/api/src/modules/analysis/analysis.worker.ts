@@ -193,7 +193,7 @@ export async function processReport(report: repository.StoredReport) {
 						outcome,
 					}))
 					let extraction: Extraction = { needs: [], observations: [] }
-					if (messages.some((message) => message.role === "user" && message.text.trim())) {
+					if (messages.some((message) => message.role === "user" && message.text.trim() !== "")) {
 						extraction = await generateStructuredAnalysis(
 							() =>
 								generate(models.extraction, extractionPrompt(report.language), extractionInput(messages), "extraction"),

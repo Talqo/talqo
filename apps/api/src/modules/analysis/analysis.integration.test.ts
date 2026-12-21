@@ -66,10 +66,9 @@ it("seeds a saved report with repeatable memberships and evidence from seeded co
 			const page = await service.listItems(report.id, kind, 1, actorId)
 			expect(page.total).toBe(3)
 			expect(page.items.map((item) => item.chatCount)).toEqual([2, 2, 2])
-			if (kind === "finding")
-				expect(new Set(page.items.map((item) => item.category))).toEqual(
-					new Set(["no_answer", "unclear_answer", "customer_request"]),
-				)
+			expect(new Set(page.items.map((item) => item.category))).toEqual(
+				kind === "finding" ? new Set(["no_answer", "unclear_answer", "customer_request"]) : new Set([null]),
+			)
 			for (const item of page.items) {
 				const evidence = await service.itemEvidence(report.id, item.id, actorId)
 				expect(evidence.examples).toHaveLength(2)
@@ -166,10 +165,9 @@ function controlledProvider() {
 											text: isRequest ? "Accessible invoices requested" : "Shipping price unanswered",
 											advice: "",
 											needIds: ["n1"],
-											evidence:
-												unanswered && assistant
-													? [...sourceEvidence, { messageId: assistant.id, quote: assistant.text }]
-													: sourceEvidence,
+											evidence: unanswered
+												? [...sourceEvidence, { messageId: assistant.id, quote: assistant.text }]
+												: sourceEvidence,
 										}
 									})
 								: [],
@@ -639,18 +637,15 @@ describe("analysis reports", () => {
 				status: { complete: "ready", cancel: "cancelled", fail: "failed" }[outcome],
 				retryable: false,
 			})
-			if (complete) {
-				expect((await service.listItems(report.id, "question", 1, fixture.actorId)).items).toMatchObject([
-					{ chatCount: 21 },
-				])
-			} else {
-				expect(await sql`SELECT id FROM analysis_source WHERE report_id=${report.id}`).toHaveLength(0)
-				expect(await sql`SELECT id FROM analysis_source_message`).toHaveLength(0)
-				expect(await sql`SELECT id FROM usage_record WHERE purpose = 'analysis'`).toHaveLength(0)
-				await expect(service.retryReport(report.id, crypto.randomUUID(), fixture.actorId)).rejects.toMatchObject({
-					problemCode: "analysis-not-retryable",
-				})
-			}
+			expect((await service.listItems(report.id, "question", 1, fixture.actorId)).items).toMatchObject(
+				complete ? [{ chatCount: 21 }] : [],
+			)
+			expect((await sql`SELECT id FROM analysis_source WHERE report_id=${report.id}`).length > 0).toBe(complete)
+			expect((await sql`SELECT id FROM analysis_source_message`).length > 0).toBe(complete)
+			expect((await sql`SELECT id FROM usage_record WHERE purpose = 'analysis'`).length > 0).toBe(complete)
+			await expect(service.retryReport(report.id, crypto.randomUUID(), fixture.actorId)).rejects.toMatchObject({
+				problemCode: "analysis-not-retryable",
+			})
 		},
 		15_000,
 	)

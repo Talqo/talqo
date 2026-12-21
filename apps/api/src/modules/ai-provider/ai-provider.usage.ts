@@ -73,7 +73,7 @@ export function captureUsageStream(
 	const incomplete = () =>
 		finish({
 			outcome: signal.aborted ? "cancelled" : "failed",
-			...(outputText ? { result: { inputText, outputText } } : {}),
+			...(outputText.length > 0 && { result: { inputText, outputText } }),
 		})
 	async function capturePart(value: LanguageModelV4StreamPart) {
 		if (value.type === "text-delta" || value.type === "reasoning-delta") outputText += value.delta

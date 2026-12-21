@@ -85,12 +85,14 @@ describe("analysis evidence validation", () => {
 	])("rejects $name without disclosing source text", ({ change }) => {
 		const result = extracted()
 		change(result)
-		expect(() => parseExtraction(JSON.stringify(result), snapshot)).toThrow(InvalidExtractionError)
+		let error: unknown
 		try {
 			parseExtraction(JSON.stringify(result), snapshot)
-		} catch (error) {
-			expect(String(error)).not.toContain("shipping")
+		} catch (caught) {
+			error = caught
 		}
+		expect(error).toBeInstanceOf(InvalidExtractionError)
+		expect(String(error)).not.toContain("shipping")
 	})
 	it("does not turn a stopped reply into an unanswered-question finding", () => {
 		const stopped = snapshot.map((message) =>

@@ -383,13 +383,17 @@ describe("inference admission", () => {
 		await writing.promise
 		await Promise.resolve()
 		expect(ended).toBe(false)
-		if (outcome === "reject") {
-			persisted.reject(new Error("Database unavailable"))
-			await expect(read).rejects.toThrow("Provider usage could not be recorded")
-		} else {
-			persisted.resolve()
-			expect(await read).toEqual({ done: true, value: undefined })
-		}
+		if (outcome === "reject") persisted.reject(new Error("Database unavailable"))
+		else persisted.resolve()
+		const [settled] = await Promise.allSettled([read])
+		const resolvedValue = settled.status === "fulfilled" ? settled.value : undefined
+		const failure = settled.status === "rejected" ? String(settled.reason) : ""
+		expect(settled.status).toBe(outcome === "resolve" ? "fulfilled" : "rejected")
+		expect({ resolvedValue, failureMatches: failure.includes("Provider usage could not be recorded") }).toEqual(
+			outcome === "resolve"
+				? { resolvedValue: { done: true, value: undefined }, failureMatches: false }
+				: { resolvedValue: undefined, failureMatches: true },
+		)
 		const release = await admission.acquire("connection", AbortSignal.timeout(1000))
 		release()
 	})

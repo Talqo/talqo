@@ -113,6 +113,8 @@ describe("analysis grouping", () => {
 			),
 		})
 		let comparisons = 0
+		let maxPairs = 0
+		let maxItems = 0
 		const findings = await synthesizeFindings({
 			observations,
 			questions: ["invoices", "downloads", "email"].map((id) => ({
@@ -132,7 +134,7 @@ describe("analysis grouping", () => {
 			generate: async (prompt, input) => {
 				if (prompt.startsWith("Decide which")) {
 					const { pairs } = pairsSchema.parse(input)
-					expect(pairs.length).toBeLessThanOrEqual(20)
+					maxPairs = Math.max(maxPairs, pairs.length)
 					comparisons += pairs.length
 					return JSON.stringify({
 						equivalentPairs: pairs
@@ -141,7 +143,7 @@ describe("analysis grouping", () => {
 					})
 				}
 				const { items } = itemInput.parse(input)
-				expect(items.length).toBeLessThanOrEqual(40)
+				maxItems = Math.max(maxItems, items.length)
 				return JSON.stringify({
 					groups: items.map(({ id, text }) => ({
 						title: text,
@@ -160,6 +162,8 @@ describe("analysis grouping", () => {
 		expect(findings.flatMap(({ sourceIds }) => sourceIds).toSorted()).toEqual(
 			observations.map(({ id }) => id).toSorted(),
 		)
+		expect(maxPairs).toBeLessThanOrEqual(20)
+		expect(maxItems).toBeLessThanOrEqual(40)
 		expect(comparisons).toBeLessThanOrEqual(observations.length * 2)
 	})
 	it("retains isolated needs and collapses identical embeddings without losing source membership", async () => {
@@ -179,16 +183,20 @@ describe("analysis grouping", () => {
 	})
 	it("processes oversized communities in bounded batches and merges equivalent results without dropping needs", async () => {
 		const needs = Array.from({ length: 81 }, (_, index) => need(`need-${index}`))
+		let maxItems = 0
 		const groups = await groupQuestions({
 			needs,
 			embeddings: needs.map((item) => ({ itemId: item.id, embeddingId: "same" })),
 			edges: async () => {},
 			language: "en",
 			generate: async (prompt, input, stage) => {
-				if (prompt.startsWith("Group equivalent")) expect(itemInput.parse(input).items.length).toBeLessThanOrEqual(40)
+				if (prompt.startsWith("Group equivalent")) {
+					maxItems = Math.max(maxItems, itemInput.parse(input).items.length)
+				}
 				return valid(prompt, input, stage)
 			},
 		})
+		expect(maxItems).toBeLessThanOrEqual(40)
 		expect(groups).toHaveLength(1)
 		expect(groups[0]?.sourceIds).toHaveLength(81)
 		expect(new Set(groups.flatMap((group) => group.sourceIds))).toEqual(new Set(needs.map((item) => item.id)))
