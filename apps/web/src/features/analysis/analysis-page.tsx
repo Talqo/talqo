@@ -1,3 +1,4 @@
+import type { ListAgents200 } from "@/api/generated/models/agent/listAgents200.zod"
 import type { GetAnalysisReport200 } from "@/api/generated/models/analysis/getAnalysisReport200.zod"
 import type { GetAnalysisReports200 } from "@/api/generated/models/analysis/getAnalysisReports200.zod"
 
@@ -338,21 +339,28 @@ function SelectedReport({
 		/>
 	)
 }
-export function AnalysisPage({ search, onSearchChange }: SearchProps) {
-	const { t } = useTranslation()
-	const agentQuery = useListAgents()
-	const allAgents = agentQuery.data?.data.agents ?? []
-	const agents = allAgents.filter((agent) => agent.permissions.includes("conversations:read"))
-	const requestedAgent = search.agent ? allAgents.find((item) => item.id === search.agent) : undefined
-	const accessDenied =
-		agentQuery.isSuccess &&
-		(search.agent !== undefined
-			? requestedAgent?.permissions.includes("conversations:read") !== true
-			: allAgents.length > 0 && agents.length === 0)
-	const agent = search.agent ? agents.find((item) => item.id === search.agent) : agents[0]
-	const agentId = agent?.id
-	const canRun = agent?.permissions.includes("analysis:run") ?? false
-	const filters = (
+type AgentList = ListAgents200["agents"]
+
+function resolveAgentAccess(allAgents: AgentList, requestedId: string | undefined) {
+	const readable = allAgents.filter((agent) => agent.permissions.includes("conversations:read"))
+	const requested = requestedId ? allAgents.find((agent) => agent.id === requestedId) : undefined
+	const denied =
+		requestedId !== undefined
+			? requested?.permissions.includes("conversations:read") !== true
+			: allAgents.length > 0 && readable.length === 0
+	return {
+		readable,
+		agent: requestedId ? readable.find((agent) => agent.id === requestedId) : readable[0],
+		denied,
+	}
+}
+function AgentFilters({
+	agents,
+	agentId,
+	search,
+	onSearchChange,
+}: SearchProps & { agents: AgentList; agentId?: string }) {
+	return (
 		<div className="flex flex-wrap items-center gap-4">
 			<AgentFilter
 				agentLines={agents.map((item, index) => ({ id: item.id, name: item.name, color: agentLineColor(index) }))}
@@ -364,30 +372,63 @@ export function AnalysisPage({ search, onSearchChange }: SearchProps) {
 			/>
 		</div>
 	)
+}
+function AnalysisContent({
+	pending,
+	agent,
+	accessDenied,
+	filters,
+	search,
+	onSearchChange,
+}: SearchProps & {
+	pending: boolean
+	agent?: AgentList[number]
+	accessDenied: boolean
+	filters: ReactNode
+}) {
+	const { t } = useTranslation()
+	const agentId = agent?.id
+	const canRun = agent?.permissions.includes("analysis:run") ?? false
+	if (pending) return <Skeleton className="h-40 w-full" />
+	if (accessDenied) return <AccessDenied />
+	if (!agentId)
+		return (
+			<EmptyState
+				icon={ChartNoAxesCombined}
+				title={t("analysis.chooseAgent")}
+				description={t("analysis.chooseAgentDescription")}
+			/>
+		)
+	return (
+		<AgentAnalysis
+			agentId={agentId}
+			canRun={canRun}
+			filters={filters}
+			search={search}
+			onSearchChange={onSearchChange}
+		/>
+	)
+}
+export function AnalysisPage({ search, onSearchChange }: SearchProps) {
+	const { t } = useTranslation()
+	const agentQuery = useListAgents()
+	const { readable: agents, agent, denied } = resolveAgentAccess(agentQuery.data?.data.agents ?? [], search.agent)
+	const agentId = agent?.id
+	const accessDenied = agentQuery.isSuccess && denied
+	const filters = <AgentFilters agents={agents} agentId={agentId} search={search} onSearchChange={onSearchChange} />
 	return (
 		<div className="space-y-6">
 			<PageHeader title={t("analysis.heading")} />
 			{(agentQuery.isPending || (!agentId && !accessDenied)) && filters}
 			<ProblemAlert error={agentQuery.error} onRetry={() => void agentQuery.refetch()} />
-			{agentQuery.isPending ? (
-				<Skeleton className="h-40 w-full" />
-			) : accessDenied ? (
-				<AccessDenied />
-			) : !agentId ? (
-				<EmptyState
-					icon={ChartNoAxesCombined}
-					title={t("analysis.chooseAgent")}
-					description={t("analysis.chooseAgentDescription")}
-				/>
-			) : (
-				<AgentAnalysis
-					agentId={agentId}
-					canRun={canRun}
-					filters={filters}
-					search={search}
-					onSearchChange={onSearchChange}
-				/>
-			)}
+			<AnalysisContent
+				pending={agentQuery.isPending}
+				agent={agent}
+				accessDenied={accessDenied}
+				filters={filters}
+				search={search}
+				onSearchChange={onSearchChange}
+			/>
 		</div>
 	)
 }
