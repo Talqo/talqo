@@ -17,7 +17,7 @@ _Last updated: [DATE]_
 
 The [Privacy Policy](privacy-policy.md) describes how we handle personal data as a controller.
 
-1.5 When you register, you expressly accept these Terms, including in particular sections 14.3 (our right to terminate), 16 (defects), 17 (limitation of liability), 18 (indemnity), and 19 (changes to these Terms).
+1.5 When you register, you expressly accept these Terms, including in particular sections 6.5 (price changes), 6.7 (no refunds), 14.3 (our right to terminate), 14.4 (suspension), 16 (defects), 17 (limitation of liability), 18 (indemnity), and 19 (changes to these Terms).
 
 ## 2. Definitions
 
@@ -61,7 +61,7 @@ The [Privacy Policy](privacy-policy.md) describes how we handle personal data as
 
 6.2 When you use your own provider, that provider bills you directly under its own terms, and we do not charge usage-based model fees for those requests.
 
-6.3 We are not registered for VAT, so we do not charge it. If that changes, prices will exclude VAT, which will be added where applicable.
+6.3 We are not registered for VAT, so we do not charge it. If we register for VAT, we will tell you how it affects your prices with the notice described in section 6.5.
 
 6.4 Payments are processed by [Q-5: payment processor]. Subscription fees are charged in advance for each billing period. Usage-based fees are charged [Q-5: in arrears / from prepaid credit].
 
@@ -81,7 +81,7 @@ The [Privacy Policy](privacy-policy.md) describes how we handle personal data as
 - inform End Users in your own privacy notice that conversations are processed by Talqo and the AI provider in use;
 - handle End User requests under data protection law (we help as described in the DPA).
 
-7.3 **AI transparency.** The widget labels conversations as AI-generated. In any custom interface built on the SDK, you must make clear to End Users that they are talking to an AI system. Do not configure an Agent to claim that it is a human.
+7.3 **AI transparency.** We design the widget so that End Users are told they are talking to an AI system (EU AI Act, Art. 50(1)). If you build a custom interface on the SDK, you must show End Users the same information. Do not hide it, and do not configure an Agent to claim that it is a human.
 
 7.4 **Tools and integrations.** MCP servers and AI providers you connect are third-party services you choose. You are responsible for them, for the permissions you give them, and for every action an Agent performs through them.
 
@@ -132,18 +132,18 @@ AI models make mistakes. Output may be inaccurate, incomplete, out of date, or i
 
 ## 12. Reporting illegal content
 
-12.1 Anyone can report content on the Service they believe to be illegal to [support@talqo.chat](mailto:support@talqo.chat). The report should explain why the content is illegal, where it is (for example the website and conversation), and who is reporting it.
+12.1 Anyone can report content on the Service they believe to be illegal to [support@talqo.chat](mailto:support@talqo.chat). The report should include why the content is illegal, its exact location (for example the website URL and the time of the conversation), the reporter's name and e-mail address, and a statement that the report is made in good faith.
 
-12.2 We confirm receipt of each report. A person reviews every report; we do not use automated tools to decide on reports or to moderate content. We may remove or disable access to content or suspend an Agent, Embed, or Account. We tell the reporter what we decided and how they can seek redress.
+12.2 We confirm receipt of each report. We restrict content only when it is illegal or breaches section 8. A person reviews every report; we do not use automated tools to decide on reports or to moderate content. We may remove or disable access to content or suspend an Agent, Embed, or Account. We tell the reporter what we decided and how they can seek redress.
 
 12.3 If we restrict your content or Account, we will tell you, unless the law prevents us:
 
-- what we restricted and for how long;
+- what we restricted, where (for example one Embed or the whole Account), and for how long;
 - the facts and the legal or contractual ground for the decision;
 - that the decision was made by a person;
 - how to object.
 
-You may object by replying to that notice. We will review your objection and inform you of the result. You may also turn to the courts.
+You may object by replying to that notice. We will review your objection and inform you of the result. You may also bring the matter before the courts.
 
 12.4 Our single point of contact for authorities and users under the EU Digital Services Act is [support@talqo.chat](mailto:support@talqo.chat). We communicate in English and Czech.
 
@@ -157,7 +157,7 @@ We aim to keep the Service available and secure, but we do not guarantee uninter
 
 14.2 You may cancel at any time in the dashboard or by e-mail. Cancellation takes effect at the end of the current billing period, and you can use the Service until then.
 
-14.3 We may terminate for any reason with 30 days' notice, or with 7 days' notice if you use only a free plan. In that case, we refund any prepaid fees for the period after termination.
+14.3 We may terminate for any reason with 30 days' notice, or with 7 days' notice if you use only a free plan [Q-5]. In that case, we refund any prepaid fees for the period after termination.
 
 14.4 We may suspend or terminate immediately if you materially breach these Terms (including section 8), if required by law, or if continuing would put the Service, other customers, or End Users at risk. Where practical, we will notify you first and give you a chance to fix the problem. Suspension will be limited to the affected Agent or Embed where possible.
 
@@ -178,7 +178,7 @@ We do not promise that the Service will be uninterrupted, error-free, or suitabl
 - neither party is liable for lost profits or revenue, or for indirect or consequential damages;
 - we are not liable for lost data, unless the loss was caused by our breach of the security obligations in the DPA;
 - each party's total liability arising out of these Terms and the DPA is limited to the fees you paid us in the 12 months before the event giving rise to the claim;
-- if you use only a free plan, the Service is provided free of charge and we are not liable to you, except for liability that cannot be limited by law (section 17.3).
+- if you use only a free plan [Q-5], the Service is provided free of charge and we are not liable to you, except for liability that cannot be limited by law (section 17.3).
 
 17.2 The limits in section 17.1 do not apply to your obligation to pay fees or to your obligations under section 18.
 
@@ -186,7 +186,7 @@ We do not promise that the Service will be uninterrupted, error-free, or suitabl
 
 ## 18. Indemnity
 
-You will compensate us for losses and reasonable costs arising from third-party claims (including claims by your End Users or authorities) that result from your Customer Content, your Agents' Output, tools you connect, or your breach of section 7 or 8.
+You will compensate us for losses and reasonable costs arising from third-party claims (including claims by your End Users or authorities) to the extent they result from your breach of these Terms or of the law, including Customer Content you had no right to submit and your breach of section 7 or 8. This does not apply to claims caused by our own breach of these Terms or the DPA.
 
 ## 19. Changes to these Terms
 

@@ -10,7 +10,7 @@ This Data Processing Addendum ("DPA") forms part of the [Terms of Service](terms
 
 1.2 "Customer Personal Data" means personal data in Customer Content that Talqo processes on the Customer's behalf, as described in Annex I.
 
-1.3 This DPA does not cover data Talqo processes as a controller, such as account, billing, and support data. That processing is described in the [Privacy Policy](privacy-policy.md).
+1.3 This DPA does not cover data Talqo processes as a controller: account, billing, and support data, the network and server logs Talqo keeps to secure its own infrastructure, and the aggregated usage statistics in section 2.3. That processing is described in the [Privacy Policy](privacy-policy.md).
 
 ## 2. Instructions
 
@@ -20,9 +20,9 @@ This Data Processing Addendum ("DPA") forms part of the [Terms of Service](terms
 - the Customer's configuration of the Service, including Agents, AI providers, MCP servers, and Embeds;
 - other written instructions agreed by both parties.
 
-2.2 Talqo informs the Customer if it believes an instruction infringes data protection law.
+2.2 Talqo immediately informs the Customer if it believes an instruction infringes data protection law.
 
-2.3 Talqo does not use Customer Personal Data to train AI models or for its own purposes. The Customer instructs Talqo to derive aggregated, de-identified statistics about use of the Service (such as token counts, error rates, and response times) to operate and improve the Service. These statistics contain no personal data and no conversation content.
+2.3 Talqo does not use Customer Personal Data to train AI models. Talqo computes aggregated statistics about use of the Service only from usage metadata (such as token counts, error rates, and response times), never from conversation or knowledge base content. Talqo does this as a controller, as described in the Privacy Policy, and the resulting statistics identify no person.
 
 2.4 When the Customer asks Talqo for help, the Customer instructs Talqo to access the Customer Personal Data needed to resolve the request.
 
@@ -84,14 +84,7 @@ Talqo provides further information as it becomes available.
 
 ## 10. International transfers
 
-Talqo transfers Customer Personal Data outside the European Economic Area only to subprocessors listed in Annex III, and only on the basis of an adequacy decision or the standard contractual clauses adopted by Commission Implementing Decision (EU) 2021/914. Where the standard contractual clauses are required between the parties, Module Two (controller to processor) or Module Three (processor to processor) applies and is incorporated by reference, with these choices:
-
-- clause 7 (docking clause) does not apply;
-- clause 9(a): Option 2, general authorisation, with notice as in section 5.2;
-- clause 11(a): the optional language does not apply;
-- clause 13: the supervisory authority competent for the data exporter;
-- clauses 17 and 18: Czech law and the courts of the Czech Republic;
-- Annexes I to III of the clauses: Annexes I to III of this DPA.
+Talqo's own servers are in the European Union. Talqo transfers Customer Personal Data outside the European Economic Area only to subprocessors listed in Annex III, and only on the basis of an adequacy decision or the standard contractual clauses adopted by Commission Implementing Decision (EU) 2021/914 (Module Three, processor to processor), concluded between Talqo and that subprocessor. Talqo provides a copy on request.
 
 ## 11. Liability and term
 
@@ -104,20 +97,20 @@ Each party's liability under this DPA is governed by section 17 of the Terms, to
 | | |
 |---|---|
 | **Data subjects** | The Customer's End Users. Individuals whose personal data appears in the Customer's knowledge base or is returned by tools the Customer connects. |
-| **Categories of data** | Chat messages written by End Users, and Agent responses. The path of the web page where a message was sent. Conversation identifiers and timestamps. A one-way keyed hash of the End User's IP address, used for abuse prevention and rate limiting. The End User's IP address and browser user agent in network and server logs of Talqo and Cloudflare. Any personal data contained in knowledge base files and in MCP tool inputs and outputs. |
+| **Categories of data** | Chat messages written by End Users, and Agent responses. The path of the web page where a message was sent. Conversation identifiers and timestamps. A one-way keyed hash of the End User's network address (the IPv4 address, or the network prefix of an IPv6 address), used for abuse prevention and rate limiting. Any personal data contained in knowledge base files and in MCP tool inputs and outputs. |
 | **Special categories** | Not intended. The Customer must not configure the Service to collect them (section 7.5 of the Terms). |
 | **Nature of processing** | Storing data and retrieving it (including searching the knowledge base and generating embeddings). Sending it to the AI provider and MCP servers in use. Generating responses. Displaying conversations and usage to the Customer. |
 | **Purpose** | Providing the Service to the Customer. |
-| **Duration** | Until the Customer deletes the data or the Agent, or until deletion under section 8. Daily rate-limit counters are kept until the end of the day. Talqo keeps network and server logs for 7 days; Cloudflare keeps its logs according to its data processing terms. |
+| **Duration** | Until the Customer deletes the data or the Agent, or until deletion under section 8. The network address hash is kept with the conversation it belongs to; daily rate-limit counters are kept until the end of the day. |
 
 ## Annex II – Technical and organisational measures
 
-- Encryption in transit (HTTPS) for all connections to the Service.
+- Encryption in transit (HTTPS) for all connections to the Service, including between Cloudflare and Talqo's server.
 - AI provider credentials encrypted at rest with AES-256-GCM.
 - Passwords stored only as Argon2id hashes, and session tokens stored only as hashes.
-- The application stores End User IP addresses only as a keyed one-way hash; full IP addresses appear only in network and server logs with limited retention.
+- The application stores End User network addresses only as a keyed one-way hash; full IP addresses appear only in network and server logs, kept for 7 days on Talqo's server.
 - Role-based access control within each Account. The Customer decides who can view conversations and configure Agents.
-- Logical separation of Customer data per Account. [Multi-tenant isolation – to be implemented, see open questions.]
+- Logical separation of Customer data per Account.
 - Production access limited to authorised personnel, using individual credentials.
 - Rate limiting of chat and sign-in requests.
 - Regular backups. [Q-3: backup location, encryption, frequency, and retention.]
@@ -127,7 +120,7 @@ Each party's liability under this DPA is governed by section 17 of the Terms, to
 
 | Subprocessor | Purpose | Data | Location | Transfer safeguard |
 |---|---|---|---|---|
-| Contabo GmbH | Infrastructure, database, backups | All Customer Personal Data | European Union (Germany) | Not needed (EU) |
+| Contabo GmbH | Infrastructure and database | All Customer Personal Data | European Union (Germany) | Not needed (EU) |
 | Cloudflare, Inc. | Network security and content delivery. Terminates HTTPS, so data passes through it unencrypted in its memory. | All Customer Personal Data in transit | Global network; company in the USA | EU-US Data Privacy Framework, standard contractual clauses |
 | Zoho Corporation B.V. | E-mail for support requests | Customer Personal Data the Customer includes in support e-mails | European Union (Netherlands, Ireland) | Not needed (EU); access by Zoho group companies outside the EU under standard contractual clauses |
 | [Q-4: AI provider for Talqo-provided models] | Generating responses and embeddings, only when the Customer uses Talqo-provided models | Chat messages, page path, knowledge base excerpts | [Q-4] | [Q-4] |

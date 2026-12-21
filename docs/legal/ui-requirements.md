@@ -37,7 +37,7 @@ Platí pro widget na webu, náhled v dashboardu (`apps/web/src/features/embeds/c
 | Nevypnutelné označení AI, nezávislé na titulku, který si operátor nastaví | `apps/widget/src/components/chat-header.tsx` | AI Act čl. 50; ToS §7.3 to slibuje |
 | Krátké upozornění pod polem pro zprávu, s odkazem na zásady webu | `apps/widget/src/components/chat-composer.tsx` | Vrstvená informace podle čl. 13 GDPR v okamžiku sběru dat |
 | Volitelná URL zásad ochrany osobních údajů v nastavení vzhledu embedu | `apps/api/src/modules/embed` (schema, contract, migrace), oba generované klienty, `apps/web/src/features/embeds` | Každý web odkazuje na své vlastní zásady |
-| Stejná URL a povinnost označit AI dostupné v SDK | `packages/sdk`, `apps/docs/content/docs/sdk.mdx` | Vlastní UI musí splnit totéž (ToS §7.3) |
+| Stejná URL a text upozornění dostupné v SDK, s povinností je zobrazit | `packages/sdk`, `apps/docs/content/docs/sdk.mdx` | Vlastní UI musí splnit totéž (ToS §7.3) |
 
 Texty:
 
@@ -53,7 +53,7 @@ Text platí pro všechny embedy, protože každý operátor vidí konverzace v d
 | Co | Detail |
 |---|---|
 | Nezaškrtnuté políčko pro ToS a DPA | Bez zaškrtnutí nejde odeslat. Výslovně jmenuje klíčová ustanovení (ToS §1.5), jinak by překvapivá ustanovení obchodních podmínek nemusela platit (§ 1753 NOZ) |
-| Krátké shrnutí klíčových ustanovení | Vedle políčka, rozbalitelné: limit odpovědnosti, odškodnění, naše výpověď, změny podmínek |
+| Krátké shrnutí klíčových ustanovení | Vedle políčka, rozbalitelné: všechna ustanovení vyjmenovaná v ToS §1.5 |
 | Prohlášení o podnikání | Samostatné nezaškrtnuté políčko |
 | Název firmy a IČO/DIČ | Povinná pole |
 | Odkaz na Privacy Policy | Jen informační věta, **nikdy** „souhlasím se zásadami“ |
@@ -61,7 +61,7 @@ Text platí pro všechny embedy, protože každý operátor vidí konverzace v d
 
 Texty:
 
-- ToS a DPA: EN `I agree to the Terms of Service, including the limitation of liability, indemnity, termination, and changes clauses, and to the Data Processing Addendum.` · CS `Souhlasím s obchodními podmínkami (Terms of Service), včetně omezení odpovědnosti, odškodnění, výpovědi a změn podmínek, a se smlouvou o zpracování osobních údajů (Data Processing Addendum).`
+- ToS a DPA: EN `I agree to the Terms of Service, including the clauses on price changes, refunds, suspension, termination, defects, limitation of liability, indemnity, and changes to the Terms, and to the Data Processing Addendum.` · CS `Souhlasím s obchodními podmínkami (Terms of Service), včetně ustanovení o změnách cen, vracení plateb, pozastavení, výpovědi, vadách, omezení odpovědnosti, odškodnění a změnách podmínek, a se smlouvou o zpracování osobních údajů (Data Processing Addendum).`
 - Podnikání: EN `I'm signing up for my business, not as a consumer.` · CS `Registruji se v rámci svého podnikání, ne jako spotřebitel.`
 - Privacy Policy: EN `We process your data as described in our Privacy Policy.` · CS `Vaše údaje zpracováváme podle Zásad ochrany osobních údajů.`
 
@@ -76,9 +76,10 @@ Pozvaný kolega smlouvu neuzavírá, odpovídá za něj zákazník (ToS §4.2). 
 | Co | Kde | Proč |
 |---|---|---|
 | Odkazy ToS, Privacy Policy, DPA | Patička nebo menu účtu | Dohledatelnost po registraci |
-| Banner o změně podmínek | Nahoře v dashboardu, 30 dní před účinností | ToS §19, DPA §5.2 (změna subdodavatelů). Jen oznámení s možností vypovědět; nové odsouhlasení není potřeba |
+| Oznámení o změně podmínek | E-mail všem administrátorům a banner nahoře v dashboardu, 30 dní před účinností | ToS §19, DPA §5.2 (změna subdodavatelů). Jen oznámení s možností vypovědět; nové odsouhlasení není potřeba. Samotný banner nestačí – kdo se nepřihlásí, změnu nevidí |
 | Export dat organizace | Nastavení | ToS §14.5, DPA §8 – export kdykoli a 30 dní po ukončení |
 | Smazání konverzace | Detail konverzace | DPA §6.1 – e-shop musí vyřídit žádost o výmaz |
+| Upozornění u embedu bez odkazu na zásady | Nastavení vzhledu embedu, když URL zásad chybí | E-shop jako správce musí návštěvníky informovat (ToS §7.2); bez URL widget odkaz nezobrazí |
 | Zrušení organizace | Nastavení, s volbou „exportovat do 30 dní“ nebo „smazat hned“ | ToS §14.2 a §14.5, DPA §8.2 |
 
 Potvrzovací dialogy pro mazání musí srozumitelně říct, co se smaže, a nabídnout jeden krok k obnově nebo záloze (pravidlo z AGENTS.md):

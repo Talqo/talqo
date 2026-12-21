@@ -9,11 +9,9 @@ Nerozhodnuté otázky k diskusi v týmu. Dokumenty v této složce na ně odkazu
 
 ## Q-4 AI provider pro „naše“ modely
 
-Stejný provider bude pohánět i asistenta na naší landing page.
+Stejný provider bude pohánět i asistenta na naší landing page. Možnosti:
 
-**OpenCode Go je vyloučený.** Jeho podmínky (Anomaly Innovations, Inc., USA) povolují jen „own internal use, and not on behalf of or for the benefit of any third party“ a zakazují přeprodej. Služba je určená pro provoz coding agentů, má limity za 5 h, týden i měsíc a nemá DPA. Nulová retence navíc platí jen pro část modelů.
-
-**Kandidát: OpenRouter** (OpenRouter, Inc., USA):
+**OpenRouter** (OpenRouter, Inc., USA):
 
 - Podmínky počítají s tím, že modely zabudujeme do vlastního produktu. Zakazují ale „reselling API access to Models“, proto si přirážku na tokeny nechte od OpenRouteru písemně potvrdit.
 - Mají DPA pro komerční použití, je součástí jejich podmínek.
@@ -30,6 +28,6 @@ Stejný provider bude pohánět i asistenta na naší landing page.
 
 - Model účtování: paušál, předplacený kredit, post-paid faktura, kombinace?
 - Platební brána (Stripe, GoPay, Comgate…)?
-- Bude free plán nebo trial? Pokud ano, s jakými limity? ToS už obsahují pravidla pro free plán (§14.3, §17.1); pokud ho nezavedete, smažte je.
+- Bude free plán nebo trial? Pokud ano, s jakými limity? ToS už obsahují pravidla pro free plán (§14.3, §17.1, označená `[Q-5]`); pokud ho nezavedete, smažte je.
 
 ToS jsou zatím napsané obecně s odkazem na ceník.
