@@ -97,7 +97,7 @@ Tyto body je nutné vyřešit před spuštěním placené služby, jinak dokumen
 7. **Čištění expirovaných session.** Mažou se jen příležitostně, když se na ně narazí při čtení (`identity.service.ts`). Session bez dalšího přístupu tak zůstane v DB i s IP adresou a user agentem.
 8. **AI štítek ve widgetu.** Výchozí titulek je „AI Chat“, ale operátor ho může přepsat. AI Act (čl. 50, účinný od 2. 8. 2026) vyžaduje, aby lidé věděli, že mluví s AI. ToS §7.3 slibuje, že widget konverzaci označí – potřeba nevypnutelný štítek nebo úvodní větu. Spolu s tím volitelný odkaz na zásady ochrany osobních údajů webu (nastavení vzhledu embedu), aby návštěvník dostal informace podle čl. 13 GDPR už v chatu. Na naší landing page dnes widget s titulkem „Talqo“ neříká nic o AI ani o ukládání.
 9. **SSRF na sdílené instanci.** OpenAI-compatible provider povoluje privátní a loopback adresy (viz `ai-provider-configuration.mdx`). Na multi-tenant hostingu by kterýkoli zákazník s oprávněním „Configure AI“ mohl z našeho serveru volat interní síť. Totéž platí pro MCP servery.
-10. **Odkazy na dokumenty v UI.** Patička webu, registrace, dashboard.
+10. **Právní informace v UI.** Patička webu, registrace, pozvánky, dashboard a docs – podrobně v [ui-requirements.md](ui-requirements.md).
 
 ## Opravy oproti `legal.md` v rootu repa
 
