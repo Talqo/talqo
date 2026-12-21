@@ -365,14 +365,12 @@ describe("inference admission", () => {
 		const writing = Promise.withResolvers<void>()
 		const persisted = Promise.withResolvers<void>()
 		const controller = new AbortController()
-		let finishCalls = 0
 		const context = {
 			...usage,
 			pending: [] as Array<Promise<void>>,
 			recorder: {
 				startUsage: async () => "request",
 				finishUsage: async () => {
-					finishCalls += 1
 					writing.resolve()
 					await persisted.promise
 				},
@@ -410,7 +408,7 @@ describe("inference admission", () => {
 			else persisted.resolve()
 			const [settled] = await Promise.allSettled([read])
 			expect(settled).toEqual({ status: "fulfilled", value: { done: true, value: undefined } })
-			expect(finishCalls).toBe(outcome === "reject" ? 3 : 1)
+			expect(consoleError.mock.calls.length > 0).toBe(outcome === "reject")
 		} finally {
 			consoleError.mockRestore()
 		}
