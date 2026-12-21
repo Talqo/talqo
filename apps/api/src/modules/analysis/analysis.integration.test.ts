@@ -1,5 +1,7 @@
+import { app } from "@/app.ts"
 import { db, sql } from "@/db/client.ts"
 import { seed } from "@/db/seed.ts"
+import { stdoutWideEventLog } from "@/http/wide-event-stdout.ts"
 import * as agent from "@/modules/agent/agent.service.ts"
 import * as provider from "@/modules/ai-provider/ai-provider.service.ts"
 import * as conversation from "@/modules/conversation/conversation.service.ts"
@@ -113,6 +115,7 @@ function controlledProvider() {
 	let observationQuotes: Array<string> | undefined
 	let finishReason = "stop"
 	let emptyExtraction = false
+	let responseStatus: number | undefined
 	const server = Bun.serve({
 		port: 0,
 		async fetch(request) {
@@ -141,6 +144,8 @@ function controlledProvider() {
 					extractions.push(user.text)
 					entered.resolve()
 					if (block) await release.promise
+					if (responseStatus)
+						return Response.json({ error: { message: "Controlled rejection" } }, { status: responseStatus })
 					if (failures.has(user.text))
 						return Response.json(
 							{ error: { message: "Controlled failure" } },
@@ -230,6 +235,9 @@ function controlledProvider() {
 		setEmptyExtraction: () => {
 			emptyExtraction = true
 		},
+		setResponseStatus: (value: number | undefined) => {
+			responseStatus = value
+		},
 	}
 }
 async function setup() {
@@ -310,6 +318,11 @@ async function changeTextModel() {
 		smallText: config.smallText,
 		embedding: { ...config.embedding, reasoningEffort: null },
 	})
+}
+async function retryToReady(reportId: string, actorId: string) {
+	await service.retryReport(reportId, crypto.randomUUID(), actorId)
+	await service.processNextReportInternal()
+	return service.getReport(reportId, actorId)
 }
 
 describe("analysis reports", () => {
@@ -666,5 +679,144 @@ describe("analysis reports", () => {
 		await expect(service.retryReport(report.id, crypto.randomUUID(), fixture.actorId)).rejects.toMatchObject({
 			problemCode: "analysis-not-retryable",
 		})
+	})
+	it("annotates the create request wide event with the created report id", async () => {
+		const fixture = await setup()
+		const { token } = await identity.createSession(await testAdminId())
+		const logged = spyOn(stdoutWideEventLog, "write").mockImplementation(() => undefined)
+		try {
+			const response = await app.request(`/api/analysis/agents/${fixture.createdAgent.id}/reports`, {
+				method: "POST",
+				headers: { Cookie: `${identity.SESSION_COOKIE}=${token}`, "Content-Type": "application/json" },
+				body: JSON.stringify({ period: "30", language: "en", requestId: crypto.randomUUID() }),
+			})
+			expect(response.status).toBe(200)
+			const { report } = (await response.json()) as { report: { id: string } }
+			expect(logged).toHaveBeenCalledTimes(1)
+			expect(logged.mock.calls[0]?.[0]).toMatchObject({
+				"http.route": "/api/analysis/agents/:agentId/reports",
+				"agent.id": fixture.createdAgent.id,
+				"analysis.report.id": report.id,
+			})
+		} finally {
+			logged.mockRestore()
+		}
+	})
+	it("emits one safe run event with outcome, stage, timing, and conversation counts", async () => {
+		const fixture = await setup()
+		await fixture.chat("How much does shipping cost?", "Delivery takes 2 days.")
+		await fixture.chat("Broken private question?")
+		fixture.external.failures.add("Broken private question?")
+		const report = await service.createReport(fixture.input, fixture.actorId)
+		const logged = spyOn(stdoutWideEventLog, "writeAnalysisRun").mockImplementation(() => undefined)
+		try {
+			await service.processNextReportInternal()
+			expect(logged).toHaveBeenCalledTimes(1)
+			const event = logged.mock.calls[0]?.[0]
+			expect(event).toMatchObject({
+				"analysis.report.id": report.id,
+				"agent.id": fixture.createdAgent.id,
+				"analysis.outcome": "incomplete",
+				"analysis.stage": "finished",
+				"error.code": "some_conversations_failed",
+				"analysis.conversations.processed": 1,
+				"analysis.conversations.failed": 1,
+			})
+			expect(event?.duration_ms).toBeGreaterThanOrEqual(0)
+			expect(JSON.stringify(event)).not.toContain("Broken private question?")
+		} finally {
+			logged.mockRestore()
+		}
+	})
+	it("keeps transient model preparation failures retryable instead of configuration_changed", async () => {
+		const fixture = await setup()
+		await fixture.chat("What is the shipping fee?")
+		const report = await service.createReport(fixture.input, fixture.actorId)
+		const prepare = spyOn(provider, "prepareBackgroundTextOperation").mockRejectedValue(
+			new Error("Database unavailable"),
+		)
+		try {
+			await service.processNextReportInternal()
+		} finally {
+			prepare.mockRestore()
+		}
+		expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({
+			status: "failed",
+			error: "processing_failed",
+			retryable: true,
+		})
+		expect(await retryToReady(report.id, fixture.actorId)).toMatchObject({ status: "ready", revision: 1 })
+	})
+	it("returns model resolution failures instead of reporting invalid configuration", async () => {
+		const fixture = await setup()
+		const prepare = spyOn(provider, "prepareBackgroundTextOperation").mockRejectedValue(
+			new Error("Database unavailable"),
+		)
+		try {
+			const error = await service
+				.createReport({ ...fixture.input, requestId: crypto.randomUUID() }, fixture.actorId)
+				.then(
+					() => undefined,
+					(cause: unknown) => cause,
+				)
+			expect(error).toBeInstanceOf(Error)
+			expect(error).not.toMatchObject({ problemCode: "invalid-ai-provider-configuration" })
+		} finally {
+			prepare.mockRestore()
+		}
+	})
+	it.each([
+		{ reason: "content_filter", error: "content_filtered", retryable: false },
+		{ reason: "unknown_reason", error: "provider_failed", retryable: true },
+	])("labels a $reason finish separately from output limits", async ({ reason, error, retryable }) => {
+		const fixture = await setup()
+		await fixture.chat("What is the shipping fee?")
+		fixture.external.setFinishReason(reason)
+		const report = await service.createReport(fixture.input, fixture.actorId)
+		await service.processNextReportInternal()
+		expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({
+			status: "failed",
+			error,
+			retryable,
+		})
+	})
+	it("stops processing after a provider authentication failure", async () => {
+		const fixture = await setup()
+		for (const question of ["First question?", "Second question?", "Third question?"]) await fixture.chat(question)
+		fixture.external.setResponseStatus(401)
+		const report = await service.createReport(fixture.input, fixture.actorId)
+		const logged = spyOn(stdoutWideEventLog, "writeAnalysisRun").mockImplementation(() => undefined)
+		try {
+			await service.processNextReportInternal()
+			expect(logged.mock.calls[0]?.[0]).toMatchObject({
+				"analysis.outcome": "failed",
+				"analysis.stage": "extraction",
+				"error.code": "provider_failed",
+				"error.type": "ProviderRequestError",
+			})
+		} finally {
+			logged.mockRestore()
+		}
+		expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({
+			status: "failed",
+			error: "provider_failed",
+			retryable: false,
+		})
+		expect(fixture.external.extractions.length).toBeGreaterThan(0)
+		expect(fixture.external.extractions.length).toBeLessThanOrEqual(2)
+	})
+	it("fails a report after repeated worker claims and resets attempts on manual retry", async () => {
+		const fixture = await setup()
+		const report = await service.createReport(fixture.input, fixture.actorId)
+		await sql`UPDATE analysis_report SET status='running', snapshot_ready=true, attempts=3,
+			lease_token=${crypto.randomUUID()} WHERE id=${report.id}`
+		await service.processNextReportInternal()
+		expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({
+			status: "failed",
+			error: "processing_failed",
+			retryable: true,
+		})
+		expect(await retryToReady(report.id, fixture.actorId)).toMatchObject({ status: "ready", revision: 1 })
+		expect((await sql`SELECT attempts FROM analysis_report WHERE id=${report.id}`)[0]?.attempts).toBe(1)
 	})
 })

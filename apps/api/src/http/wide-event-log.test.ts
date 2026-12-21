@@ -1,4 +1,4 @@
-import type { WideEvent } from "@/http/wide-event.ts"
+import type { AnalysisRunEvent, WideEvent } from "@/http/wide-event.ts"
 
 import { describe, expect, it } from "bun:test"
 import { EventEmitter } from "node:events"
@@ -45,6 +45,34 @@ describe("wide event log", () => {
 		expect(lines.map((line) => line["level"])).toEqual(["info", "warn", "warn", "error", "error"])
 		expect(lines[0]).toMatchObject({ ...EVENT, event: "http.request", "service.name": "talqo-api" })
 		expect(String(lines[0]?.["time"])).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+	})
+
+	it("writes analysis runs with outcome-derived levels and safe fields", () => {
+		const { lines, stream } = destination()
+		const log = createWideEventLog(stream)
+		const run: AnalysisRunEvent = {
+			"analysis.report.id": "report",
+			"agent.id": "agent",
+			"analysis.outcome": "ready",
+			"analysis.stage": "finished",
+			duration_ms: 4,
+			"analysis.conversations.processed": 2,
+			"analysis.conversations.failed": 0,
+		}
+		log.writeAnalysisRun(run)
+		log.writeAnalysisRun({ ...run, "analysis.outcome": "incomplete" })
+		log.writeAnalysisRun({ ...run, "analysis.outcome": "interrupted" })
+		log.writeAnalysisRun({ ...run, "analysis.outcome": "cancelled" })
+		log.writeAnalysisRun({
+			...run,
+			"analysis.outcome": "failed",
+			"error.code": "provider_failed",
+			"error.type": "ProviderRequestError",
+		})
+
+		expect(lines.map((line) => line["level"])).toEqual(["info", "warn", "warn", "info", "error"])
+		expect(lines[0]).toMatchObject({ ...run, event: "analysis.run", "service.name": "talqo-api" })
+		expect(lines[4]).toMatchObject({ "error.code": "provider_failed", "error.type": "ProviderRequestError" })
 	})
 
 	it("reports dropped lines on the next line that is written", () => {

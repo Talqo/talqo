@@ -3,6 +3,7 @@ import type { SupportedLanguage } from "@talqo/shared"
 import { ApiError, PROBLEM_CODES } from "@/http/problem.ts"
 import { HTTP_STATUS } from "@/http/status.ts"
 import { isForeignKeyViolation } from "@/lib/pg-error.ts"
+import { UnusableConfigurationError } from "@/modules/ai-provider/ai-provider.service.ts"
 import * as roles from "@/modules/roles/roles.service.ts"
 
 import type { AnalysisPeriod, ItemKind, ReportView } from "./analysis.types.ts"
@@ -74,8 +75,10 @@ export async function getReport(id: string, actorId: string): Promise<ReportView
 async function configuredModels() {
 	try {
 		return await prepareAnalysisModels()
-	} catch {
-		throw new ApiError(PROBLEM_CODES.INVALID_AI_PROVIDER_CONFIGURATION, HTTP_STATUS.BAD_REQUEST)
+	} catch (error) {
+		if (error instanceof UnusableConfigurationError)
+			throw new ApiError(PROBLEM_CODES.INVALID_AI_PROVIDER_CONFIGURATION, HTTP_STATUS.BAD_REQUEST)
+		throw error
 	}
 }
 export async function createReport(
@@ -147,7 +150,11 @@ export async function processNextReportInternal(): Promise<void> {
 }
 export async function runAnalysisLoop(): Promise<never> {
 	while (true) {
-		await processNextReportInternal().catch(() => console.error("analysis.worker.failed"))
+		await processNextReportInternal().catch((error: unknown) =>
+			console.error("analysis.worker.failed", {
+				errorType: error instanceof Error ? error.constructor.name : typeof error,
+			}),
+		)
 		await Bun.sleep(POLL_INTERVAL_MS)
 	}
 }

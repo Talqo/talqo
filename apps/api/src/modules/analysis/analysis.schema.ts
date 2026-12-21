@@ -29,6 +29,7 @@ export const analysisReport = pgTable(
 		embeddingKey: text("embedding_key").notNull(),
 		pipelineVersion: integer("pipeline_version").notNull(),
 		leaseToken: text("lease_token"),
+		attempts: integer("attempts").notNull().default(0),
 		revision: integer("revision").notNull().default(0),
 		error: text("error"),
 		retryable: boolean("retryable").notNull().default(false),
@@ -38,6 +39,7 @@ export const analysisReport = pgTable(
 	(table) => [
 		index("analysis_report_agent_period_idx").on(table.agentId, table.period, table.createdAt),
 		index("analysis_report_status_idx").on(table.status),
+		index("analysis_report_creator_idx").on(table.creatorId),
 	],
 )
 
@@ -53,7 +55,10 @@ export const analysisSubmission = pgTable(
 			.references(() => analysisReport.id, { onDelete: "cascade" }),
 		action: text("action").notNull(),
 	},
-	(table) => [primaryKey({ columns: [table.agentId, table.requestId] })],
+	(table) => [
+		primaryKey({ columns: [table.agentId, table.requestId] }),
+		index("analysis_submission_report_idx").on(table.reportId),
+	],
 )
 
 export const analysisSource = pgTable(
@@ -116,17 +121,25 @@ export const analysisExtraction = pgTable(
 			.references(() => conversation.id, { onDelete: "cascade" }),
 		key: text("key").notNull(),
 	},
-	(table) => [uniqueIndex("analysis_extraction_cache_idx").on(table.agentId, table.conversationId, table.key)],
+	(table) => [
+		uniqueIndex("analysis_extraction_cache_idx").on(table.agentId, table.conversationId, table.key),
+		index("analysis_extraction_source_idx").on(table.sourceId),
+		index("analysis_extraction_conversation_idx").on(table.conversationId),
+	],
 )
 
-export const analysisSourceExtraction = pgTable("analysis_source_extraction", {
-	sourceId: text("source_id")
-		.primaryKey()
-		.references(() => analysisSource.id, { onDelete: "cascade" }),
-	extractionId: text("extraction_id")
-		.notNull()
-		.references(() => analysisExtraction.id, { onDelete: "cascade" }),
-})
+export const analysisSourceExtraction = pgTable(
+	"analysis_source_extraction",
+	{
+		sourceId: text("source_id")
+			.primaryKey()
+			.references(() => analysisSource.id, { onDelete: "cascade" }),
+		extractionId: text("extraction_id")
+			.notNull()
+			.references(() => analysisExtraction.id, { onDelete: "cascade" }),
+	},
+	(table) => [index("analysis_source_extraction_extraction_idx").on(table.extractionId)],
+)
 
 export const analysisExtractedItem = pgTable(
 	"analysis_extracted_item",
@@ -154,7 +167,10 @@ export const analysisObservationNeed = pgTable(
 			.notNull()
 			.references(() => analysisExtractedItem.id, { onDelete: "cascade" }),
 	},
-	(table) => [primaryKey({ columns: [table.observationId, table.needId] })],
+	(table) => [
+		primaryKey({ columns: [table.observationId, table.needId] }),
+		index("analysis_observation_need_need_idx").on(table.needId),
+	],
 )
 
 export const analysisExtractedEvidence = pgTable(
@@ -169,7 +185,10 @@ export const analysisExtractedEvidence = pgTable(
 			.references(() => analysisSourceMessage.id, { onDelete: "cascade" }),
 		quote: text("quote").notNull(),
 	},
-	(table) => [index("analysis_extracted_evidence_item_idx").on(table.itemId)],
+	(table) => [
+		index("analysis_extracted_evidence_item_idx").on(table.itemId),
+		index("analysis_extracted_evidence_source_message_idx").on(table.sourceMessageId),
+	],
 )
 
 export const analysisEmbedding = pgTable(
@@ -199,7 +218,11 @@ export const analysisItemEmbedding = pgTable(
 			.notNull()
 			.references(() => analysisEmbedding.id, { onDelete: "cascade" }),
 	},
-	(table) => [primaryKey({ columns: [table.reportId, table.itemId] })],
+	(table) => [
+		primaryKey({ columns: [table.reportId, table.itemId] }),
+		index("analysis_item_embedding_item_idx").on(table.itemId),
+		index("analysis_item_embedding_embedding_idx").on(table.embeddingId),
+	],
 )
 
 export const analysisReportItem = pgTable(
@@ -229,5 +252,8 @@ export const analysisReportItemSource = pgTable(
 			.notNull()
 			.references(() => analysisExtractedItem.id, { onDelete: "cascade" }),
 	},
-	(table) => [primaryKey({ columns: [table.itemId, table.extractedItemId] })],
+	(table) => [
+		primaryKey({ columns: [table.itemId, table.extractedItemId] }),
+		index("analysis_report_item_source_extracted_idx").on(table.extractedItemId),
+	],
 )

@@ -1,5 +1,6 @@
 import type { ProblemCode } from "@/http/problem.ts"
 import type { AiProviderId } from "@/modules/ai-provider/ai-provider.service.ts"
+import type { ReportStage } from "@/modules/analysis/analysis.types.ts"
 import type { GenerationAttemptOutcome } from "@/modules/conversation/conversation.service.ts"
 import type { AllowedExtension } from "@/modules/knowledge-base/knowledge-base.service.ts"
 import type { Context, MiddlewareHandler } from "hono"
@@ -63,6 +64,19 @@ export type WideEvent = {
 	"mcp.servers_degraded"?: number
 	"file.extension"?: AllowedExtension | "other"
 	"file.size"?: number
+}
+
+export type AnalysisRunOutcome = "ready" | "incomplete" | "failed" | "cancelled" | "interrupted"
+export type AnalysisRunEvent = {
+	"analysis.report.id": string
+	"agent.id": string
+	"analysis.outcome": AnalysisRunOutcome
+	"analysis.stage": ReportStage
+	"error.code"?: string
+	"error.type"?: string
+	duration_ms: number
+	"analysis.conversations.processed": number
+	"analysis.conversations.failed": number
 }
 
 export type Annotation = Omit<

@@ -1,4 +1,5 @@
 import { HTTP_STATUS } from "@/http/status.ts"
+import { annotate } from "@/http/wide-event.ts"
 import { OpenAPIHono } from "@hono/zod-openapi"
 
 import * as contract from "./analysis.contract.ts"
@@ -13,17 +14,14 @@ export const analysisRoutes = new OpenAPIHono()
 			HTTP_STATUS.OK,
 		),
 	)
-	.openapi(contract.createReportRoute, async (c) =>
-		c.json(
-			contract.reportResponse.parse({
-				report: await service.createReport(
-					{ agentId: c.req.valid("param").agentId, ...c.req.valid("json") },
-					c.get("user").id,
-				),
-			}),
-			HTTP_STATUS.OK,
-		),
-	)
+	.openapi(contract.createReportRoute, async (c) => {
+		const report = await service.createReport(
+			{ agentId: c.req.valid("param").agentId, ...c.req.valid("json") },
+			c.get("user").id,
+		)
+		annotate(c, { "analysis.report.id": report.id })
+		return c.json(contract.reportResponse.parse({ report }), HTTP_STATUS.OK)
+	})
 	.openapi(contract.getReportRoute, async (c) =>
 		c.json(
 			contract.reportResponse.parse({

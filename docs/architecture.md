@@ -229,7 +229,7 @@ apps/web/src/
 
 ## Observability
 
-One wide event per API request, written to stdout as a single JSON line through pino ([ADR-0019](adr/0019-emit-wide-events-with-pino.md)). Events carry derived IDs, counts, and enums only — never raw paths, headers, IP addresses, credentials, or message text.
+One wide event per API request and one per analysis report run, written to stdout as a single JSON line through pino ([ADR-0019](adr/0019-emit-wide-events-with-pino.md)). Events carry derived IDs, counts, and enums only — never raw paths, headers, IP addresses, credentials, or message text.
 
 ## Naming And Exceptions
 

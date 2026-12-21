@@ -61,6 +61,7 @@ CREATE TABLE "analysis_report" (
 	"embedding_key" text NOT NULL,
 	"pipeline_version" integer NOT NULL,
 	"lease_token" text,
+	"attempts" integer DEFAULT 0 NOT NULL,
 	"revision" integer DEFAULT 0 NOT NULL,
 	"error" text,
 	"retryable" boolean DEFAULT false NOT NULL,
@@ -175,20 +176,30 @@ ALTER TABLE "analysis_submission" ADD CONSTRAINT "analysis_submission_agent_id_a
 ALTER TABLE "analysis_submission" ADD CONSTRAINT "analysis_submission_report_id_analysis_report_id_fk" FOREIGN KEY ("report_id") REFERENCES "public"."analysis_report"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "analysis_embedding_cache_idx" ON "analysis_embedding" USING btree ("agent_id","key");--> statement-breakpoint
 CREATE INDEX "analysis_extracted_evidence_item_idx" ON "analysis_extracted_evidence" USING btree ("item_id");--> statement-breakpoint
+CREATE INDEX "analysis_extracted_evidence_source_message_idx" ON "analysis_extracted_evidence" USING btree ("source_message_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "analysis_extracted_item_local_idx" ON "analysis_extracted_item" USING btree ("extraction_id","kind","local_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "analysis_extraction_cache_idx" ON "analysis_extraction" USING btree ("agent_id","conversation_id","key");--> statement-breakpoint
+CREATE INDEX "analysis_extraction_source_idx" ON "analysis_extraction" USING btree ("source_id");--> statement-breakpoint
+CREATE INDEX "analysis_extraction_conversation_idx" ON "analysis_extraction" USING btree ("conversation_id");--> statement-breakpoint
+CREATE INDEX "analysis_item_embedding_item_idx" ON "analysis_item_embedding" USING btree ("item_id");--> statement-breakpoint
+CREATE INDEX "analysis_item_embedding_embedding_idx" ON "analysis_item_embedding" USING btree ("embedding_id");--> statement-breakpoint
+CREATE INDEX "analysis_observation_need_need_idx" ON "analysis_observation_need" USING btree ("need_id");--> statement-breakpoint
 CREATE INDEX "analysis_report_agent_period_idx" ON "analysis_report" USING btree ("agent_id","period","created_at");--> statement-breakpoint
 CREATE INDEX "analysis_report_status_idx" ON "analysis_report" USING btree ("status");--> statement-breakpoint
+CREATE INDEX "analysis_report_creator_idx" ON "analysis_report" USING btree ("creator_id");--> statement-breakpoint
 CREATE INDEX "analysis_report_item_revision_idx" ON "analysis_report_item" USING btree ("report_id","revision","kind");--> statement-breakpoint
+CREATE INDEX "analysis_report_item_source_extracted_idx" ON "analysis_report_item_source" USING btree ("extracted_item_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "analysis_source_report_conversation_idx" ON "analysis_source" USING btree ("report_id","conversation_id");--> statement-breakpoint
 CREATE INDEX "analysis_source_conversation_idx" ON "analysis_source" USING btree ("conversation_id");--> statement-breakpoint
+CREATE INDEX "analysis_source_extraction_extraction_idx" ON "analysis_source_extraction" USING btree ("extraction_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "analysis_source_message_position_idx" ON "analysis_source_message" USING btree ("source_id","position");--> statement-breakpoint
 CREATE INDEX "analysis_source_message_original_idx" ON "analysis_source_message" USING btree ("message_id");--> statement-breakpoint
+CREATE INDEX "analysis_submission_report_idx" ON "analysis_submission" USING btree ("report_id");--> statement-breakpoint
 ALTER TABLE "usage_record" ADD CONSTRAINT "usage_record_report_id_analysis_report_id_fk" FOREIGN KEY ("report_id") REFERENCES "public"."analysis_report"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "usage_record_generation_attempt_id_idx" ON "usage_record" USING btree ("generation_attempt_id");--> statement-breakpoint
 CREATE INDEX "usage_record_report_id_idx" ON "usage_record" USING btree ("report_id");--> statement-breakpoint
-ALTER TABLE "generation_attempt" DROP COLUMN "usage_input_tokens";--> statement-breakpoint
 ALTER TABLE "generation_attempt" DROP COLUMN "estimated_input_tokens";--> statement-breakpoint
+ALTER TABLE "generation_attempt" DROP COLUMN "usage_input_tokens";--> statement-breakpoint
 ALTER TABLE "generation_attempt" DROP COLUMN "usage_output_tokens";--> statement-breakpoint
 ALTER TABLE "generation_attempt" DROP COLUMN "usage_recorded_at";--> statement-breakpoint
 ALTER TABLE "usage_record" ADD CONSTRAINT "usage_record_attribution_check" CHECK ((

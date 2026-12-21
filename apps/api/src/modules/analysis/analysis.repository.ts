@@ -21,6 +21,7 @@ const CANDIDATES = 50
 const SEARCH_CANDIDATES = 100
 const INSERT_BATCH = 200
 const MIN_QUESTION_CHATS = 2
+const MAX_REPORT_ATTEMPTS = 3
 function reportViewFields() {
 	const source = db
 		.select({ id: sql`1` })
@@ -132,6 +133,7 @@ export async function retryReport(report: StoredReport, requestId: string) {
 				error: null,
 				finishedAt: null,
 				leaseToken: null,
+				attempts: 0,
 			})
 			.where(
 				and(
@@ -208,9 +210,23 @@ export async function claimReport(): Promise<StoredReport | undefined> {
 			await tx.delete(schema.analysisSource).where(eq(schema.analysisSource.reportId, next.id))
 			return undefined
 		}
+		if (next.attempts >= MAX_REPORT_ATTEMPTS) {
+			await tx
+				.update(schema.analysisReport)
+				.set({
+					status: "failed",
+					error: "processing_failed",
+					retryable: next.snapshotReady,
+					leaseToken: null,
+					finishedAt: new Date(),
+				})
+				.where(eq(schema.analysisReport.id, next.id))
+			if (!next.snapshotReady) await tx.delete(schema.analysisSource).where(eq(schema.analysisSource.reportId, next.id))
+			return undefined
+		}
 		const [claimed] = await tx
 			.update(schema.analysisReport)
-			.set({ status: "running", leaseToken: crypto.randomUUID(), error: null })
+			.set({ status: "running", leaseToken: crypto.randomUUID(), error: null, attempts: next.attempts + 1 })
 			.where(eq(schema.analysisReport.id, next.id))
 			.returning()
 		return claimed
