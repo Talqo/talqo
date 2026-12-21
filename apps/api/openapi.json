@@ -2060,7 +2060,8 @@
                 "users:read",
                 "users:manage",
                 "roles:manage",
-                "ai_provider:manage"
+                "ai_provider:manage",
+                "agents:manage_all"
               ]
             }
           },
@@ -5470,7 +5471,8 @@
                           "users:read",
                           "users:manage",
                           "roles:manage",
-                          "ai_provider:manage"
+                          "ai_provider:manage",
+                          "agents:manage_all"
                         ]
                       }
                     }
@@ -5626,7 +5628,8 @@
                                 "users:read",
                                 "users:manage",
                                 "roles:manage",
-                                "ai_provider:manage"
+                                "ai_provider:manage",
+                                "agents:manage_all"
                               ]
                             }
                           },
@@ -5907,7 +5910,8 @@
                               "users:read",
                               "users:manage",
                               "roles:manage",
-                              "ai_provider:manage"
+                              "ai_provider:manage",
+                              "agents:manage_all"
                             ]
                           },
                           "implies": {
@@ -5918,7 +5922,8 @@
                                 "users:read",
                                 "users:manage",
                                 "roles:manage",
-                                "ai_provider:manage"
+                                "ai_provider:manage",
+                                "agents:manage_all"
                               ]
                             }
                           }
@@ -6072,10 +6077,11 @@
                         "users:read",
                         "users:manage",
                         "roles:manage",
-                        "ai_provider:manage"
+                        "ai_provider:manage",
+                        "agents:manage_all"
                       ]
                     },
-                    "maxItems": 4
+                    "maxItems": 5
                   }
                 },
                 "required": [
@@ -6443,6 +6449,16 @@
           "204": {
             "description": "No content"
           },
+          "400": {
+            "description": "Problem response. Codes: invalid-request, malformed-json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Problem response. Codes: authentication-required.",
             "content": {
@@ -6527,10 +6543,11 @@
                         "users:read",
                         "users:manage",
                         "roles:manage",
-                        "ai_provider:manage"
+                        "ai_provider:manage",
+                        "agents:manage_all"
                       ]
                     },
-                    "maxItems": 4
+                    "maxItems": 5
                   }
                 },
                 "required": [

@@ -23,4 +23,8 @@ export const PERMISSION_COPY: Record<GrantablePermission, PermissionCopy> = {
 		label: (t) => t("roles.permissionLabels.aiProviderManage"),
 		description: (t) => t("roles.permissionDescriptions.aiProviderManage"),
 	},
+	"agents:manage_all": {
+		label: (t) => t("roles.permissionLabels.agentsManageAll"),
+		description: (t) => t("roles.permissionDescriptions.agentsManageAll"),
+	},
 }

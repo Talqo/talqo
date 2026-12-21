@@ -58,6 +58,15 @@ describe("accessGate", () => {
 		expect(accessGate("agents:read", granted)).toBe("open")
 	})
 
+	test("opens every agent-scoped route for an agent manager before any agents exist", () => {
+		const permissions = query({ data: { data: { permissions: ["agents:manage_all"] } } })
+		const agents = { isPending: false, isError: false, data: { data: { agents: [] } } }
+		for (const required of ["agents:read", "conversations:read", "stats:read"] as const) {
+			expect(accessGate(required, permissions, agents)).toBe("open")
+		}
+		expect(accessGate("users:read", permissions, agents)).toBe("denied")
+	})
+
 	test("denies a route whose requirement is absent", () => {
 		expect(accessGate("ai_provider:manage", query({ data: { data: { permissions: [] } } }))).toBe("denied")
 	})

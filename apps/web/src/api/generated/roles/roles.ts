@@ -1996,6 +1996,11 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
   status: 204
 }
 
+export type removeRoleAgentAccessResponse400 = {
+  data: ProblemDetails
+  status: 400
+}
+
 export type removeRoleAgentAccessResponse401 = {
   data: ProblemDetails
   status: 401
@@ -2019,7 +2024,7 @@ export type removeRoleAgentAccessResponse500 = {
 export type removeRoleAgentAccessResponseSuccess = (removeRoleAgentAccessResponse204) & {
   headers: Headers;
 };
-export type removeRoleAgentAccessResponseError = (removeRoleAgentAccessResponse401 | removeRoleAgentAccessResponse403 | removeRoleAgentAccessResponse404 | removeRoleAgentAccessResponse500) & {
+export type removeRoleAgentAccessResponseError = (removeRoleAgentAccessResponse400 | removeRoleAgentAccessResponse401 | removeRoleAgentAccessResponse403 | removeRoleAgentAccessResponse404 | removeRoleAgentAccessResponse500) & {
   headers: Headers;
 };
 
