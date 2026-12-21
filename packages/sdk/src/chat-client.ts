@@ -706,7 +706,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		const requestId = continuation?.requestId ?? randomUUID()
 		const pageSession = pageSessionFor(continuation)
 		const controller = new AbortController()
-		if (!continuation) pendingMessage = { requestId, text, ...(tools.size ? { clientTools: true } : {}) }
+		if (!continuation) pendingMessage = { requestId, text, ...(tools.size && { clientTools: true }) }
 		generation = "sending"
 		const record: ChatStorageRecord = {
 			version: CHAT_STORAGE_VERSION,
@@ -988,7 +988,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 				await transport.cancelResponse({
 					...context(state.controller.signal),
 					credential,
-					...(activeGenerationId === undefined ? {} : { generationId: activeGenerationId }),
+					...(activeGenerationId !== undefined && { generationId: activeGenerationId }),
 				})
 			}
 			const pending = clearCancelledPending(state)

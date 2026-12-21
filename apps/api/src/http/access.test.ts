@@ -19,20 +19,23 @@ function chatApp() {
 }
 
 describe("chat bearer access", () => {
-	it.each([
-		["Bearer 8f14e45f", 200],
-		["bearer 8f14e45f", 401],
-		["Basic 8f14e45f", 401],
-		["Bearer two words", 401],
-		["xBearer 8f14e45f", 401],
-		["Bearer ", 401],
-	])("handles the Authorization header %s", async (authorization, status) => {
-		const { app } = chatApp()
-		const response = await app.request("/conversation", { headers: { Authorization: authorization } })
+	it.each(["bearer 8f14e45f", "Basic 8f14e45f", "Bearer two words", "xBearer 8f14e45f", "Bearer "])(
+		"rejects the Authorization header %s",
+		async (authorization) => {
+			const { app } = chatApp()
+			const response = await app.request("/conversation", { headers: { Authorization: authorization } })
 
-		expect(response.status).toBe(status)
-		if (status === 200) expect(await response.text()).toBe("8f14e45f")
-		else expect(await response.json()).toMatchObject({ code: "chat-session-unauthorized" })
+			expect(response.status).toBe(401)
+			expect(await response.json()).toMatchObject({ code: "chat-session-unauthorized" })
+		},
+	)
+
+	it("returns the credential for the exact Bearer header", async () => {
+		const { app } = chatApp()
+		const response = await app.request("/conversation", { headers: { Authorization: "Bearer 8f14e45f" } })
+
+		expect(response.status).toBe(200)
+		expect(await response.text()).toBe("8f14e45f")
 	})
 
 	it("requires a credential when the header is absent", async () => {

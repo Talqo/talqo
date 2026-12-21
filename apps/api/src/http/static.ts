@@ -30,8 +30,8 @@ export function resolveStaticDirs(source: Record<string, string | undefined> = p
 	const webDist = source.TALQO_WEB_DIST
 	const widgetDist = source.TALQO_WIDGET_DIST
 	return {
-		...(webDist ? { webDist } : {}),
-		...(widgetDist ? { widgetDist } : {}),
+		...(webDist && { webDist }),
+		...(widgetDist && { widgetDist }),
 	}
 }
 
@@ -113,7 +113,7 @@ async function fileResponse(file: string, cache: string | undefined, url: URL, r
 
 async function assetResponse(webDist: string | undefined, url: URL, request: Request): Promise<Response | null> {
 	const parts = url.pathname.slice("/assets/".length).split("/")
-	if (!webDist || !parts.every((part) => part && part !== "." && part !== ".." && !part.includes("\0"))) {
+	if (!webDist || !parts.every((part) => part !== "" && part !== "." && part !== ".." && !part.includes("\0"))) {
 		return null
 	}
 	const file = `${webDist}/assets/${parts.join("/")}`

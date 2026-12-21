@@ -15,7 +15,7 @@ export function ProblemAlert({
 	onRetry?: () => void
 }) {
 	const { t } = useTranslation()
-	const copy = message ?? (error ? getProblemMessage(error, t, fallback ?? t("auth.errorFallback")) : fallback)
+	const copy = message ?? (error != null ? getProblemMessage(error, t, fallback ?? t("auth.errorFallback")) : fallback)
 	return copy ? (
 		<div
 			role="alert"

@@ -283,7 +283,7 @@ describe("ConnectedEmbeddedWidget", () => {
 						source,
 						displayName: "internal_tool_name",
 						serverName: "Internal server",
-						...(status === "running" ? {} : { outcome: status }),
+						...(status !== "running" && { outcome: status }),
 					},
 					...(status === "running"
 						? { state: "input-available" }

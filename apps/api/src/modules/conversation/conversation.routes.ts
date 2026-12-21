@@ -272,18 +272,24 @@ export function createConversationRoutes(
 			void runTurn(frame, ws)
 		}
 
+		function isResumeAuthorized(
+			connection: ReturnType<typeof createPageConnection>,
+			frame: Extract<ClientFrame, { type: "resume" }>,
+		): boolean {
+			return (
+				connection.credential === frame.credential &&
+				connection.embedToken === embedToken &&
+				connection.origin === origin
+			)
+		}
+
 		function resumeTurn(frame: Extract<ClientFrame, { type: "resume" }>, ws: ChatSocket): void {
 			if (started) {
 				failFrame(ws)
 				return
 			}
 			const connection = pageConnections.get(frame.pageSession)
-			if (
-				!connection ||
-				connection.credential !== frame.credential ||
-				connection.embedToken !== embedToken ||
-				connection.origin !== origin
-			) {
+			if (!connection || !isResumeAuthorized(connection, frame)) {
 				failFrame(ws)
 				return
 			}

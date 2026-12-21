@@ -92,7 +92,7 @@ async function memberWith(
 async function call(cookie: string, method: string, path: string, body?: unknown): Promise<Response> {
 	return app.request(`/api${path}`, {
 		method,
-		headers: { Cookie: cookie, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+		headers: { Cookie: cookie, ...(body !== undefined && { "Content-Type": "application/json" }) },
 		body: body === undefined ? undefined : JSON.stringify(body),
 	})
 }

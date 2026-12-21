@@ -239,7 +239,7 @@ test("restores a session on retry without reporting the page tool as a custom sl
 	}
 })
 
-async function expectRecoveredPageTurn(mode: "resume" | "reject" | "socket-dies") {
+async function startRecoveredPageTurn(mode: "resume" | "reject" | "socket-dies") {
 	const credential = crypto.randomUUID()
 	const requestId = crypto.randomUUID()
 	const pageSession = crypto.randomUUID()
@@ -255,7 +255,7 @@ async function expectRecoveredPageTurn(mode: "resume" | "reject" | "socket-dies"
 	globalThis.fetch = (async (input: string) => {
 		if (!input.endsWith("/session")) return Response.json(configuration)
 		return Response.json({
-			...(finished ? {} : { activeGeneration: { id: generationId } }),
+			...(!finished && { activeGeneration: { id: generationId } }),
 			messages: [
 				{ ...userMessage, role: "user", text, outcome: "completed", parts: [{ type: "text", text }] },
 				{
@@ -326,42 +326,80 @@ async function expectRecoveredPageTurn(mode: "resume" | "reject" | "socket-dies"
 		await storage.setItem(createChatStorageKey(apiUrl, embedToken), JSON.stringify({ version: 1, credential }))
 		sessionStorage.setItem(continuationKey, JSON.stringify({ credential, requestId, pageSession, generationId, text }))
 		await firstClient.initialize()
-		if (mode === "socket-dies") {
-			await recoveryExhausted.promise
-			expect(sessionStorage.getItem(continuationKey)).not.toBeNull()
-		} else if (mode === "resume") {
-			await firstResume.promise
-		}
-		if (resumed) {
-			firstClient.dispose()
-			await client.initialize()
-			const result = await toolReply.promise
-			expect(result).toMatchObject({ type: "tool-result", toolCallId: "observe" })
-			expect(result).toHaveProperty("output.snapshot")
-		}
-		await replyCompleted.promise
-		expect(client.getSnapshot().messages).toMatchObject([
-			{ id: userMessage.id, role: "user", text },
-			{ id: assistantMessage.id, role: "assistant", text: "Already stored", outcome: "completed" },
-		])
-	} finally {
+	} catch (error) {
 		unsubscribeFirst?.()
 		unsubscribe()
 		if (resumed) firstClient.dispose()
 		client.dispose()
 		sessionStorage.removeItem(continuationKey)
 		await server.stop(true)
+		throw error
+	}
+	return {
+		client,
+		continuationKey,
+		firstResume,
+		recoveryExhausted,
+		replyCompleted,
+		toolReply,
+		async completeResumedTurn() {
+			firstClient.dispose()
+			await client.initialize()
+			const result = await toolReply.promise
+			expect(result).toMatchObject({ type: "tool-result", toolCallId: "observe" })
+			expect(result).toHaveProperty("output.snapshot")
+			await replyCompleted.promise
+			expect(client.getSnapshot().messages).toMatchObject([
+				{ id: userMessage.id, role: "user", text },
+				{ id: assistantMessage.id, role: "assistant", text: "Already stored", outcome: "completed" },
+			])
+		},
+		async stop() {
+			unsubscribeFirst?.()
+			unsubscribe()
+			if (resumed) firstClient.dispose()
+			client.dispose()
+			sessionStorage.removeItem(continuationKey)
+			await server.stop(true)
+		},
 	}
 }
 
 test("resumes after another page load during reattachment and executes the next tool call", async () => {
-	await expectRecoveredPageTurn("resume")
+	const scenario = await startRecoveredPageTurn("resume")
+	try {
+		await scenario.firstResume.promise
+		expect(sessionStorage.getItem(scenario.continuationKey)).not.toBeNull()
+		await scenario.completeResumedTurn()
+	} finally {
+		await scenario.stop()
+	}
 })
 
 test("loads the completed transcript when the server rejects an expired page resume", async () => {
-	await expectRecoveredPageTurn("reject")
+	const scenario = await startRecoveredPageTurn("reject")
+	try {
+		await scenario.replyCompleted.promise
+		const toolReplyState = await Promise.race([scenario.toolReply.promise, Promise.resolve("pending")]).then((value) =>
+			value === "pending" ? "pending" : "resolved",
+		)
+		expect(toolReplyState).toBe("pending")
+		expect(scenario.client.getSnapshot().messages).toMatchObject([
+			{ id: "user", role: "user", text: "Read this page" },
+			{ id: "assistant", role: "assistant", text: "Already stored", outcome: "completed" },
+		])
+	} finally {
+		await scenario.stop()
+	}
 })
 
 test("keeps the page continuation when the resumed socket dies before acceptance", async () => {
-	await expectRecoveredPageTurn("socket-dies")
+	const scenario = await startRecoveredPageTurn("socket-dies")
+	try {
+		await scenario.recoveryExhausted.promise
+		expect(sessionStorage.getItem(scenario.continuationKey)).not.toBeNull()
+		await scenario.completeResumedTurn()
+	} finally {
+		await scenario.stop()
+	}
 })

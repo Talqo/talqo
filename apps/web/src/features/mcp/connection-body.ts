@@ -20,7 +20,7 @@ function toUpdateBody(base: UpdateAssembly, tools?: Array<{ enabled: boolean; na
 	return {
 		name: base.name,
 		expectedRevision: base.revision,
-		...(tools ? { tools } : {}),
+		...(tools && { tools }),
 		server: base.server,
 	}
 }
@@ -94,8 +94,8 @@ function secretFields(
 ) {
 	const { record, removed } = secretsDiff(rows, stored)
 	return {
-		...(Object.keys(record).length > 0 ? { [recordKey]: record } : {}),
-		...(removed.length > 0 ? { [deleteKey]: removed } : {}),
+		...(Object.keys(record).length > 0 && { [recordKey]: record }),
+		...(removed.length > 0 && { [deleteKey]: removed }),
 	}
 }
 

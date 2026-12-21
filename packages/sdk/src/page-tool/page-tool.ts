@@ -126,7 +126,7 @@ function formTargetBlocked(
 	baseTarget: string,
 ): boolean {
 	const action = submitter?.hasAttribute("formaction") ? submitter.formAction : form.action
-	const target = (submitter?.getAttribute("formtarget") || form.target || baseTarget).toLowerCase()
+	const target = ((submitter?.getAttribute("formtarget") ?? "") || form.target || baseTarget).toLowerCase()
 	return new URL(action || location.href).origin !== location.origin || target !== "_self"
 }
 
@@ -480,7 +480,7 @@ export function createPageTool(options: {
 
 	async function interact(page: PageController, input: InteractiveInput, signal: AbortSignal): Promise<unknown> {
 		const observed = snapshot
-		if (!observed || observed.id !== input.snapshot) return { status: "stale", message: "Observe the page again." }
+		if (observed?.id !== input.snapshot) return { status: "stale", message: "Observe the page again." }
 		const element = page.getElement(input.index)
 		element.scrollIntoView({ block: "center", behavior: "instant" })
 		validate(element)
@@ -546,7 +546,7 @@ Do not retry a declined commitment without a new visitor request, or repeat a pu
 					return {
 						status: "failed",
 						message: failureMessage(error),
-						...(controller ? { page: await observe() } : {}),
+						...(controller && { page: await observe() }),
 					}
 				} finally {
 					finishOperation(signal)

@@ -35,7 +35,7 @@ test("approval follows its target, avoids the chat, and falls back inside a smal
 		const callOptions = { toolCallId: "approval", messages: [], abortSignal: controller.signal, context: undefined }
 		const observation = await execute({ action: "observe" }, callOptions)
 		if (
-			!observation ||
+			observation === null ||
 			typeof observation !== "object" ||
 			!("snapshot" in observation) ||
 			typeof observation.snapshot !== "string" ||

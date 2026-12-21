@@ -102,7 +102,7 @@ function ConnectionSelector({
 			.find((provider) => provider.id === item.providerId)
 			?.roles.includes(role === "embedding" ? "embedding" : "text"),
 	)
-	const missing = value && !connections.some((connection) => connection.id === value)
+	const missing = value !== "" && !connections.some((connection) => connection.id === value)
 	return (
 		<div className="space-y-2">
 			<Label htmlFor={id}>
