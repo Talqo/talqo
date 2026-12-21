@@ -21,11 +21,8 @@ export const OPENCODE_GO_BASE_URL = "https://opencode.ai/inference/go/openai/v1"
 export const AUTH_MODES = ["static", "deployment-identity"] as const
 export type AuthMode = (typeof AUTH_MODES)[number]
 
-const SETTING_FIELDS = ["baseURL", "project", "apiVersion", "region"] as const
-type SettingField = (typeof SETTING_FIELDS)[number]
-
-const CREDENTIAL_FIELDS = ["apiKey", "accessKeyId", "secretAccessKey", "sessionToken"] as const
-type CredentialField = (typeof CREDENTIAL_FIELDS)[number]
+type SettingField = "baseURL" | "project" | "apiVersion" | "region"
+type CredentialField = "apiKey" | "accessKeyId" | "secretAccessKey" | "sessionToken"
 
 export type ProviderDefinition = {
 	authModes: ReadonlyArray<AuthMode>

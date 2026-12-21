@@ -22,7 +22,7 @@ export function useModelDraft(configuration: AiProviderConfiguration, connection
 	const save = useSaveAiProviderConfiguration()
 	const dirty = JSON.stringify(draft) !== JSON.stringify(configurationToDraft(baseline))
 	const ready = [draft.text, draft.embedding, ...(draft.smallText ? [draft.smallText] : [])].every(
-		(item) => item.modelId.trim() && connections.some(({ id }) => id === item.connectionId),
+		(item) => item.modelId.trim() !== "" && connections.some(({ id }) => id === item.connectionId),
 	)
 
 	function commit() {

@@ -12,9 +12,8 @@ describe("agentFormSchema", () => {
 		for (const { field, input } of cases) {
 			const result = agentFormSchema.safeParse(input)
 			expect(result.success).toBe(false)
-			if (!result.success) {
-				expect(result.error.issues.some((issue) => issue.path[0] === field)).toBe(true)
-			}
+			if (result.success) throw new Error("failed validation expected")
+			expect(result.error.issues.some((issue) => issue.path[0] === field)).toBe(true)
 		}
 	})
 })

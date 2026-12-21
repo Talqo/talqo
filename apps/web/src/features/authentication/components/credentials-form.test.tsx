@@ -36,8 +36,8 @@ async function renderForm(
 				pendingLabel={props.pendingLabel}
 				submitLabel={t("auth.login.submit")}
 				submitting={props.submitting ?? false}
-				{...(props.invitationRegistration ? { invitationRegistration: true } : {})}
-				{...(props.requireConfirmation ? { requireConfirmation: true } : {})}
+				{...(props.invitationRegistration && { invitationRegistration: true })}
+				{...(props.requireConfirmation && { requireConfirmation: true })}
 			/>,
 		),
 	)

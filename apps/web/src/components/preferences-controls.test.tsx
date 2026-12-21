@@ -2,6 +2,7 @@ import type { Root } from "react-dom/client"
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator"
 import { afterEach, beforeEach, expect, test } from "bun:test"
+import { setTimeout } from "node:timers/promises"
 
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register({ url: "http://localhost/" })
 await import("@/lib/i18n")
@@ -45,9 +46,7 @@ async function unmountLanguageSelect() {
 async function click(target: HTMLElement) {
 	await act(async () => target.click())
 	await act(async () => {
-		await new Promise((resolve) => {
-			setTimeout(resolve, 0)
-		})
+		await setTimeout(0)
 	})
 }
 

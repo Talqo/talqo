@@ -31,5 +31,5 @@ export const rejectMalformedJson = createMiddleware(async (context, next) => {
 		}
 	}
 
-	await next()
+	return next()
 })

@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react"
 import { createRequire } from "node:module"
 import path from "node:path"
 import { defineConfig, searchForWorkspaceRoot } from "vite"
+import { compression } from "vite-plugin-compression2"
 
 const DEFAULT_API_PORT = 3000
 const DEFAULT_WEB_PORT = 5173
@@ -12,7 +13,17 @@ const uiRequire = createRequire(path.join(workspaceRoot, "packages/ui/package.js
 const interFontFiles = path.join(path.dirname(uiRequire.resolve("@fontsource-variable/inter/package.json")), "files")
 
 export default defineConfig({
-	plugins: [tanstackRouter({ autoCodeSplitting: true }), react(), tailwindcss()],
+	plugins: [
+		tanstackRouter({ autoCodeSplitting: true }),
+		react(),
+		tailwindcss(),
+		compression({
+			algorithms: ["gzip", "brotliCompress"],
+			include: /\.(?:css|html|js|json|map|mjs|svg|txt|xml)$/,
+			skipIfLargerOrEqual: false,
+			logLevel: "silent",
+		}),
+	],
 	build: {
 		reportCompressedSize: false,
 	},

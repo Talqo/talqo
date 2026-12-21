@@ -17,7 +17,7 @@ const originalMatchMedia = window.matchMedia
 let host: HTMLDivElement | undefined
 let root: Root | undefined
 
-function useSystemTheme(theme: "light" | "dark") {
+function setSystemTheme(theme: "light" | "dark") {
 	window.matchMedia = (query: string) => ({
 		matches: theme === "dark" && query === "(prefers-color-scheme: dark)",
 		media: query,
@@ -72,14 +72,14 @@ test("resolves the initial theme from valid storage or the system preference", (
 	] as const
 
 	for (const { stored, system, expected } of cases) {
-		useSystemTheme(system)
+		setSystemTheme(system)
 		window.localStorage.setItem("talqo-theme", stored)
 		expect(getInitialTheme()).toBe(expected)
 	}
 })
 
 test("applies and persists the initial theme and each toggle", async () => {
-	useSystemTheme("light")
+	setSystemTheme("light")
 	applyTheme(getInitialTheme())
 	await renderThemeToggle()
 

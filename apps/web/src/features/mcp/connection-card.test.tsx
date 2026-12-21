@@ -4,6 +4,7 @@ import type { McpServer } from "@/api/generated/models/mcpServer.zod"
 import { json, type RecordedRequest, recordRequest } from "@/testing/api-responses"
 import { act, createTestHarness, QueryClientProvider, type Root } from "@/testing/component-harness"
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test"
+import { setTimeout } from "node:timers/promises"
 
 const { ConnectionCard } = await import("./connection-card")
 const { getListMcpServersQueryKey } = await import("@/api/generated/mcp/mcp.ts")
@@ -48,9 +49,7 @@ function renderCard(value: McpServer, canManage = false) {
 
 async function settle() {
 	await act(async () => {
-		await new Promise((resolve) => {
-			setTimeout(resolve, 0)
-		})
+		await setTimeout(0)
 	})
 }
 
@@ -282,7 +281,7 @@ describe("ConnectionCard", () => {
 			true,
 		)
 		expect(host.querySelector(`button[aria-label="${t("mcp.remove")}"]`)).toBeNull()
-		expect(queryButton(t("mcp.hideTools"))).not.toBeUndefined()
+		expect(queryButton(t("mcp.hideTools"))).toBeDefined()
 	})
 
 	test("prefers the stdio deployment notice over an unreachable alert and disables its tools", async () => {

@@ -41,11 +41,13 @@ const models = (id: string, expectedRevision = 0) => ({
 	smallText: null,
 })
 function request(path: string, token: string, method = "GET", body?: unknown) {
-	return app.request(`/api${path}`, {
-		method,
-		headers: { Cookie: token, ...(body ? { "Content-Type": "application/json" } : {}) },
-		...(body ? { body: JSON.stringify(body) } : {}),
-	})
+	const headers: Record<string, string> = { Cookie: token }
+	const init: { method: string; headers: Record<string, string>; body?: string } = { method, headers }
+	if (body != null) {
+		headers["Content-Type"] = "application/json"
+		init.body = JSON.stringify(body)
+	}
+	return app.request(`/api${path}`, init)
 }
 
 describe("AI provider management", () => {
@@ -110,10 +112,18 @@ describe("AI provider management", () => {
 		expect(outcomes.filter(({ status }) => status === "fulfilled")).toHaveLength(1)
 		const configuration = await service.getConfiguration()
 		const remaining = await service.listConnections()
-		if (configuration.text) {
-			expect(remaining.some(({ id }) => id === configuration.text?.connectionId)).toBe(true)
-			await expect(service.removeConnection(connection.id, 1)).rejects.toThrow()
-		} else expect(remaining).toHaveLength(0)
+		const saved = configuration.text !== null
+		expect(remaining.some(({ id }) => id === configuration.text?.connectionId)).toBe(saved)
+		expect(remaining).toHaveLength(saved ? 1 : 0)
+		const removal = await service.removeConnection(connection.id, 1).then(
+			() => null,
+			(cause: unknown) => cause,
+		)
+		const problemCode =
+			removal !== null && typeof removal === "object" && "problemCode" in removal ? removal.problemCode : null
+		expect(problemCode).toBe(
+			saved ? PROBLEM_CODES.INVALID_AI_PROVIDER_CONFIGURATION : PROBLEM_CODES.CONFIGURATION_CONFLICT,
+		)
 	})
 	it("hard deletes an unused connection and requires fresh credentials after endpoint edits", async () => {
 		const token = await cookie()

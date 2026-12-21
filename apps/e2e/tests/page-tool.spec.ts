@@ -59,7 +59,7 @@ test("page observations reflect live controls and reject disabled or detached ta
 		const controller = new AbortController()
 		const pageTool = createPageTool({ exclude: [excluded], language: "en" })
 		const execute = pageTool.definition.execute
-		if (!execute) throw new Error("Missing page tool")
+		if (typeof execute !== "function") throw new Error("Missing page tool")
 		const run = (input: unknown) =>
 			execute(input, {
 				abortSignal: controller.signal,

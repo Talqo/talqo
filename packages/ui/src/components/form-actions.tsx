@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 
 function FormStatus({ children }: { children?: ReactNode }) {
-	if (!children) return null
+	if (children == null) return null
 	return <output className="text-muted-foreground text-sm">{children}</output>
 }
 

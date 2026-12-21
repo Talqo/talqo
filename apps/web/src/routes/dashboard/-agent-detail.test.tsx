@@ -1,6 +1,6 @@
 import { json, parseJsonBody, requestCount } from "@/testing/api-responses"
 import { act, createTestHarness, type QueryClient, type Root, settle } from "@/testing/component-harness"
-import { click, findButton as button, typeInto } from "@/testing/dom"
+import { click, findButton as button, typeInto, waitFor } from "@/testing/dom"
 import { renderRouter } from "@/testing/router"
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test"
 
@@ -64,7 +64,12 @@ let router: ReturnType<typeof makeRouter>
 async function respond(request: RequestInfo | URL, init?: RequestInit): Promise<Response> {
 	const url = typeof request === "string" ? request : request instanceof URL ? request.href : request.url
 	const method = init?.method ?? "GET"
-	requests.push({ url, method, body: init?.body ? parseJsonBody(init.body) : undefined })
+	const requestBody = init?.body
+	requests.push({
+		url,
+		method,
+		body: requestBody != null && requestBody !== "" ? parseJsonBody(requestBody) : undefined,
+	})
 
 	if (url === "/api/agents") {
 		const failure = agentListFailures.shift()
@@ -663,8 +668,7 @@ describe("agent embeds panel", () => {
 	test("shows readers an empty state without creation controls", async () => {
 		agentPermissions = ["agents:read"]
 		await renderPage(EMBEDS_ENTRY)
-		await settle()
-		await settle()
+		await waitFor(() => host.textContent.includes(t("embedSetup.emptyDescriptionReader")))
 
 		expect(host.textContent).toContain(t("embedSetup.emptyDescriptionReader"))
 		expect(
@@ -678,8 +682,7 @@ describe("agent embeds panel", () => {
 		agentPermissions = ["agents:read"]
 		embeds = [EMBED]
 		await renderPage(EMBEDS_ENTRY)
-		await settle()
-		await settle()
+		await waitFor(() => host.querySelector<HTMLInputElement>('input[type="checkbox"]')?.disabled === true)
 
 		expect(host.querySelector<HTMLInputElement>('input[type="checkbox"]')?.disabled).toBe(true)
 	})
@@ -691,8 +694,7 @@ describe("agent embeds panel", () => {
 		expect(host.querySelector("output")?.textContent).toBe(t("embedSetup.loading"))
 
 		await act(async () => pending.resolve(json({ embeds: [] })))
-		await settle()
-		await settle()
+		await waitFor(() => host.textContent.includes(t("embedSetup.emptyTitle")))
 
 		expect(host.textContent).toContain(t("embedSetup.emptyTitle"))
 	})
@@ -721,7 +723,7 @@ describe("agent embeds panel", () => {
 			const pending = Promise.withResolvers<Response>()
 			createFailures = [pending.promise]
 			await renderPage(EMBEDS_ENTRY)
-			if (seeded.length === 0) expect(host.textContent).toContain(t("embedSetup.emptyDescriptionManager"))
+			expect(host.textContent?.includes(t("embedSetup.emptyDescriptionManager"))).toBe(seeded.length === 0)
 
 			await click(button(t("embedSetup.createEmbed")))
 			expect(button(t("embedSetup.creating")).disabled).toBe(true)

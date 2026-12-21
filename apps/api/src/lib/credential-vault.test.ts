@@ -19,7 +19,7 @@ describe("credential vault", () => {
 		const envelope = vault.encrypt({ apiKey: "sk-secret" }, context)
 
 		expect(JSON.stringify(envelope)).not.toContain("sk-secret")
-		expect(vault.decrypt<Record<string, string>>(envelope, context)).toEqual({ apiKey: "sk-secret" })
+		expect(vault.decrypt(envelope, context)).toEqual({ apiKey: "sk-secret" })
 	})
 
 	it("binds ciphertext to provider and role context", () => {
@@ -51,7 +51,7 @@ describe("credential vault", () => {
 			tag: cipher.getAuthTag().toString("base64url"),
 		}
 
-		expect(createCredentialVault(APP_SECRET, AI_PROVIDER).decrypt<Record<string, string>>(legacy, context)).toEqual({
+		expect(createCredentialVault(APP_SECRET, AI_PROVIDER).decrypt(legacy, context)).toEqual({
 			apiKey: "sk-legacy",
 		})
 	})

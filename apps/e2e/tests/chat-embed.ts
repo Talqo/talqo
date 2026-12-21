@@ -47,10 +47,10 @@ export const test = applicationTest.extend<{
 		await expect(agentResponse).toBeOK()
 		const createdAgent: unknown = await agentResponse.json()
 		if (
-			!createdAgent ||
+			createdAgent === null ||
 			typeof createdAgent !== "object" ||
 			!("agent" in createdAgent) ||
-			!createdAgent.agent ||
+			createdAgent.agent === null ||
 			typeof createdAgent.agent !== "object" ||
 			!("id" in createdAgent.agent) ||
 			typeof createdAgent.agent.id !== "string"
@@ -65,10 +65,10 @@ export const test = applicationTest.extend<{
 			await expect(embedResponse).toBeOK()
 			const createdEmbed: unknown = await embedResponse.json()
 			if (
-				!createdEmbed ||
+				createdEmbed === null ||
 				typeof createdEmbed !== "object" ||
 				!("embed" in createdEmbed) ||
-				!createdEmbed.embed ||
+				createdEmbed.embed === null ||
 				typeof createdEmbed.embed !== "object" ||
 				!("id" in createdEmbed.embed) ||
 				typeof createdEmbed.embed.id !== "string" ||

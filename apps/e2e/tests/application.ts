@@ -70,10 +70,10 @@ export const test = base.extend<
 		await expect(response).toBeOK()
 		const body: unknown = await response.json()
 		if (
-			!body ||
+			body === null ||
 			typeof body !== "object" ||
 			!("agent" in body) ||
-			!body.agent ||
+			body.agent === null ||
 			typeof body.agent !== "object" ||
 			!("id" in body.agent) ||
 			typeof body.agent.id !== "string"
@@ -85,12 +85,17 @@ export const test = base.extend<
 		const embedsResponse = await request.get("/api/embeds", { params: { agentId: id } })
 		await expect(embedsResponse).toBeOK()
 		const embedList: unknown = await embedsResponse.json()
-		if (!embedList || typeof embedList !== "object" || !("embeds" in embedList) || !Array.isArray(embedList.embeds))
+		if (
+			embedList === null ||
+			typeof embedList !== "object" ||
+			!("embeds" in embedList) ||
+			!Array.isArray(embedList.embeds)
+		)
 			throw new Error("Embed list response is missing its embeds")
 		const embeds: Array<unknown> = embedList.embeds
 		await Promise.all(
 			embeds.map(async (embed) => {
-				if (!embed || typeof embed !== "object" || !("id" in embed) || typeof embed.id !== "string")
+				if (embed === null || typeof embed !== "object" || !("id" in embed) || typeof embed.id !== "string")
 					throw new Error("Embed response is missing its id")
 				await expect(await request.delete(`/api/embeds/${embed.id}`)).toBeOK()
 			}),

@@ -119,7 +119,7 @@ function splitInstructions(messages: Array<ModelMessage>) {
 
 /** MCP servers answer failures inside a successful result envelope. */
 function isErrorOutput(output: unknown) {
-	return !!output && typeof output === "object" && (output as { isError?: unknown }).isError === true
+	return output !== null && typeof output === "object" && (output as { isError?: unknown }).isError === true
 }
 
 export function createAiProviderService(dependencies: ServiceDependencies) {
@@ -323,7 +323,7 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 					return steps.length >= (usedPage ? MAX_PAGE_TOOL_STEPS : MAX_TOOL_STEPS)
 				},
 				onError: () => undefined,
-				...(tools ? { tools: tools.tools } : {}),
+				...(tools && { tools: tools.tools }),
 				onAbort: abort,
 				onToolExecutionStart: async ({ toolCall }) => {
 					// Execution can run ahead of fullStream; wait for the ordered call to become durable.

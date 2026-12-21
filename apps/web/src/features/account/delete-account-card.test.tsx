@@ -118,7 +118,7 @@ describe("account deletion", () => {
 		permissionsFailure = undefined
 		await click(button(t("common.retry")))
 
-		expect(queryButton(t("account.deleteAccount"))).not.toBeUndefined()
+		expect(queryButton(t("account.deleteAccount"))).toBeDefined()
 		expect(host.querySelector("[role='alert']")).toBeNull()
 	})
 

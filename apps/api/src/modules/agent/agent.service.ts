@@ -206,12 +206,10 @@ export async function updateAgent(id: string, input: AgentInput): Promise<Agent>
 			{
 				name: value.name,
 				systemPrompt: value.systemPrompt,
-				...(value.pageControl
-					? {
-							pageControlEnabled: value.pageControl.enabled,
-							pageApprovalInstructions: value.pageControl.approvalInstructions,
-						}
-					: {}),
+				...(value.pageControl && {
+					pageControlEnabled: value.pageControl.enabled,
+					pageApprovalInstructions: value.pageControl.approvalInstructions,
+				}),
 			},
 			value.wordBlacklist,
 		)

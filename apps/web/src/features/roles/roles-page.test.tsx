@@ -321,7 +321,7 @@ describe("role management", () => {
 		expect(host.querySelector("output")?.textContent).toBe(t("roles.loading"))
 		await act(async () => rolesResponse.resolve())
 		await settle()
-		expect(queryButton(t("roles.create"), host)).not.toBeUndefined()
+		expect(queryButton(t("roles.create"), host)).toBeDefined()
 	})
 
 	test("shows access restricted and refreshes permissions when the roles request is forbidden", async () => {

@@ -150,11 +150,17 @@ function useConnectionSave(agentId: string, server: McpServer | undefined, t: TF
 		setError(null)
 		if (server) {
 			const result = toEditBody(draft, server)
-			if (!result.ok) return refuseDraft(draft, result.reason, false)
+			if (!result.ok) {
+				refuseDraft(draft, result.reason, false)
+				return
+			}
 			void update.mutateAsync({ agentId, serverId: server.id, data: result.body }).catch(failed)
 		} else {
 			const result = toCreateBody(draft)
-			if (!result.ok) return refuseDraft(draft, result.reason, true)
+			if (!result.ok) {
+				refuseDraft(draft, result.reason, true)
+				return
+			}
 			void create.mutateAsync({ agentId, data: result.body }).catch(failed)
 		}
 	}

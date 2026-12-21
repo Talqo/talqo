@@ -8,7 +8,7 @@ await import("./test-setup")
 function detach(): void {
 	;(window as { TalqoWidget?: { unmount: () => void } }).TalqoWidget?.unmount()
 	document.querySelector("#talqo-widget")?.remove()
-	document.querySelectorAll("style").forEach((style) => style.remove())
+	for (const style of document.querySelectorAll("style")) style.remove()
 }
 
 describe("built embed bundle", () => {

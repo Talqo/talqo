@@ -143,7 +143,12 @@ test("widget cancels a stream and starts a new chat preserving history", async (
 			key.startsWith("talqo:chat:v1:"),
 		)
 		const stored: unknown = entry?.[1] ? JSON.parse(entry[1]) : undefined
-		if (!stored || typeof stored !== "object" || !("credential" in stored) || typeof stored.credential !== "string") {
+		if (
+			stored === null ||
+			typeof stored !== "object" ||
+			!("credential" in stored) ||
+			typeof stored.credential !== "string"
+		) {
 			throw new Error("Expected the widget to persist its session credential")
 		}
 		return stored.credential

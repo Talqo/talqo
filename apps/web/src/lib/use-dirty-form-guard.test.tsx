@@ -2,6 +2,7 @@ import type { Root } from "react-dom/client"
 
 import { act, createTestHarness } from "@/testing/component-harness"
 import { afterEach, beforeEach, expect, test } from "bun:test"
+import { setTimeout } from "node:timers/promises"
 
 const { useDirtyFormGuard } = await import("./use-dirty-form-guard")
 const { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } =
@@ -49,9 +50,7 @@ function Guard({ isDirty }: { isDirty: boolean }) {
 
 async function settle() {
 	await act(async () => {
-		await new Promise((resolve) => {
-			setTimeout(resolve, 0)
-		})
+		await setTimeout(0)
 	})
 }
 
