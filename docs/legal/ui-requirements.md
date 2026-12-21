@@ -1,6 +1,6 @@
 # Právní dokumenty – co přidat do UI
 
-Co musí vidět návštěvník, zákazník a self-hoster, a kde. Podklad k implementaci; rozhodnutí a otevřené otázky jsou v [open-questions.md](open-questions.md).
+Co musí vidět návštěvník, zákazník a self-hoster, a kde. Podklad k implementaci; otevřené otázky jsou v [open-questions.md](open-questions.md), úkoly před spuštěním v [launch-checklist.md](launch-checklist.md).
 
 **Princip:** nikdo nic nepodepisuje. Jediný aktivní souhlas je zaškrtnutí ToS a DPA při registraci zákazníka. Všude jinde stačí informovat.
 
