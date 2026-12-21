@@ -40,10 +40,8 @@ export function isDeadlockDetected(error: unknown): boolean {
 }
 
 /**
- * Re-runs a statement that Postgres aborted as the victim of a deadlock.
  * Cascade deletes lock child rows in FK order while chat turns insert them,
- * so either side can be chosen as victim; after rollback the statement is
- * safe to run again. Other errors, and a third deadlock, propagate.
+ * so either side can be chosen as deadlock victim; after rollback, re-running is safe.
  */
 const DEADLOCK_MAX_ATTEMPTS = 3
 

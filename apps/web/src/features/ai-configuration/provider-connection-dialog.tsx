@@ -54,7 +54,7 @@ export function ProviderConnectionDialog({
 	const { t } = useTranslation()
 	const [open, setOpen] = useState(false)
 	const [pending, setPending] = useState(false)
-	// A provider this build does not know cannot be edited; omit the trigger instead of opening an empty dialog.
+	// Unknown providers cannot be edited; avoid an empty dialog.
 	if (connection && !providers.some(({ id }) => id === connection.providerId)) return null
 	return (
 		<Dialog

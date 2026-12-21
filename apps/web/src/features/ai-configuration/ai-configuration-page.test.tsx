@@ -224,7 +224,6 @@ describe("connection-based AI configuration", () => {
 		expect(harness.host.textContent).toContain("Primary")
 		expect(harness.host.textContent).toContain("example.test/v1")
 		expect(harness.host.textContent).not.toContain(" · example.test/v1")
-		// An unrecognized provider cannot be edited, but the connection can still be removed.
 		expect(
 			[...document.querySelectorAll("button")].some(
 				(element) => element.getAttribute("aria-label") === t("aiConfiguration.editProviderNamed", { name: "Primary" }),

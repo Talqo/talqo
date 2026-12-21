@@ -13,8 +13,7 @@ process.env.E2E_POSTGRES_CONTAINER = postgresContainer
 const workers = Math.max(1, Math.min(MAX_E2E_WORKERS, Math.floor(os.availableParallelism() / CORES_PER_WORKER)))
 
 export default defineConfig({
-	// Each test boots its own API and database, so under parallel load a
-	// first paint can legitimately take longer than the 5s default budget.
+	// Each test boots its own API and DB; under parallel load that exceeds the 5s default.
 	expect: { timeout: 15_000 },
 	failOnFlakyTests: isCI,
 	forbidOnly: isCI,
