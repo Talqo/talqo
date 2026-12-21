@@ -747,6 +747,18 @@ describe("analysis reports", () => {
 		})
 		expect(await retryToReady(report.id, fixture.actorId)).toMatchObject({ status: "ready", revision: 1 })
 	})
+	it("fails a report when configured models no longer match its captured identities", async () => {
+		const fixture = await setup()
+		await fixture.chat("What is the shipping fee?")
+		const report = await service.createReport(fixture.input, fixture.actorId)
+		await changeTextModel()
+		await service.processNextReportInternal()
+		expect(await service.getReport(report.id, fixture.actorId)).toMatchObject({
+			status: "failed",
+			error: "configuration_changed",
+			retryable: false,
+		})
+	})
 	it("returns model resolution failures instead of reporting invalid configuration", async () => {
 		const fixture = await setup()
 		const prepare = spyOn(provider, "prepareBackgroundTextOperation").mockRejectedValue(

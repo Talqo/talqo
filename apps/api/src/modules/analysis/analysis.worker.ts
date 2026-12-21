@@ -48,6 +48,13 @@ class SourceFailureError extends Error {
 }
 type AnalysisModels = Awaited<ReturnType<typeof prepareAnalysisModels>>
 type Job = { id: string; leaseToken: string }
+type RunSummary = {
+	stage: ReportStage
+	outcome: AnalysisRunOutcome
+	errorCode?: string
+	errorType?: string
+}
+type Failure = { code: string; retryable: boolean }
 function ownedJob(report: repository.StoredReport): Job {
 	if (!report.leaseToken) throw new StaleAnalysisWorkerError()
 	return { id: report.id, leaseToken: report.leaseToken }
@@ -82,38 +89,49 @@ function errorClass(error: unknown): string {
 function authenticationFailure(error: unknown): boolean {
 	return error instanceof aiProvider.ProviderRequestError && error.authentication
 }
-function failure(error: unknown): { code: string; retryable: boolean } {
+function finishFailure(reason: string): Failure {
+	return reason === "content-filter"
+		? { code: "content_filtered", retryable: false }
+		: { code: "provider_failed", retryable: true }
+}
+function unclassifiedFailure(error: unknown): Failure {
+	if (error instanceof ProviderFinishError) return finishFailure(error.finishReason)
 	if (error instanceof aiProvider.ProviderContextLimitError) return { code: "context_limit", retryable: false }
 	if (error instanceof OutputLimitError) return { code: "output_limit", retryable: false }
-	if (error instanceof ProviderFinishError)
-		return error.finishReason === "content-filter"
-			? { code: "content_filtered", retryable: false }
-			: { code: "provider_failed", retryable: true }
 	if (error instanceof InvalidExtractionError) return { code: "invalid_output", retryable: true }
-	if (error instanceof SourceFailureError) return { code: error.code, retryable: error.retryable }
 	if (error instanceof SnapshotFailureError) return { code: "snapshot_failed", retryable: false }
+	return { code: "processing_failed", retryable: true }
+}
+function failure(error: unknown): Failure {
 	if (error instanceof aiProvider.ProviderRequestError) return { code: "provider_failed", retryable: error.retryable }
+	if (error instanceof SourceFailureError) return { code: error.code, retryable: error.retryable }
 	if (error instanceof ConfigurationChangedError || error instanceof aiProvider.UnusableConfigurationError)
 		return { code: "configuration_changed", retryable: false }
-	return { code: "processing_failed", retryable: true }
+	return unclassifiedFailure(error)
 }
 async function bounded<T>(
 	items: Array<T>,
 	signal: AbortSignal,
-	process: (item: T) => Promise<void>,
-	stopped: () => boolean,
+	process: (item: T, signal: AbortSignal) => Promise<void>,
 ) {
 	let cursor = 0
-	await Promise.all(
-		Array.from({ length: Math.min(PROVIDER_DISPATCH, items.length) }, async () => {
-			while (cursor < items.length) {
-				if (stopped()) return
-				signal.throwIfAborted()
+	const stop = new AbortController()
+	const combined = AbortSignal.any([signal, stop.signal])
+	let firstFailure: { reason: unknown } | undefined
+	const worker = async () => {
+		while (cursor < items.length && firstFailure === undefined) {
+			try {
+				combined.throwIfAborted()
 				const item = items[cursor++]
-				if (item !== undefined) await process(item)
+				if (item !== undefined) await process(item, combined)
+			} catch (reason) {
+				firstFailure ??= { reason }
+				stop.abort(reason)
 			}
-		}),
-	)
+		}
+	}
+	await Promise.all(Array.from({ length: Math.min(PROVIDER_DISPATCH, items.length) }, worker))
+	if (firstFailure !== undefined) throw firstFailure.reason
 }
 async function ensureSnapshot(report: repository.StoredReport, job: Job, signal: AbortSignal) {
 	if (report.snapshotReady) return
@@ -130,6 +148,70 @@ async function ensureSnapshot(report: repository.StoredReport, job: Job, signal:
 	} catch (error) {
 		if (interrupted(error, signal)) throw error
 		throw new SnapshotFailureError(error)
+	}
+}
+async function generateAnalysisText(
+	report: repository.StoredReport,
+	operation: AnalysisModels["text"],
+	prompt: string,
+	input: string,
+	stage: string,
+	signal: AbortSignal,
+) {
+	signal.throwIfAborted()
+	const result = await operation.generate(
+		{
+			messages: [
+				{ role: "system", content: prompt },
+				{ role: "user", content: input },
+			],
+			maxOutputTokens: MAX_OUTPUT_TOKENS,
+		},
+		{ purpose: "analysis", reportId: report.id, agentId: report.agentId, stage },
+		signal,
+	)
+	if (result.finishReason === "length") throw new OutputLimitError()
+	if (result.finishReason !== "stop") throw new ProviderFinishError(result.finishReason)
+	return result.text
+}
+async function extractSource(input: {
+	report: repository.StoredReport
+	job: Job
+	source: Awaited<ReturnType<typeof repository.sources>>[number]
+	models: AnalysisModels
+	signal: AbortSignal
+}) {
+	const { report, job, source, models, signal } = input
+	try {
+		const cacheKey = key([source.fingerprint, EXTRACTION_VERSION, report.language, models.extraction.key])
+		if (await repository.attachExtraction(job, source, cacheKey)) return
+		const messages = (await repository.sourceMessages(source.id)).map(({ messageId, role, text, outcome }) => ({
+			id: messageId,
+			role,
+			text,
+			outcome,
+		}))
+		let extraction: Extraction = { needs: [], observations: [] }
+		if (messages.some((message) => message.role === "user" && message.text.trim() !== "")) {
+			extraction = await generateStructuredAnalysis(
+				() =>
+					generateAnalysisText(
+						report,
+						models.extraction,
+						extractionPrompt(report.language),
+						extractionInput(messages),
+						"extraction",
+						signal,
+					),
+				(output) => parseExtraction(output, messages),
+			)
+		}
+		await repository.attachExtraction(job, source, cacheKey, extraction)
+	} catch (error) {
+		if (interrupted(error, signal)) throw error
+		const failed = failure(error)
+		await repository.failSource(job, source.id, failed.code, failed.retryable)
+		if (authenticationFailure(error)) throw error
 	}
 }
 async function requestEmbedding(
@@ -153,6 +235,59 @@ function validateEmbedding(vector: Array<number>) {
 	)
 		throw new InvalidExtractionError()
 }
+async function embedNeed(input: {
+	report: repository.StoredReport
+	job: Job
+	need: Awaited<ReturnType<typeof repository.extractedItems>>[number]
+	models: AnalysisModels
+	sourceId: string
+	failedConversations: Set<string>
+	signal: AbortSignal
+}) {
+	const { report, job, need, models, sourceId, failedConversations, signal } = input
+	try {
+		const normalized = need.text.normalize("NFC").trim().replaceAll(/\s+/g, " ")
+		const embeddingKey = key([normalized, models.embedding.identity, PIPELINE_VERSION])
+		if (await repository.cachedEmbedding(report.agentId, embeddingKey)) {
+			await repository.saveEmbedding(job, { itemId: need.id, key: embeddingKey })
+			return
+		}
+		const vector = await requestEmbedding(models.embedding, normalized, report, signal)
+		validateEmbedding(vector)
+		await repository.saveEmbedding(job, { itemId: need.id, key: embeddingKey, vector })
+	} catch (error) {
+		if (interrupted(error, signal)) throw error
+		const failed = failure(error)
+		failedConversations.add(need.conversationId)
+		await repository.failSource(job, sourceId, failed.code, failed.retryable)
+		if (authenticationFailure(error)) throw error
+	}
+}
+async function embedNeeds(input: {
+	report: repository.StoredReport
+	job: Job
+	needs: Awaited<ReturnType<typeof repository.extractedItems>>
+	models: AnalysisModels
+	sources: Awaited<ReturnType<typeof repository.sources>>
+	signal: AbortSignal
+}) {
+	const sourceOf = new Map(input.sources.map((source) => [source.conversationId, source.id]))
+	const failedConversations = new Set<string>()
+	await bounded(input.needs, input.signal, async (need, signal) => {
+		if (failedConversations.has(need.conversationId)) return
+		const sourceId = sourceOf.get(need.conversationId)
+		if (!sourceId) throw new Error("Missing selected source")
+		await embedNeed({
+			report: input.report,
+			job: input.job,
+			need,
+			models: input.models,
+			sourceId,
+			failedConversations,
+			signal,
+		})
+	})
+}
 async function completedExtraction(job: Job) {
 	const sources = await repository.sources(job.id)
 	const failed = sources.filter((source) => source.status === "failed")
@@ -164,13 +299,81 @@ async function completedExtraction(job: Job) {
 	}
 	return failed
 }
-export async function processReport(report: repository.StoredReport) {
-	const job = ownedJob(report)
-	const startedAt = performance.now()
-	let currentStage: ReportStage = report.stage
-	let runOutcome: AnalysisRunOutcome = "interrupted"
-	let errorCode: string | undefined
-	let errorType: string | undefined
+function completeRun(summary: RunSummary, stage: ReportStage, outcome: AnalysisRunOutcome, errorCode?: string) {
+	summary.stage = stage
+	summary.outcome = outcome
+	summary.errorCode = errorCode
+	summary.errorType = undefined
+}
+async function preparedModels(report: repository.StoredReport) {
+	const models = await prepareAnalysisModels()
+	if (!compatibleModels(report, models)) throw new ConfigurationChangedError()
+	return models
+}
+async function runStages(
+	report: repository.StoredReport,
+	job: Job,
+	sources: Awaited<ReturnType<typeof repository.sources>>,
+	models: AnalysisModels,
+	signal: AbortSignal,
+	summary: RunSummary,
+) {
+	summary.stage = "extraction"
+	await repository.setStage(job, summary.stage)
+	await bounded(
+		sources.filter((source) => source.status === "pending"),
+		signal,
+		(source, runSignal) => extractSource({ report, job, source, models, signal: runSignal }),
+	)
+	const needs = await repository.extractedItems(report.id, "question")
+	await embedNeeds({ report, job, needs, models, sources, signal })
+	const failed = await completedExtraction(job)
+	const generateReport = (prompt: string, input: unknown, stage: "grouping" | "synthesis") =>
+		generateAnalysisText(report, models.text, prompt, JSON.stringify(input), stage, signal)
+	summary.stage = "grouping"
+	await repository.setStage(job, summary.stage)
+	const questions = await groupQuestions({
+		needs,
+		embeddings: await repository.needEmbeddings(report.id),
+		edges: (add) => repository.neighborEdges(job, add),
+		generate: generateReport,
+		language: report.language,
+	})
+	summary.stage = "synthesis"
+	await repository.setStage(job, summary.stage)
+	const findings = await synthesizeFindings({
+		observations: await repository.extractedItems(report.id, "finding"),
+		questions,
+		relations: await repository.observationNeeds(report.id),
+		generate: generateReport,
+		language: report.language,
+	})
+	const incomplete = failed.length > 0
+	await repository.publish(
+		job,
+		[...findings, ...questions],
+		incomplete,
+		failed.some((source) => source.retryable),
+	)
+	completeRun(
+		summary,
+		"finished",
+		incomplete ? "incomplete" : "ready",
+		incomplete ? "some_conversations_failed" : undefined,
+	)
+}
+async function executeReport(report: repository.StoredReport, job: Job, signal: AbortSignal, summary: RunSummary) {
+	if (!report.snapshotReady) summary.stage = "snapshot"
+	await ensureSnapshot(report, job, signal)
+	const sources = await repository.sources(report.id)
+	if (!sources.length) {
+		await repository.publish(job, [], false, false)
+		completeRun(summary, "finished", "ready")
+		return
+	}
+	await runStages(report, job, sources, await preparedModels(report), signal, summary)
+}
+function ownershipWatcher(job: Job) {
 	const controller = new AbortController()
 	let checking = false
 	const interval = setInterval(() => {
@@ -186,170 +389,63 @@ export async function processReport(report: repository.StoredReport) {
 				checking = false
 			})
 	}, CANCELLATION_INTERVAL_MS)
-	const signal = controller.signal
+	return {
+		signal: controller.signal,
+		stop() {
+			clearInterval(interval)
+			controller.abort()
+		},
+	}
+}
+async function handleRunFailure(
+	report: repository.StoredReport,
+	job: Job,
+	signal: AbortSignal,
+	summary: RunSummary,
+	error: unknown,
+) {
+	if (interrupted(error, signal)) {
+		const current = await repository.findReport(report.id).catch(() => undefined)
+		const outcome = current?.status === "cancelled" ? "cancelled" : "interrupted"
+		completeRun(summary, summary.stage, outcome, outcome)
+		summary.errorType = errorClass(error)
+		return
+	}
+	const failed = failure(error)
+	completeRun(summary, summary.stage, "failed", failed.code)
+	summary.errorType = errorClass(error)
+	await repository.failReport(job, failed.code, failed.retryable)
+}
+async function logRun(report: repository.StoredReport, summary: RunSummary, startedAt: number) {
+	const finalSources = await repository.sources(report.id).catch(() => [])
+	const event: AnalysisRunEvent = {
+		"analysis.report.id": report.id,
+		"agent.id": report.agentId,
+		"analysis.outcome": summary.outcome,
+		"analysis.stage": summary.stage,
+		duration_ms: Math.round(performance.now() - startedAt),
+		"analysis.conversations.processed": finalSources.filter((source) => source.status === "done").length,
+		"analysis.conversations.failed": finalSources.filter((source) => source.status === "failed").length,
+		...(summary.errorCode !== undefined && { "error.code": summary.errorCode }),
+		...(summary.errorType !== undefined && { "error.type": summary.errorType }),
+	}
 	try {
-		if (!report.snapshotReady) currentStage = "snapshot"
-		await ensureSnapshot(report, job, signal)
-		const sources = await repository.sources(report.id)
-		if (!sources.length) {
-			await repository.publish(job, [], false, false)
-			currentStage = "finished"
-			runOutcome = "ready"
-			return
-		}
-		const models = await prepareAnalysisModels()
-		if (!compatibleModels(report, models)) throw new ConfigurationChangedError()
-		async function generate(operation: AnalysisModels["text"], prompt: string, input: string, stage: string) {
-			signal.throwIfAborted()
-			const result = await operation.generate(
-				{
-					messages: [
-						{ role: "system", content: prompt },
-						{ role: "user", content: input },
-					],
-					maxOutputTokens: MAX_OUTPUT_TOKENS,
-				},
-				{ purpose: "analysis", reportId: report.id, agentId: report.agentId, stage },
-				signal,
-			)
-			if (result.finishReason === "length") throw new OutputLimitError()
-			if (result.finishReason !== "stop") throw new ProviderFinishError(result.finishReason)
-			return result.text
-		}
-		currentStage = "extraction"
-		await repository.setStage(job, currentStage)
-		let extractionFatal: unknown
-		await bounded(
-			sources.filter((source) => source.status === "pending"),
-			signal,
-			async (source) => {
-				if (extractionFatal !== undefined) return
-				try {
-					const cacheKey = key([source.fingerprint, EXTRACTION_VERSION, report.language, models.extraction.key])
-					if (await repository.attachExtraction(job, source, cacheKey)) return
-					const storedMessages = await repository.sourceMessages(source.id)
-					const messages = storedMessages.map(({ messageId, role, text, outcome }) => ({
-						id: messageId,
-						role,
-						text,
-						outcome,
-					}))
-					let extraction: Extraction = { needs: [], observations: [] }
-					if (messages.some((message) => message.role === "user" && message.text.trim() !== "")) {
-						extraction = await generateStructuredAnalysis(
-							() =>
-								generate(models.extraction, extractionPrompt(report.language), extractionInput(messages), "extraction"),
-							(output) => parseExtraction(output, messages),
-						)
-					}
-					await repository.attachExtraction(job, source, cacheKey, extraction)
-				} catch (error) {
-					if (interrupted(error, signal)) throw error
-					const failed = failure(error)
-					await repository.failSource(job, source.id, failed.code, failed.retryable)
-					if (authenticationFailure(error)) extractionFatal ??= error
-				}
-			},
-			() => extractionFatal !== undefined,
-		)
-		if (extractionFatal !== undefined) throw extractionFatal
-		const extracted = await repository.extractedItems(report.id, "question")
-		const sourceOf = new Map(sources.map((source) => [source.conversationId, source.id]))
-		const failedConversations = new Set<string>()
-		let embeddingFatal: unknown
-		await bounded(
-			extracted,
-			signal,
-			async (need) => {
-				if (failedConversations.has(need.conversationId) || embeddingFatal !== undefined) return
-				try {
-					const normalized = need.text.normalize("NFC").trim().replaceAll(/\s+/g, " ")
-					const embeddingKey = key([normalized, models.embedding.identity, PIPELINE_VERSION])
-					if (await repository.cachedEmbedding(report.agentId, embeddingKey)) {
-						await repository.saveEmbedding(job, { itemId: need.id, key: embeddingKey })
-						return
-					}
-					const vector = await requestEmbedding(models.embedding, normalized, report, signal)
-					validateEmbedding(vector)
-					await repository.saveEmbedding(job, { itemId: need.id, key: embeddingKey, vector })
-				} catch (error) {
-					if (interrupted(error, signal)) throw error
-					const failed = failure(error)
-					const sourceId = sourceOf.get(need.conversationId)
-					if (!sourceId) throw new Error("Missing selected source", { cause: error })
-					failedConversations.add(need.conversationId)
-					await repository.failSource(job, sourceId, failed.code, failed.retryable)
-					if (authenticationFailure(error)) embeddingFatal ??= error
-				}
-			},
-			() => embeddingFatal !== undefined,
-		)
-		if (embeddingFatal !== undefined) throw embeddingFatal
-		const failed = await completedExtraction(job)
-		const generateReport = (prompt: string, input: unknown, stage: "grouping" | "synthesis") =>
-			generate(models.text, prompt, JSON.stringify(input), stage)
-		currentStage = "grouping"
-		await repository.setStage(job, currentStage)
-		const needs = await repository.extractedItems(report.id, "question")
-		const questions = await groupQuestions({
-			needs,
-			embeddings: await repository.needEmbeddings(report.id),
-			edges: (add) => repository.neighborEdges(job, add),
-			generate: generateReport,
-			language: report.language,
-		})
-		currentStage = "synthesis"
-		await repository.setStage(job, currentStage)
-		const findings = await synthesizeFindings({
-			observations: await repository.extractedItems(report.id, "finding"),
-			questions,
-			relations: await repository.observationNeeds(report.id),
-			generate: generateReport,
-			language: report.language,
-		})
-		const incomplete = failed.length > 0
-		await repository.publish(
-			job,
-			[...findings, ...questions],
-			incomplete,
-			failed.some((source) => source.retryable),
-		)
-		currentStage = "finished"
-		runOutcome = incomplete ? "incomplete" : "ready"
-		errorCode = incomplete ? "some_conversations_failed" : undefined
-		errorType = undefined
+		stdoutWideEventLog.writeAnalysisRun(event)
+	} catch {
+		// Logging must never fail or delay report processing.
+	}
+}
+export async function processReport(report: repository.StoredReport) {
+	const job = ownedJob(report)
+	const startedAt = performance.now()
+	const summary: RunSummary = { stage: report.stage, outcome: "interrupted" }
+	const ownership = ownershipWatcher(job)
+	try {
+		await executeReport(report, job, ownership.signal, summary)
 	} catch (error) {
-		if (interrupted(error, signal)) {
-			const current = await repository.findReport(report.id).catch(() => undefined)
-			runOutcome = current?.status === "cancelled" ? "cancelled" : "interrupted"
-			errorCode = runOutcome
-			errorType = errorClass(error)
-		} else {
-			const failed = failure(error)
-			runOutcome = "failed"
-			errorCode = failed.code
-			errorType = errorClass(error)
-			await repository.failReport(job, failed.code, failed.retryable)
-		}
+		await handleRunFailure(report, job, ownership.signal, summary, error)
 	} finally {
-		clearInterval(interval)
-		controller.abort()
-		const finalSources = await repository.sources(report.id).catch(() => [])
-		const event: AnalysisRunEvent = {
-			"analysis.report.id": report.id,
-			"agent.id": report.agentId,
-			"analysis.outcome": runOutcome,
-			"analysis.stage": currentStage,
-			duration_ms: Math.round(performance.now() - startedAt),
-			"analysis.conversations.processed": finalSources.filter((source) => source.status === "done").length,
-			"analysis.conversations.failed": finalSources.filter((source) => source.status === "failed").length,
-			...(errorCode !== undefined && { "error.code": errorCode }),
-			...(errorType !== undefined && { "error.type": errorType }),
-		}
-		try {
-			stdoutWideEventLog.writeAnalysisRun(event)
-		} catch {
-			// Logging must never fail or delay report processing.
-		}
+		ownership.stop()
+		await logRun(report, summary, startedAt)
 	}
 }
