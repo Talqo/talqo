@@ -340,7 +340,7 @@ function toolPart(call: SeedToolCall, toolCallId: string): MessagePart {
 	const toolMetadata = {
 		source: call.source,
 		displayName: call.toolName,
-		...(call.serverName ? { serverName: call.serverName } : {}),
+		...(call.serverName && { serverName: call.serverName }),
 		outcome: call.outcome ?? "completed",
 	}
 	if (call.outcome === "interrupted") {
@@ -383,7 +383,7 @@ function assistantParts(
 	const parts: Array<MessagePart> = []
 	if (calls && calls.length > 0) {
 		parts.push({ type: "step-start" })
-		calls.forEach((call, index) => parts.push(toolPart(call, `${idPrefix}-tool-${index}`)))
+		for (const [index, call] of calls.entries()) parts.push(toolPart(call, `${idPrefix}-tool-${index}`))
 		parts.push({ type: "step-start" })
 	}
 	if (answer.length > 0) parts.push({ type: "text", text: answer })

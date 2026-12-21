@@ -147,6 +147,68 @@ async function recoveryResetClient(cancelResponse: ChatTransport["cancelResponse
 	return { client, storage, key }
 }
 
+async function failedCancellation() {
+	const storage = createMemoryStorage()
+	const sendStarted = deferred<void>()
+	const cancellationStarted = deferred<void>()
+	const cancellation = deferred<void>()
+	let sends = 0
+	const client = createChatClient({
+		apiUrl: "https://api.example.test",
+		embedToken: "embed",
+		storage,
+		transport: baseTransport({
+			sendMessage: async ({ signal }) => {
+				sends += 1
+				if (sends > 1) return streamFrom([])
+				sendStarted.resolve()
+				return abortableStream(signal)
+			},
+			cancelResponse: async () => {
+				cancellationStarted.resolve()
+				await cancellation.promise
+			},
+			loadSession: async () => ({
+				messages: [
+					{
+						id: "u1",
+						role: "user",
+						text: "hello",
+						parts: [{ type: "text", text: "hello" }],
+						createdAt: "now",
+						outcome: "completed",
+					},
+				],
+				activeGeneration: undefined,
+			}),
+		}),
+		randomUUID: () => "11111111-1111-4111-8111-111111111111",
+		recoveryDelays: [0],
+	})
+	await client.initialize()
+	const sending = client.sendMessage("hello")
+	const sendingRejection = sending.catch((cause: unknown) => cause)
+	await sendStarted.promise
+	const cancelling = client.cancelResponse()
+	await cancellationStarted.promise
+	return { storage, cancellation, client, sendingRejection, cancelling, sendCount: () => sends }
+}
+
+async function expectFailedCancellationRecovered(
+	scenario: Awaited<ReturnType<typeof failedCancellation>>,
+): Promise<void> {
+	await waitForSnapshot(scenario.client, () => scenario.client.getSnapshot().activity === "idle")
+
+	expect(scenario.sendCount()).toBe(1)
+	expect(scenario.client.getSnapshot()).toMatchObject({
+		activity: "idle",
+		messages: [{ id: "u1", outcome: "completed" }],
+	})
+	expect(
+		readChatStorageRecord(await scenario.storage.getItem(createChatStorageKey("https://api.example.test", "embed"))),
+	).toEqual({ version: 1, credential: "11111111-1111-4111-8111-111111111111" })
+}
+
 async function pendingClientToolStorage() {
 	const memory = createMemoryStorage()
 	const key = createChatStorageKey("https://api.example.test", "embed")
@@ -241,7 +303,7 @@ function toolPart(
 			source: "mcp" as const,
 			serverName,
 			displayName,
-			...(state === "output-available" ? { outcome: "completed" as const } : {}),
+			...(state === "output-available" && { outcome: "completed" as const }),
 		},
 	}
 }
@@ -2291,67 +2353,23 @@ describe("createChatClient", () => {
 
 	// The two orderings of the abort settling around the failed cancel take different paths through
 	// the recovery observer, and neither reproduces from the other.
-	for (const sendSettlesFirst of [true, false]) {
-		test(`recovers a failed pre-accept cancellation by observation without resubmitting ${sendSettlesFirst ? "after" : "before"} send abort`, async () => {
-			const storage = createMemoryStorage()
-			const sendStarted = deferred<void>()
-			const cancellationStarted = deferred<void>()
-			const cancellation = deferred<void>()
-			let sends = 0
-			const client = createChatClient({
-				apiUrl: "https://api.example.test",
-				embedToken: "embed",
-				storage,
-				transport: baseTransport({
-					sendMessage: async ({ signal }) => {
-						sends += 1
-						if (sends > 1) return streamFrom([])
-						sendStarted.resolve()
-						return abortableStream(signal)
-					},
-					cancelResponse: async () => {
-						cancellationStarted.resolve()
-						await cancellation.promise
-					},
-					loadSession: async () => ({
-						messages: [
-							{
-								id: "u1",
-								role: "user",
-								text: "hello",
-								parts: [{ type: "text", text: "hello" }],
-								createdAt: "now",
-								outcome: "completed",
-							},
-						],
-						activeGeneration: undefined,
-					}),
-				}),
-				randomUUID: () => "11111111-1111-4111-8111-111111111111",
-				recoveryDelays: [0],
-			})
-			await client.initialize()
-			const sending = client.sendMessage("hello")
-			const sendingRejection = sending.catch((cause: unknown) => cause)
-			await sendStarted.promise
-			const cancelling = client.cancelResponse()
-			await cancellationStarted.promise
-			if (sendSettlesFirst) expect(await sendingRejection).toBeInstanceOf(Error)
-			cancellation.reject(new Error("cancel failed"))
-			await expect(cancelling).rejects.toThrow("cancel failed")
-			if (!sendSettlesFirst) expect(await sendingRejection).toBeInstanceOf(Error)
-			await waitForSnapshot(client, () => client.getSnapshot().activity === "idle")
+	test("recovers a failed pre-accept cancellation by observation without resubmitting after send abort", async () => {
+		const { storage, cancellation, client, sendingRejection, cancelling, sendCount } = await failedCancellation()
 
-			expect(sends).toBe(1)
-			expect(client.getSnapshot()).toMatchObject({
-				activity: "idle",
-				messages: [{ id: "u1", outcome: "completed" }],
-			})
-			expect(
-				readChatStorageRecord(await storage.getItem(createChatStorageKey("https://api.example.test", "embed"))),
-			).toEqual({ version: 1, credential: "11111111-1111-4111-8111-111111111111" })
-		})
-	}
+		expect(await sendingRejection).toBeInstanceOf(Error)
+		cancellation.reject(new Error("cancel failed"))
+		await expect(cancelling).rejects.toThrow("cancel failed")
+		await expectFailedCancellationRecovered({ storage, cancellation, client, sendingRejection, cancelling, sendCount })
+	})
+
+	test("recovers a failed pre-accept cancellation by observation without resubmitting before send abort", async () => {
+		const { storage, cancellation, client, sendingRejection, cancelling, sendCount } = await failedCancellation()
+
+		cancellation.reject(new Error("cancel failed"))
+		await expect(cancelling).rejects.toThrow("cancel failed")
+		expect(await sendingRejection).toBeInstanceOf(Error)
+		await expectFailedCancellationRecovered({ storage, cancellation, client, sendingRejection, cancelling, sendCount })
+	})
 
 	test("a definite rejection settles before the cancellation failure", async () => {
 		const storage = createMemoryStorage()
@@ -2838,11 +2856,12 @@ describe("chat client snapshots", () => {
 
 			expect(client.getSnapshot().actions).toEqual(actions)
 			expect(client.getSnapshot().messages.at(-1)?.outcome).toBe(outcome)
-			if (retryError === undefined) {
-				await expect(client.retryLastMessage()).resolves.toBeUndefined()
-			} else {
-				await expect(client.retryLastMessage()).rejects.toThrow(retryError)
-			}
+			const retryOutcome = await client.retryLastMessage().then(
+				(result) => result,
+				(cause: unknown) => cause,
+			)
+			expect(retryOutcome === undefined).toBe(retryError === undefined)
+			expect(retryOutcome instanceof Error ? retryOutcome.message : "").toContain(retryError ?? "")
 		})
 	}
 
@@ -2888,15 +2907,15 @@ describe("chat send lifecycle", () => {
 
 			await expect(client.sendMessage("hello")).rejects.toBe(rejection)
 
-			if (definite) {
-				expect(client.getSnapshot()).toMatchObject({ activity: "idle", messages: [], error: rejection.detail })
-			} else {
-				expect(client.getSnapshot()).toMatchObject({
-					activity: "recovering",
-					messages: [{ text: "hello", outcome: "interrupted" }],
-					error: rejection.detail,
-				})
-			}
+			expect(client.getSnapshot()).toMatchObject(
+				definite
+					? { activity: "idle", messages: [], error: rejection.detail }
+					: {
+							activity: "recovering",
+							messages: [{ text: "hello", outcome: "interrupted" }],
+							error: rejection.detail,
+						},
+			)
 			client.dispose()
 		})
 	}
@@ -3370,9 +3389,7 @@ describe("chat recovery", () => {
 
 		await client.initialize()
 		await waitForSnapshot(client, () => client.getSnapshot().activity === "idle")
-		await new Promise((resolve) => {
-			setTimeout(resolve, 20)
-		})
+		await Bun.sleep(20)
 
 		expect(loads).toBe(2)
 		expect(client.getSnapshot().messages).toEqual([])
@@ -3397,9 +3414,7 @@ describe("chat recovery", () => {
 		})
 
 		await client.initialize()
-		await new Promise((resolve) => {
-			setTimeout(resolve, 20)
-		})
+		await Bun.sleep(20)
 
 		expect(loads).toBe(1)
 		expect(client.getSnapshot().activity).toBe("idle")

@@ -41,7 +41,7 @@ function azureTokenProvider(credentialFactory: () => DefaultAzureCredential): ()
 	const credential = credentialFactory()
 	return async () => {
 		const token = await credential.getToken("https://cognitiveservices.azure.com/.default")
-		if (!token) throw new Error("Azure deployment identity did not provide an access token")
+		if (token === null) throw new Error("Azure deployment identity did not provide an access token")
 		return token.token
 	}
 }
@@ -113,13 +113,11 @@ function azureModel({
 function bedrockModel({ configuration, credentials }: ModelBuilderContext): LanguageModelV4 | EmbeddingModelV4 {
 	const provider = createAmazonBedrock({
 		region: configuration.settings.region,
-		...(configuration.authMode === "static"
-			? {
-					accessKeyId: credentials.accessKeyId,
-					secretAccessKey: credentials.secretAccessKey,
-					sessionToken: credentials.sessionToken,
-				}
-			: {}),
+		...(configuration.authMode === "static" && {
+			accessKeyId: credentials.accessKeyId,
+			secretAccessKey: credentials.secretAccessKey,
+			sessionToken: credentials.sessionToken,
+		}),
 	})
 	return selectModel(
 		configuration,
@@ -141,8 +139,8 @@ function openAiCompatibleModel({
 		name,
 		baseURL: baseUrl,
 		apiKey: credentials.apiKey,
-		...(fetch ? { fetch } : {}),
-		...(headers ? { headers } : {}),
+		...(fetch && { fetch }),
+		...(headers && { headers }),
 	})
 	return selectModel(
 		configuration,

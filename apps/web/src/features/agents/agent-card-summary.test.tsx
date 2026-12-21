@@ -195,8 +195,8 @@ describe("AgentCardSummary", () => {
 			await renderSummary()
 
 			expect(metric(label)).toBe(`${label}: ${t("agents.metricUnavailable")}`)
-			for (const [otherSource, , otherLabel, otherValue] of metrics) {
-				if (otherSource !== source) expect(metric(otherLabel)).toBe(`${otherLabel}: ${otherValue}`)
+			for (const [, , otherLabel, otherValue] of metrics.filter(([otherSource]) => otherSource !== source)) {
+				expect(metric(otherLabel)).toBe(`${otherLabel}: ${otherValue}`)
 			}
 			expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1)
 			expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("agents.summaryLoadFailed"))

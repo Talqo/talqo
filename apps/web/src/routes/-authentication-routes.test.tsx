@@ -274,7 +274,7 @@ describe("route guards", () => {
 		{ name: "redirects a non-forced session to the dashboard", user: REGULAR_USER, destination: "/dashboard" },
 		{ name: "keeps a forced session on the password form", user: FORCED_USER, destination: "/force-password-change" },
 	]) {
-		test(scenario.name, async () => {
+		test(`authentication guard: ${scenario.name}`, async () => {
 			sessionUser = scenario.user
 			const router = makeGuardRouter("/force-password-change")
 			await router.load()
@@ -335,7 +335,7 @@ describe("authentication route submissions", () => {
 			])
 			expect(router.state.location.pathname).toBe("/dashboard")
 			expect(host.querySelector('[data-testid="dashboard-destination"]')).not.toBeNull()
-			if (scenario.clearsCache) expect(queryClient.getQueryData(CACHE_KEY)).toBeUndefined()
+			expect(queryClient.getQueryData(CACHE_KEY)).toBe(scenario.clearsCache ? undefined : CACHED_VALUE)
 		})
 
 		test(`${scenario.name} keeps its error, location, and cache after failure`, async () => {

@@ -143,7 +143,7 @@ export async function findConversationById(conversationId: string): Promise<Conv
 		.innerJoin(embed, and(eq(embed.id, conversation.embedId), eq(embed.accessVersion, conversation.embedAccessVersion)))
 		.where(eq(conversation.id, conversationId))
 		.limit(1)
-	if (!row || !row.embedId) return undefined
+	if (!row?.embedId) return undefined
 	return { ...row, embedId: row.embedId }
 }
 
@@ -294,9 +294,8 @@ async function assertHistoryCurrent(tx: Transaction, input: AcceptanceInput): Pr
 		.where(eq(conversation.id, input.conversationId))
 		.limit(1)
 	if (
-		!historyState ||
-		historyState.revision !== input.historyRevision ||
-		historyState.latestCompletedMessageId !== input.historyTailId
+		historyState?.revision !== input.historyRevision ||
+		historyState?.latestCompletedMessageId !== input.historyTailId
 	) {
 		throw new StaleHistoryRepositoryError()
 	}
@@ -487,8 +486,8 @@ export async function setAttribution(
 		.set({
 			provider,
 			model,
-			...(markInvoked ? { providerInvoked: true } : {}),
-			...(estimatedInputTokens !== undefined ? { estimatedInputTokens } : {}),
+			...(markInvoked && { providerInvoked: true }),
+			...(estimatedInputTokens !== undefined && { estimatedInputTokens }),
 			updatedAt: DATABASE_NOW,
 		})
 		.where(and(leaseOwned(generationAttemptId, leaseToken), eq(generationAttempt.status, "running")))

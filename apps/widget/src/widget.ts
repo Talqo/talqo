@@ -99,8 +99,8 @@ function prefersDark(): boolean {
 }
 
 function attachMediaListener() {
-	const media = globalThis.matchMedia?.(DARK_SCHEME_QUERY)
-	if (!media) return
+	const media = typeof globalThis.matchMedia === "function" ? globalThis.matchMedia(DARK_SCHEME_QUERY) : undefined
+	if (media === undefined) return
 	mediaQuery = media
 	mediaListener = () => syncLauncher()
 	media.addEventListener("change", mediaListener)

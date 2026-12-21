@@ -278,7 +278,7 @@ function ConnectionFields({
 					value={draft.name}
 					maxLength={100}
 					required
-					onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+					onChange={(event) => setDraft((previous) => ({ ...previous, name: event.target.value }))}
 				/>
 			</div>
 			<div className="space-y-2">
@@ -287,7 +287,14 @@ function ConnectionFields({
 					value={draft.providerId}
 					disabled={!!form.connection}
 					onValueChange={(id) => {
-						if (id) setDraft({ ...draft, providerId: id, settings: {}, credentials: {}, authMode: "static" })
+						if (id)
+							setDraft((previous) => ({
+								...previous,
+								providerId: id,
+								settings: {},
+								credentials: {},
+								authMode: "static",
+							}))
 					}}
 				>
 					<SelectTrigger id="connection-provider" className="w-full">
@@ -321,7 +328,10 @@ function ConnectionFields({
 						value={draft.settings[field] ?? ""}
 						required={provider.requiredSettingFields.includes(field)}
 						onChange={(event) => {
-							setDraft({ ...draft, settings: { ...draft.settings, [field]: event.target.value } })
+							setDraft((previous) => ({
+								...previous,
+								settings: { ...previous.settings, [field]: event.target.value },
+							}))
 							form.setConfirmed(false)
 						}}
 					/>
@@ -338,7 +348,7 @@ function ConnectionFields({
 					step={1}
 					required
 					value={draft.limit}
-					onChange={(event) => setDraft({ ...draft, limit: event.target.value })}
+					onChange={(event) => setDraft((previous) => ({ ...previous, limit: event.target.value }))}
 				/>
 				<p className="text-muted-foreground text-xs">{t("aiConfiguration.requestLimitHelp")}</p>
 			</div>
@@ -356,7 +366,7 @@ function AuthenticationModeField({ form, provider }: { form: ConnectionDraft; pr
 			<Select
 				value={draft.authMode}
 				onValueChange={(mode) => {
-					if (mode) setDraft({ ...draft, authMode: mode, credentials: {} })
+					if (mode) setDraft((previous) => ({ ...previous, authMode: mode, credentials: {} }))
 				}}
 			>
 				<SelectTrigger id="connection-auth" className="w-full">
@@ -414,7 +424,10 @@ function CredentialFields({ form, provider }: { form: ConnectionDraft; provider:
 							value={draft.credentials[field] ?? ""}
 							required={required && provider.requiredCredentialFields.includes(field)}
 							onChange={(event) =>
-								setDraft({ ...draft, credentials: { ...draft.credentials, [field]: event.target.value } })
+								setDraft((previous) => ({
+									...previous,
+									credentials: { ...previous.credentials, [field]: event.target.value },
+								}))
 							}
 						/>
 					</div>
