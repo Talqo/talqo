@@ -760,21 +760,21 @@ export function createConversationService(dependencies: Dependencies) {
 	const poller = createGenerationPoller()
 	let lastCounterPrune = -Infinity
 	let pruningCounters: Promise<void> | undefined
-	async function pruneDailyCounters(): Promise<void> {
-		if (pruningCounters) {
-			await pruningCounters
-			return
-		}
-		if (performance.now() - lastCounterPrune < COUNTER_PRUNE_INTERVAL_MS) return
-		pruningCounters = (async () => {
-			await repository.pruneDailyCounters()
-			lastCounterPrune = performance.now()
-		})()
-		try {
-			await pruningCounters
-		} finally {
-			pruningCounters = undefined
-		}
+	function pruneDailyCounters(): Promise<void> {
+		if (pruningCounters) return pruningCounters
+		if (performance.now() - lastCounterPrune < COUNTER_PRUNE_INTERVAL_MS) return Promise.resolve()
+		lastCounterPrune = performance.now()
+		pruningCounters = repository
+			.pruneDailyCounters()
+			.catch((error: unknown) => {
+				console.error("conversation.pruneDailyCounters.failed", {
+					error: error instanceof Error ? error.message : error,
+				})
+			})
+			.finally(() => {
+				pruningCounters = undefined
+			})
+		return pruningCounters
 	}
 
 	async function run(
