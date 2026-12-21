@@ -227,6 +227,14 @@ test("read-only operators can inspect evidence but cannot run or retry reports",
 	expect(harness.host.querySelectorAll("blockquote")).toHaveLength(0)
 	expect(requests.filter((request) => request.method === "POST")).toHaveLength(0)
 })
+test("read-only operators cannot cancel a running report", async () => {
+	permissions = ["conversations:read"]
+	reports = [savedReport({ status: "running", stage: "extraction" })]
+	await renderPage({ agent: AGENT, report: REPORT })
+	expect(harness.host.textContent).toContain(t("analysis.stageExtraction"))
+	expect(harness.host.textContent).not.toContain(t("analysis.cancel"))
+	expect(requests.filter((request) => request.method === "POST")).toHaveLength(0)
+})
 test("evidence loading can be retried without discarding the expanded finding", async () => {
 	evidenceFails = true
 	await renderPage()

@@ -15,6 +15,9 @@ describe("clearAgentContent", () => {
 			["/api/conversations"],
 			["/api/conversations/conversation-1"],
 			["/api/stats", { days: 7 }],
+			["/api/analysis/agents/agent-1/reports", { page: 1 }],
+			["/api/analysis/reports/report-1"],
+			["/api/analysis/reports/report-1/items", { kind: "finding", page: 1 }],
 		]
 		for (const key of protectedKeys) client.setQueryData(key, { private: true })
 
@@ -30,6 +33,7 @@ describe("clearAgentContent", () => {
 			["/api/agentsx"],
 			["/api/embedsx"],
 			["/api/statsx"],
+			["/api/analysisx"],
 			[42, "private"],
 			[{ scope: "private" }],
 		]
