@@ -328,6 +328,7 @@ export async function createTestServer(): Promise<Bun.Server<undefined>> {
 			if (pathname === "/control/reset" && request.method === "POST") {
 				for (const pending of state.pendingStreams.splice(0)) pending.release()
 				state.requests.length = 0
+				mcpHeaders.length = 0
 				return new Response(null, { status: 204 })
 			}
 			if (pathname === "/control/release" && request.method === "POST") {

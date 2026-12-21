@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Page, request as apiRequest, test as base } from "@playwright/test"
 import { $, type Subprocess } from "bun"
-import { mkdir, open } from "node:fs/promises"
+import { mkdir, open, rm } from "node:fs/promises"
 import path from "node:path"
 
 import { pinLanguage } from "./i18n"
@@ -17,6 +17,8 @@ type Application = {
 	widgetHostOrigin: string
 	logPath: string
 }
+
+type ApplicationServer = { reset: () => Promise<Application> }
 
 function tolerateAbortedNavigation<T>(navigation: Promise<T>): Promise<T | null> {
 	return navigation.catch((error: unknown) => {
@@ -35,7 +37,7 @@ export const test = base.extend<
 		adminRequest: APIRequestContext
 		adminPage: Page
 	},
-	{ stdioAllowed: boolean }
+	{ applicationServer: ApplicationServer; stdioAllowed: boolean }
 >({
 	stdioAllowed: [true, { scope: "worker", option: true }],
 	// Firefox reports a navigation the router supersedes during load as aborted.
@@ -102,15 +104,23 @@ export const test = base.extend<
 		)
 		await expect(await request.delete(`/api/agents/${id}`)).toBeOK()
 	},
-	application: [
-		async ({ browserName, stdioAllowed }, use, testInfo) => {
+	application: async ({ applicationServer }, use) => {
+		await use(await applicationServer.reset())
+	},
+	applicationServer: [
+		async ({ browserName, stdioAllowed }, use, workerInfo) => {
 			const container = process.env.E2E_POSTGRES_CONTAINER
 			if (!container) throw new Error(`Playwright did not start PostgreSQL for ${browserName}`)
-			const database = `e2e_${testInfo.workerIndex}`
-			const directory = testInfo.outputPath("application")
+			const database = `e2e_${workerInfo.parallelIndex}_${crypto.randomUUID().replaceAll("-", "")}`
+			const directory = path.join(
+				path.resolve(workerInfo.project.outputDir),
+				`worker-${workerInfo.workerIndex}`,
+				"application",
+			)
 			await mkdir(directory, { recursive: true })
 			const logPath = path.join(directory, "api.log")
-			const log = await open(logPath, "w")
+			const uploadDir = path.join(directory, "uploads")
+			const log = await open(logPath, "a")
 			const server = await createTestServer()
 			const providerOrigin = server.url.origin
 			let api: Subprocess | undefined
@@ -125,7 +135,7 @@ export const test = base.extend<
 					APP_SECRET: Buffer.alloc(APP_SECRET_BYTES, 1).toString("base64url"),
 					DATABASE_URL: `postgres://talqo:talqo@${address}/${database}`,
 					TALQO_API_PORT: "0",
-					TALQO_UPLOAD_DIR: path.join(directory, "uploads"),
+					TALQO_UPLOAD_DIR: uploadDir,
 					TALQO_SERVE_STATIC: "true",
 					TALQO_WEB_DIST: path.join(ROOT, "apps/web/dist"),
 					TALQO_WIDGET_DIST: path.join(ROOT, "apps/widget/dist"),
@@ -142,30 +152,70 @@ export const test = base.extend<
 				const cwd = path.join(ROOT, "apps/api")
 				await $`bun --no-env-file ${path.join(cwd, "src/db/migrate.ts")}`.cwd(cwd).env(env).quiet()
 				await $`bun --no-env-file ${path.join(cwd, "src/db/seed.ts")}`.cwd(cwd).env(env).quiet()
-				const apiProcess = Bun.spawn(["bun", "--no-env-file", "--no-orphans", "src/index.ts"], {
-					cwd,
-					env,
-					detached: true,
-					stdin: "ignore",
-					stdout: log.fd,
-					stderr: log.fd,
-				})
-				api = apiProcess
+				const tables = (
+					await $`docker exec ${container} psql -U talqo -d ${database} -Atc ${"SELECT string_agg(quote_ident(tablename), ',') FROM pg_tables WHERE schemaname = 'public'"}`
+						.quiet()
+						.text()
+				).trim()
+				// Snapshot the seeded data: migrations insert rows seed.ts does not recreate,
+				// so a truncate-plus-reseed would not reproduce a fresh database.
+				const dumpPath = path.join(directory, "seed-dump.sql")
+				await Bun.write(
+					dumpPath,
+					await $`docker exec ${container} pg_dump -U talqo -d ${database} --schema=public --data-only`.quiet().text(),
+				)
 				let origin = ""
-				await expect
-					.poll(
-						async () => {
-							const output = await Bun.file(logPath).text()
-							if (apiProcess.exitCode !== null)
-								throw new Error(`API exited during startup (${apiProcess.exitCode})\n${output}`)
-							const port = /API listening on http:\/\/localhost:(\d+)/.exec(output)?.[1]
-							origin = port ? `http://127.0.0.1:${port}` : ""
-							return origin
-						},
-						{ message: `API startup log: ${logPath}`, timeout: APPLICATION_SETUP_TIMEOUT },
-					)
-					.not.toBe("")
-				await use({ origin, providerOrigin, widgetHostOrigin: providerOrigin, logPath })
+				const startApi = async () => {
+					const before = (await Bun.file(logPath).text()).length
+					const apiProcess = Bun.spawn(["bun", "--no-env-file", "--no-orphans", "src/index.ts"], {
+						cwd,
+						env,
+						detached: true,
+						stdin: "ignore",
+						stdout: log.fd,
+						stderr: log.fd,
+					})
+					api = apiProcess
+					await expect
+						.poll(
+							async () => {
+								const output = (await Bun.file(logPath).text()).slice(before)
+								if (apiProcess.exitCode !== null)
+									throw new Error(`API exited during startup (${apiProcess.exitCode})\n${output}`)
+								const port = /API listening on http:\/\/localhost:(\d+)/.exec(output)?.[1]
+								origin = port ? `http://127.0.0.1:${port}` : ""
+								return origin
+							},
+							{ message: `API startup log: ${logPath}`, timeout: APPLICATION_SETUP_TIMEOUT },
+						)
+						.not.toBe("")
+				}
+				await startApi()
+				// The worker starts freshly seeded; later tests in this worker restore the snapshot
+				// and restart the API, whose credential rate-limit counters are process-local.
+				let seeded = true
+				const reset = async (): Promise<Application> => {
+					const response = await fetch(`${providerOrigin}/control/reset`, { method: "POST" })
+					if (!response.ok) throw new Error(`Provider reset failed with ${response.status}`)
+					if (!seeded) {
+						if (api?.exitCode === null) api.kill()
+						await api?.exited
+						await $`docker exec ${container} psql -U talqo -d ${database} -v ON_ERROR_STOP=1 -c ${`TRUNCATE TABLE ${tables} RESTART IDENTITY CASCADE`}`.quiet()
+						const restore = Bun.spawn(
+							["docker", "exec", "-i", container, "psql", "-U", "talqo", "-d", database, "-v", "ON_ERROR_STOP=1", "-q"],
+							{ stdin: Bun.file(dumpPath), stdout: "pipe", stderr: "pipe" },
+						)
+						await restore.exited
+						if (restore.exitCode !== 0)
+							throw new Error(`Database restore failed: ${await new Response(restore.stderr).text()}`)
+						await rm(uploadDir, { recursive: true, force: true })
+						await mkdir(uploadDir, { recursive: true })
+						await startApi()
+					}
+					seeded = false
+					return { origin, providerOrigin, widgetHostOrigin: providerOrigin, logPath }
+				}
+				await use({ reset })
 			} catch (error) {
 				errors.push(error)
 			}
@@ -185,7 +235,7 @@ export const test = base.extend<
 			}
 			if (errors.length) throw new AggregateError(errors, "Application environment cleanup failed")
 		},
-		{ timeout: APPLICATION_SETUP_TIMEOUT },
+		{ scope: "worker", timeout: APPLICATION_SETUP_TIMEOUT },
 	],
 	baseURL: async ({ application }, use) => {
 		await use(application.origin)

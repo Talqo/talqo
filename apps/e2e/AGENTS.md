@@ -1,6 +1,6 @@
 # End-To-End Tests
 
-- Each test owns its API and database. AI configuration and credential rate-limit budgets must not leak between tests.
+- One database per worker (worker-scoped `applicationServer`); the test-scoped `application` fixture restores a seeded snapshot and restarts the API before each test, so AI configuration and credential rate-limit budgets must not leak between tests.
 - Never change seeded accounts. Create disposable accounts for tests that change passwords or roles.
 - Use `adminPage` for ordinary admin journeys and `widgetChat` for an initialized chat. Keep login, account switching, script startup, and storage-failure setup explicit in the tests that exercise them.
 - The shared `page` fixture navigates at `commit` and tolerates Firefox's aborted-navigation reports. Assert the landed URL or content after every goto; do not wait for document `load`.
