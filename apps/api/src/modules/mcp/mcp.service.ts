@@ -70,7 +70,7 @@ const vault = createCredentialVault(env.APP_SECRET, KEY_CONTEXT)
 
 async function ownedRow(agentId: string, serverId: string): Promise<McpServerRow> {
 	const row = await repo.find(serverId)
-	if (!row || row.agentId !== agentId) throw new McpServerNotFoundError(`Server ${serverId} not found`)
+	if (row?.agentId !== agentId) throw new McpServerNotFoundError(`Server ${serverId} not found`)
 	return row
 }
 

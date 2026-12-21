@@ -175,14 +175,12 @@ export function createWebSocketChatTransport(
 							version: 1,
 							type: input.resume ? "resume" : "start",
 							credential: input.credential,
-							...(input.resume
-								? {}
-								: {
-										requestId: input.requestId,
-										text: input.text,
-										tools: manifest,
-									}),
-							...(input.pageSession ? { pageSession: input.pageSession } : {}),
+							...(!input.resume && {
+								requestId: input.requestId,
+								text: input.text,
+								tools: manifest,
+							}),
+							...(input.pageSession && { pageSession: input.pageSession }),
 						}),
 					)
 					started = true

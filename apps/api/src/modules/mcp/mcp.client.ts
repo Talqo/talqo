@@ -76,7 +76,7 @@ function buildTransport(row: McpServerRow, options: McpConnectOptions): MCPClien
 	return {
 		type: "http",
 		url: row.url,
-		...(Object.keys(headers).length > 0 ? { headers } : {}),
+		...(Object.keys(headers).length > 0 && { headers }),
 		redirect: "error",
 	}
 }

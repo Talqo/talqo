@@ -35,7 +35,7 @@ function connectionPayload(
 		authMode: draft.authMode,
 		settings: draft.settings,
 		concurrencyLimit: Number(draft.limit),
-		...(draft.authMode === "static" && credentialsEditable && replacing ? { credentials: draft.credentials } : {}),
+		...(draft.authMode === "static" && credentialsEditable && replacing && { credentials: draft.credentials }),
 	}
 }
 

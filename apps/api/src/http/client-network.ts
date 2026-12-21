@@ -12,7 +12,8 @@ type ClientNetworkContext = {
 
 export function requestClientNetwork(context: ClientNetworkContext): string | null {
 	const bindings = context.env
-	const peer = bindings && typeof bindings === "object" && "peerAddress" in bindings ? bindings.peerAddress : undefined
+	const peer =
+		bindings !== null && typeof bindings === "object" && "peerAddress" in bindings ? bindings.peerAddress : undefined
 	const normalized = resolveClientNetwork(
 		typeof peer === "string" ? peer : undefined,
 		context.req.header("x-forwarded-for"),

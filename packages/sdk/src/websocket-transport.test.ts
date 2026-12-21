@@ -26,7 +26,7 @@ const call = (id: string) => ({
 	messages: [{ role: "user", content: "Read this page" }],
 })
 
-function recordingChatServer(onFrame: (ws: Bun.ServerWebSocket<undefined>, frame: { type: string }) => void): {
+function recordingChatServer(onFrame: (ws: Bun.ServerWebSocket, frame: { type: string }) => void): {
 	server: ReturnType<typeof Bun.serve>
 	frames: Array<string>
 } {

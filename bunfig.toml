@@ -77,6 +77,7 @@ suspicious = "error"
 # Typed rules below enable type checking without Bun's additional recommended preset.
 "react-perf/*" = "off"
 "import/export" = "error"
+"import/no-cycle" = "error"
 "import/no-unassigned-import" = ["error", { allow = ["**/*.css"] }]
 "typescript/consistent-type-imports" = "error"
 "typescript/no-import-type-side-effects" = "error"
@@ -113,18 +114,26 @@ suspicious = "error"
 "typescript/no-meaningless-void-operator" = "error"
 "typescript/no-mixed-enums" = "error"
 "typescript/no-redundant-type-constituents" = "error"
+"typescript/no-unnecessary-boolean-literal-compare" = "error"
 "typescript/no-unnecessary-qualifier" = "error"
 "typescript/no-unnecessary-template-expression" = "error"
-"typescript/no-unnecessary-type-arguments" = "off"
+"typescript/no-unnecessary-type-arguments" = "error"
+"typescript/no-unnecessary-type-assertion" = "error"
 "typescript/no-unnecessary-type-constraint" = "error"
 "typescript/no-unnecessary-type-parameters" = "off"
 "typescript/prefer-find" = "error"
+"typescript/prefer-nullish-coalescing" = "error"
+"typescript/prefer-optional-chain" = "error"
 "typescript/prefer-reduce-type-parameter" = "error"
 "typescript/prefer-return-this-type" = "error"
 "typescript/related-getter-setter-pairs" = "error"
 "typescript/require-array-sort-compare" = "error"
 "typescript/restrict-plus-operands" = "error"
 "typescript/restrict-template-expressions" = "error"
+"typescript/strict-boolean-expressions" = [
+	"error",
+	{ allowNullableString = true, allowNullableBoolean = true, allowNullableNumber = true },
+]
 "typescript/switch-exhaustiveness-check" = "error"
 no-promise-executor-return = "error"
 "promise/no-multiple-resolved" = "error"
@@ -132,6 +141,7 @@ no-promise-executor-return = "error"
 "typescript/no-floating-promises" = "error"
 "typescript/no-misused-promises" = ["error", { checksVoidReturn = { attributes = false } }]
 "typescript/return-await" = ["error", "error-handling-correctness-only"]
+"unicorn/no-array-for-each" = "error"
 "unicorn/no-useless-promise-resolve-reject" = "error"
 no-await-in-loop = "off"
 "@nkzw/require-use-effect-arguments" = "error"
@@ -141,6 +151,7 @@ no-await-in-loop = "off"
 "react/display-name" = "error"
 "react/error-boundaries" = "error"
 "react/exhaustive-deps" = "error"
+"react-hooks/exhaustive-effect-dependencies" = "error"
 "react/globals" = "error"
 "react/immutability" = "error"
 "react/incompatible-library" = "error"
@@ -216,6 +227,49 @@ prefer-object-has-own = "error"
 "unicorn/prefer-structured-clone" = "error"
 "unicorn/text-encoding-identifier-case" = "error"
 "no-only-tests/no-only-tests" = "error"
+"bun:test/no-standalone-expect" = "error"
+"bun:test/no-identical-title" = "error"
+"bun:test/no-duplicate-hooks" = "error"
+"bun:test/no-done-callback" = "error"
+"bun:test/no-commented-out-tests" = "error"
+"bun:test/valid-title" = "error"
+"bun:test/no-disabled-tests" = "error"
+"bun:test/no-conditional-expect" = "error"
+"bun:test/prefer-to-be" = "error"
+"bun:test/expect-expect" = [
+	"error",
+	{ assertFunctionNames = [
+		"expect",
+		"expectTypeOf",
+		"expectAdvertisedTools",
+		"expectCheckViolation",
+		"expectCode",
+		"expectInvalidInvitation",
+		"expectMetrics",
+		"expectProblem",
+		"expectSafeTail",
+		"expectValidationIssue",
+		"keyboardCases",
+	] },
+]
+no-new-func = "error"
+"react/no-danger" = "error"
+"unicorn/no-document-cookie" = "error"
+no-proto = "error"
+no-script-url = "error"
+"bun/no-cwd-dependent-path" = "error"
+"bun/no-literal-temp-dir" = "error"
+"bun/no-unhandled-emitter-errors" = "error"
+"bun/no-cast-to-brand" = "error"
+"bun/no-array-just-to-count" = "error"
+"bun/no-redundant-catch-type" = "error"
+"bun/prefer-timeout-signal" = "error"
+"bun/jsx-no-forbidden-nesting" = "error"
+"bun/react-no-namespace-hooks" = "error"
+"bun/react-no-local-render-helpers" = "error"
+"bun/no-useless-spread-fallback" = "error"
+"bun/prefer-builtin-sleep" = "error"
+"bun/react-prefer-updater-function" = "error"
 no-magic-numbers = [
 	"error",
 	{ ignore = [-1, 0, 1], ignoreArrayIndexes = true, ignoreDefaultValues = true, ignoreEnums = true, ignoreNumericLiteralTypes = true, ignoreReadonlyClassProperties = true, ignoreTypeIndexes = true },
@@ -239,6 +293,11 @@ rules = { "quality/no-chained-type-assertions" = "off", "typescript/no-non-null-
 [[lint.overrides]]
 files = ["**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}", "**/test-helpers.ts"]
 rules = { no-magic-numbers = "off" }
+
+# The widget bundle tests execute the built bundle with the Function constructor.
+[[lint.overrides]]
+files = ["apps/widget/src/bundle.test.ts", "apps/widget/src/loader.test.ts"]
+rules = { no-new-func = "off" }
 
 # TypeScript already catches these in typed files.
 [[lint.overrides]]

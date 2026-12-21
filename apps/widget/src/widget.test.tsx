@@ -10,9 +10,8 @@ import type { MountOptions, MountTarget } from "./widget"
 // so a broken mount surfaces as an unhandled error between tests instead of a failed test.
 const { mount, unmount } = await import("./test-setup").then(async () => {
 	// Earlier test files in the same process can leave snippets that the widget captures at import.
-	document
-		.querySelectorAll("script[data-talqo-embed-token], script[data-talqo-preview]")
-		.forEach((element) => element.remove())
+	for (const element of document.querySelectorAll("script[data-talqo-embed-token], script[data-talqo-preview]"))
+		element.remove()
 	const parsedState = Object.getOwnPropertyDescriptor(document, "readyState")
 	Object.defineProperty(document, "readyState", { configurable: true, value: "loading" })
 	try {
@@ -199,9 +198,9 @@ describe("embed snippet discovery", () => {
 		widget = undefined
 		;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false
 		document.querySelector("#talqo-widget")?.remove()
-		document.querySelectorAll("script[data-talqo-embed-token], script[data-talqo-preview]").forEach((element) => {
+		for (const element of document.querySelectorAll("script[data-talqo-embed-token], script[data-talqo-preview]")) {
 			element.remove()
-		})
+		}
 		replaceChat(undefined)
 	})
 

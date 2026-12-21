@@ -77,7 +77,7 @@ function resolveChat(module: FakeChat, script = injected.at(-1)) {
 }
 
 function removeEmbedScripts(): void {
-	document.querySelectorAll("script[data-talqo-embed-token]").forEach((script) => script.remove())
+	for (const script of document.querySelectorAll("script[data-talqo-embed-token]")) script.remove()
 }
 
 describe("widget loader", () => {
@@ -107,9 +107,9 @@ describe("widget loader", () => {
 
 	afterEach(() => {
 		globals().TalqoWidget?.unmount()
-		document.querySelectorAll("script[data-talqo-embed-token], script[data-talqo-preview]").forEach((script) => {
+		for (const script of document.querySelectorAll("script[data-talqo-embed-token], script[data-talqo-preview]")) {
 			script.remove()
-		})
+		}
 		document.querySelector("#talqo-widget")?.remove()
 		Reflect.deleteProperty(window, "TalqoWidgetChat")
 		document.head.append = originalAppend
@@ -239,7 +239,7 @@ describe("widget loader", () => {
 			const lightBackground = launcher.style.background
 
 			dark = true
-			listeners.forEach((listener) => listener())
+			for (const listener of listeners) listener()
 
 			expect(launcher.style.background).not.toBe(lightBackground)
 		} finally {

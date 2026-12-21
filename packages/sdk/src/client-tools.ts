@@ -28,7 +28,7 @@ export type ClientToolRegistry = {
 	execute(request: Extract<ChatServerFrameV1, { type: "tool-call" }>, signal: AbortSignal): Promise<unknown>
 }
 
-async function validateValue(schema: Schema<unknown>, value: unknown): Promise<unknown> {
+async function validateValue(schema: Schema, value: unknown): Promise<unknown> {
 	const result = await schema.validate?.(value)
 	if (!result?.success) throw new Error("Invalid tool value")
 	return result.value
