@@ -406,7 +406,7 @@ test("clears an action error after switching to another agent", async () => {
 	expect(harness.host.textContent).toContain("Support")
 	expect(harness.host.textContent).not.toContain(t("problems.provider-error"))
 })
-test("clamps an out-of-range question page when a report revision shrinks", async () => {
+test("offers first-page recovery when a report revision shrinks past the selected question page", async () => {
 	questionTotal = 100
 	reports = [savedReport({ revision: 2 })]
 	await renderPage({ agent: AGENT, report: REPORT, questionsPage: 5 })
@@ -416,18 +416,12 @@ test("clamps an out-of-range question page when a report revision shrinks", asyn
 	reports = [savedReport({ revision: 3 })]
 	await refreshHistory()
 	await settled()
-	expect(
-		requests.some((request) => {
-			const url = new URL(request.url, "http://localhost")
-			return (
-				url.pathname === `/api/analysis/reports/${REPORT}/items` &&
-				url.searchParams.get("kind") === "question" &&
-				url.searchParams.get("page") === "1"
-			)
-		}),
-	).toBe(true)
-	expect(harness.host.textContent).not.toContain("Page 5")
-	expect(harness.host.textContent).not.toContain(t("analysis.pageEmpty"))
+	expect(harness.host.textContent).toContain(t("analysis.pageEmptyDescription"))
+	expect(harness.host.querySelector(`nav[aria-label="${t("analysis.questions")}"]`)).toBeNull()
+	await act(async () => button(t("analysis.firstPage")).click())
+	await settled()
+	expect(harness.host.textContent).not.toContain(t("analysis.pageEmptyDescription"))
+	expect(harness.host.querySelector(`nav[aria-label="${t("analysis.questions")}"]`)).toBeNull()
 	expect(harness.host.textContent).toContain("What does shipping cost?")
 })
 

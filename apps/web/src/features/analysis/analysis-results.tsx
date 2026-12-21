@@ -47,9 +47,25 @@ const categoryLabels = {
 	unclear_answer: "analysis.unclearAnswer",
 	customer_request: "analysis.customerRequest",
 } as const
-function AnalysisEmpty({ page, kind }: { page: number; kind: "finding" | "question" }) {
+function AnalysisEmpty({
+	page,
+	kind,
+	onFirstPage,
+}: {
+	page: number
+	kind: "finding" | "question"
+	onFirstPage: () => void
+}) {
 	const { t } = useTranslation()
-	if (page > 1) return <p className="text-muted-foreground text-sm">{t("analysis.pageEmpty")}</p>
+	if (page > 1)
+		return (
+			<div className="flex flex-wrap items-center gap-3 text-sm">
+				<p className="text-muted-foreground">{t("analysis.pageEmptyDescription")}</p>
+				<Button variant="outline" size="sm" onClick={onFirstPage}>
+					{t("analysis.firstPage")}
+				</Button>
+			</div>
+		)
 	return (
 		<p className="text-muted-foreground text-sm">
 			{kind === "finding" ? t("analysis.noFindings") : t("analysis.noQuestions")}
@@ -214,7 +230,6 @@ function AnalysisList({
 	page: number
 	disclosures: ReturnType<typeof useDisclosures>
 }) {
-	if (!data.items.length) return <AnalysisEmpty page={page} kind={kind} />
 	return (
 		<ul className="divide-border divide-y rounded-md border">
 			{data.items.map((item, index) => (
@@ -263,9 +278,6 @@ export function AnalysisResults({
 	)
 	const data = query.data?.data
 	const pageCount = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 1)))
-	useEffect(() => {
-		if (data && page > pageCount) onPageChange(pageCount)
-	}, [data, onPageChange, page, pageCount])
 	function goToPage(next: number) {
 		onPageChange(next)
 		heading.current?.focus()
@@ -284,12 +296,12 @@ export function AnalysisResults({
 				<Skeleton className="h-32 w-full" />
 			) : !data ? (
 				<ProblemAlert error={query.error} onRetry={() => void query.refetch()} />
+			) : data.items.length === 0 ? (
+				<AnalysisEmpty page={page} kind={kind} onFirstPage={() => goToPage(1)} />
 			) : (
 				<>
 					<AnalysisList data={data} reportId={reportId} kind={kind} page={page} disclosures={disclosures} />
-					{(pageCount > 1 || page > 1) && (
-						<PagePagination page={page} pageCount={pageCount} onPageChange={goToPage} label={label} />
-					)}
+					{pageCount > 1 && <PagePagination page={page} pageCount={pageCount} onPageChange={goToPage} label={label} />}
 				</>
 			)}
 		</section>
