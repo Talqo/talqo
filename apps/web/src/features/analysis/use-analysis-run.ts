@@ -1,4 +1,7 @@
 import {
+	getGetAnalysisItemsQueryKey,
+	getGetAnalysisReportQueryKey,
+	getGetAnalysisReportsQueryKey,
 	useCancelAnalysisReport,
 	useCreateAnalysisReport,
 	useRetryAnalysisReport,
@@ -7,13 +10,15 @@ import { useQueryClient } from "@tanstack/react-query"
 
 export function useAnalysisRun() {
 	const client = useQueryClient()
-	const refresh = () =>
-		client.invalidateQueries({
-			predicate: ({ queryKey }) => typeof queryKey[0] === "string" && queryKey[0].startsWith("/api/analysis/"),
-		})
-	const create = useCreateAnalysisReport({ mutation: { onSuccess: refresh } })
-	const cancel = useCancelAnalysisReport({ mutation: { onSuccess: refresh } })
-	const retry = useRetryAnalysisReport({ mutation: { onSuccess: refresh } })
+	const refresh = (report: { id: string; agentId: string }) =>
+		Promise.all([
+			client.invalidateQueries({ queryKey: getGetAnalysisReportsQueryKey(report.agentId) }),
+			client.invalidateQueries({ queryKey: getGetAnalysisReportQueryKey(report.id) }),
+			client.invalidateQueries({ queryKey: getGetAnalysisItemsQueryKey(report.id) }),
+		])
+	const create = useCreateAnalysisReport({ mutation: { onSuccess: ({ data }) => refresh(data.report) } })
+	const cancel = useCancelAnalysisReport({ mutation: { onSuccess: ({ data }) => refresh(data.report) } })
+	const retry = useRetryAnalysisReport({ mutation: { onSuccess: ({ data }) => refresh(data.report) } })
 	return {
 		create,
 		cancel,
