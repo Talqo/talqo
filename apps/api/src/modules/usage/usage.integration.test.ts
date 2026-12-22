@@ -49,7 +49,7 @@ describe("provider usage ledger", () => {
 	})
 
 	it("migrates historical and pending known chat consumption without estimating lost results", async () => {
-		const migration = await Bun.file(new URL("../../../drizzle/0020_chat_analysis.sql", import.meta.url)).text()
+		const migration = await Bun.file(new URL("../../../drizzle/0021_chat_analysis.sql", import.meta.url)).text()
 		await sql.begin(async (tx) => {
 			await tx`CREATE SCHEMA usage_migration_fixture`
 			await tx`SET LOCAL search_path TO usage_migration_fixture, public`
