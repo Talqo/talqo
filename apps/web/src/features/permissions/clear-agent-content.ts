@@ -1,6 +1,10 @@
 import type { QueryClient } from "@tanstack/react-query"
 
+import { getListAgentsUrl } from "@/api/generated/agent/agent"
 import { getGetAnalysisReportsUrl, getGetAnalysisReportUrl } from "@/api/generated/analysis/analysis"
+import { getListConversationsUrl } from "@/api/generated/conversation/conversation"
+import { getListEmbedsUrl } from "@/api/generated/embed/embed"
+import { getGetStatsOverviewUrl } from "@/api/generated/stats/stats"
 
 function sharedRoutePrefix(left: string, right: string): string {
 	let end = 0
@@ -8,7 +12,13 @@ function sharedRoutePrefix(left: string, right: string): string {
 	while (end < length && left[end] === right[end]) end += 1
 	return left.slice(0, end).replace(/\/$/, "")
 }
-const ANALYSIS_ROUTE_PREFIX = sharedRoutePrefix(getGetAnalysisReportsUrl(""), getGetAnalysisReportUrl(""))
+const PROTECTED_ROUTE_PREFIXES = [
+	getListAgentsUrl(),
+	getListEmbedsUrl(),
+	getListConversationsUrl(),
+	getGetStatsOverviewUrl(),
+	sharedRoutePrefix(getGetAnalysisReportsUrl(""), getGetAnalysisReportUrl("")),
+]
 
 // Lists and aggregates can combine agents, so loss of access evicts all protected agent content.
 export function clearAgentContent(client: QueryClient): void {
@@ -16,12 +26,7 @@ export function clearAgentContent(client: QueryClient): void {
 		predicate: ({ queryKey }) => {
 			const path = queryKey[0]
 			if (typeof path !== "string") return false
-			return (
-				path.startsWith("/api/agents/") ||
-				["/api/embeds", "/api/conversations", "/api/stats", ANALYSIS_ROUTE_PREFIX].some(
-					(prefix) => path === prefix || path.startsWith(`${prefix}/`),
-				)
-			)
+			return PROTECTED_ROUTE_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))
 		},
 	})
 }

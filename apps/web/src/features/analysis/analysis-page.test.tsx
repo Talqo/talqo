@@ -1,5 +1,16 @@
 import type { GetAnalysisReport200 } from "@/api/generated/models/analysis/getAnalysisReport200.zod"
 
+import { getListAgentsUrl } from "@/api/generated/agent/agent"
+import {
+	getCancelAnalysisReportUrl,
+	getCreateAnalysisReportUrl,
+	getGetAnalysisEvidenceUrl,
+	getGetAnalysisItemsUrl,
+	getGetAnalysisReportsUrl,
+	getGetAnalysisReportUrl,
+	getRetryAnalysisReportUrl,
+} from "@/api/generated/analysis/analysis"
+import { getGetMyPermissionsUrl } from "@/api/generated/roles/roles"
 import { json, problem, type RecordedRequest, recordRequest } from "@/testing/api-responses"
 import { act, createTestHarness, settle } from "@/testing/component-harness"
 import { click, findButton, findCombobox } from "@/testing/dom"
@@ -19,6 +30,8 @@ type Report = GetAnalysisReport200["report"]
 const AGENT = "11111111-1111-4111-8111-111111111111"
 const OTHER_AGENT = "44444444-4444-4444-8444-444444444444"
 const REPORT = "22222222-2222-4222-8222-222222222222"
+const ANALYSIS_AGENTS_ROUTE_PREFIX = getGetAnalysisReportsUrl("").replace("//reports", "")
+const ANALYSIS_ROUTE_PREFIX = ANALYSIS_AGENTS_ROUTE_PREFIX.replace("/agents", "")
 let reports: Array<Report>
 let permissions: Array<string>
 let requests: Array<RecordedRequest>
@@ -85,16 +98,21 @@ beforeEach(() => {
 		fetch: (async (input, init) => {
 			const request = recordRequest(requests, input, init)
 			const url = new URL(request.url, "http://localhost")
-			if (url.pathname === "/api/agents")
+			if (url.pathname === getListAgentsUrl())
 				return json({
 					agents: [
 						{ id: AGENT, name: "Shop", permissions },
 						{ id: OTHER_AGENT, name: "Support", permissions: ["conversations:read", "analysis:run"] },
 					],
 				})
-			if (url.pathname === "/api/me/permissions") return json({ permissions: [], agentPermissions: [] })
+			if (url.pathname === getGetMyPermissionsUrl()) return json({ permissions: [], agentPermissions: [] })
 			if (request.method === "POST") {
-				if (url.pathname.endsWith("/reports")) {
+				const cancelling = reports.find((report) => url.pathname === getCancelAnalysisReportUrl(report.id))
+				const retrying = reports.find((report) => url.pathname === getRetryAnalysisReportUrl(report.id))
+				if (
+					url.pathname === getCreateAnalysisReportUrl(AGENT) ||
+					url.pathname === getCreateAnalysisReportUrl(OTHER_AGENT)
+				) {
 					reports = [
 						savedReport({
 							id: crypto.randomUUID(),
@@ -105,17 +123,17 @@ beforeEach(() => {
 						}),
 						...reports,
 					]
-				} else if (url.pathname.endsWith("/cancel")) {
+				} else if (cancelling) {
 					reports = reports.map((report) =>
 						report.status === "running" ? { ...report, status: "cancelled", retryable: true } : report,
 					)
-				} else if (url.pathname.endsWith("/retry")) {
+				} else if (retrying) {
 					if (failRetry) return problem("provider-error", 500)
 					reports = [savedReport({ status: "running", stage: "extraction", retryable: false })]
 				} else throw new Error(`Unexpected mutation ${url.pathname}`)
 				return json({ report: reports[0] })
 			}
-			if (url.pathname.includes("/agents/")) {
+			if (url.pathname === getGetAnalysisReportsUrl(AGENT) || url.pathname === getGetAnalysisReportsUrl(OTHER_AGENT)) {
 				const page = Number(url.searchParams.get("page") ?? 1)
 				if (hideHistory)
 					return json({ reports: [], total: 0, page, pageSize: historyPageSize, latest: null, active: null })
@@ -128,7 +146,13 @@ beforeEach(() => {
 					active: reports.find((report) => report.status === "queued" || report.status === "running") ?? null,
 				})
 			}
-			if (url.pathname.endsWith("/evidence")) {
+			if (
+				reports.some((report) =>
+					["finding-one", "question-one"].some(
+						(itemId) => url.pathname === getGetAnalysisEvidenceUrl(report.id, itemId),
+					),
+				)
+			) {
 				if (evidenceFails) return problem("internal-error", 500)
 				return json({
 					examples: [1, 2, 3].map((number) => ({
@@ -137,13 +161,20 @@ beforeEach(() => {
 					})),
 				})
 			}
-			if (url.pathname.endsWith("/items")) {
-				const kind = url.searchParams.get("kind")
-				const page = Number(url.searchParams.get("page") ?? 1)
+			const kind = url.searchParams.get("kind")
+			const page = Number(url.searchParams.get("page") ?? 1)
+			const itemsReport =
+				kind === "finding" || kind === "question"
+					? reports.find(
+							(report) =>
+								url.pathname ===
+								new URL(getGetAnalysisItemsUrl(report.id, { kind, page }), "http://localhost").pathname,
+						)
+					: undefined
+			if (itemsReport) {
 				const pageSize = 20
 				const total = kind === "question" ? questionTotal : 1
 				const pages = Math.max(1, Math.ceil(total / pageSize))
-				const report = reports.find((item) => url.pathname.includes(item.id))
 				return json({
 					page,
 					pageSize,
@@ -159,12 +190,12 @@ beforeEach(() => {
 										category: kind === "finding" ? "no_answer" : null,
 										explanation: "The reply only gave delivery timing.",
 										advice: kind === "finding" ? "Check the published shipping prices." : "",
-										chatCount: report && report.revision > 1 ? 5 : 3,
+										chatCount: itemsReport.revision > 1 ? 5 : 3,
 									},
 								],
 				})
 			}
-			const report = reports.find((item) => url.pathname.endsWith(`/${item.id}`))
+			const report = reports.find((item) => url.pathname === getGetAnalysisReportUrl(item.id))
 			if (report) return json({ report })
 			throw new Error(`Unexpected request ${request.url}`)
 		}) as typeof fetch,
@@ -182,11 +213,11 @@ test.each(["ready", "failed", "cancelled"] as const)(
 		await renderPage({ agent: AGENT, report: REPORT })
 		const selectedRequests = () =>
 			requests.filter(
-				(request) => new URL(request.url, "http://localhost").pathname === `/api/analysis/reports/${REPORT}`,
+				(request) => new URL(request.url, "http://localhost").pathname === getGetAnalysisReportUrl(REPORT),
 			).length
 		const historyRequests = () =>
 			requests.filter(
-				(request) => new URL(request.url, "http://localhost").pathname === `/api/analysis/agents/${AGENT}/reports`,
+				(request) => new URL(request.url, "http://localhost").pathname === getGetAnalysisReportsUrl(AGENT),
 			).length
 		expect(selectedRequests()).toBe(1)
 		expect(historyRequests()).toBe(1)
@@ -267,17 +298,18 @@ test("retries incomplete work and keeps the saved findings visible during proces
 	await act(async () => button(t("common.retry")).click())
 	await settled()
 	expect(
-		z.object({ requestId: z.uuid() }).safeParse(requests.find((request) => request.url.endsWith("/retry"))?.body)
-			.success,
+		z
+			.object({ requestId: z.uuid() })
+			.safeParse(requests.find((request) => request.url === getRetryAnalysisReportUrl(REPORT))?.body).success,
 	).toBe(true)
 	expect(harness.host.textContent).toContain(t("analysis.stageExtraction"))
 	expect(harness.host.textContent).toContain("Shipping price unanswered")
 	await act(async () => button(t("analysis.cancel")).click())
-	expect(requests.some((request) => request.url.endsWith("/cancel"))).toBe(false)
+	expect(requests.some((request) => request.url === getCancelAnalysisReportUrl(REPORT))).toBe(false)
 	expect(harness.host.textContent).toContain(t("analysis.cancelConfirm"))
 	await act(async () => button(t("analysis.keepRunning")).click())
 	expect(harness.host.textContent).not.toContain(t("analysis.cancelConfirm"))
-	expect(requests.some((request) => request.url.endsWith("/cancel"))).toBe(false)
+	expect(requests.some((request) => request.url === getCancelAnalysisReportUrl(REPORT))).toBe(false)
 	await act(async () => button(t("analysis.cancel")).click())
 	await act(async () => button(t("analysis.confirmCancel")).click())
 	await settled()
@@ -351,7 +383,15 @@ test("starts replacement report results on their first pages", async () => {
 	await refreshHistory()
 	const pages = requests
 		.map((request) => new URL(request.url, "http://localhost"))
-		.filter((url) => url.pathname === `/api/analysis/reports/${attempt.id}/items`)
+		.filter((url) => {
+			const kind = url.searchParams.get("kind")
+			if (kind !== "finding" && kind !== "question") return false
+			const expected = new URL(
+				getGetAnalysisItemsUrl(attempt.id, { kind, page: Number(url.searchParams.get("page")) }),
+				"http://localhost",
+			)
+			return url.pathname === expected.pathname
+		})
 		.map((url) => [url.searchParams.get("kind"), url.searchParams.get("page")])
 	expect(pages).toEqual([
 		["finding", "1"],
@@ -380,14 +420,14 @@ test("renders access denied without fetching reports for an agent the operator c
 	await renderPage({ agent: AGENT })
 	expect(harness.host.textContent).toContain(t("permissions.accessDeniedTitle"))
 	expect(harness.host.textContent).not.toContain(t("analysis.chooseAgent"))
-	expect(requests.filter((request) => request.url.startsWith("/api/analysis/"))).toHaveLength(0)
+	expect(requests.filter((request) => request.url.startsWith(ANALYSIS_ROUTE_PREFIX))).toHaveLength(0)
 })
 test("shows the agent chooser for an unknown agent URL instead of access denied", async () => {
 	await renderPage({ agent: "33333333-3333-4333-8333-333333333333" })
 	expect(harness.host.textContent).toContain(t("analysis.chooseAgent"))
 	expect(harness.host.textContent).not.toContain(t("permissions.accessDeniedTitle"))
 	expect(harness.host.querySelector(`[aria-label="${t("dashboard.agentLabel")}"]`)).not.toBeNull()
-	expect(requests.filter((request) => request.url.startsWith("/api/analysis/"))).toHaveLength(0)
+	expect(requests.filter((request) => request.url.startsWith(ANALYSIS_ROUTE_PREFIX))).toHaveLength(0)
 })
 test("clears an action error after switching to another agent", async () => {
 	reports = [savedReport({ status: "incomplete", retryable: true })]
@@ -428,7 +468,8 @@ test("offers first-page recovery when a report revision shrinks past the selecte
 async function refreshHistory() {
 	await act(async () => {
 		await harness.queryClient.invalidateQueries({
-			predicate: ({ queryKey }) => typeof queryKey[0] === "string" && queryKey[0].startsWith("/api/analysis/agents/"),
+			predicate: ({ queryKey }) =>
+				typeof queryKey[0] === "string" && queryKey[0].startsWith(`${ANALYSIS_AGENTS_ROUTE_PREFIX}/`),
 		})
 	})
 	await settled()
@@ -453,7 +494,7 @@ test("shows a newer failed attempt while keeping a saved report and older histor
 	expect(requests.filter((request) => request.url.includes(`/${attempt.id}/items`))).toHaveLength(0)
 	await act(async () => button(t("common.retry")).click())
 	await settled()
-	expect(requests.find((request) => request.url.endsWith(`/${attempt.id}/retry`))).toBeDefined()
+	expect(requests.find((request) => request.url === getRetryAnalysisReportUrl(attempt.id))).toBeDefined()
 })
 
 test("refreshes a selected report when another operator publishes its retried revision", async () => {
@@ -474,7 +515,7 @@ test("refreshes a selected report when another operator publishes its retried re
 		),
 	).toHaveLength(2)
 	expect(requests.filter((request) => request.method === "POST")).toHaveLength(0)
-	const detailRequests = () => requests.filter((request) => request.url === `/api/analysis/reports/${REPORT}`).length
+	const detailRequests = () => requests.filter((request) => request.url === getGetAnalysisReportUrl(REPORT)).length
 	const before = detailRequests()
 	await refreshHistory()
 	expect(detailRequests()).toBe(before)

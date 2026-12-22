@@ -52,16 +52,12 @@ export async function generateStructuredAnalysis<T>(
 	generate: () => Promise<string>,
 	parse: (text: string) => T,
 ): Promise<T> {
-	const attempts = 2
-	for (let attempt = 0; attempt < attempts; attempt += 1) {
-		const output = await generate()
-		try {
-			return parse(output)
-		} catch (error) {
-			if (!(error instanceof InvalidExtractionError) || attempt === attempts - 1) throw error
-		}
+	try {
+		return parse(await generate())
+	} catch (error) {
+		if (!(error instanceof InvalidExtractionError)) throw error
+		return parse(await generate())
 	}
-	throw new InvalidExtractionError()
 }
 
 export function extractionInput(messages: Array<AnalysisMessage>) {

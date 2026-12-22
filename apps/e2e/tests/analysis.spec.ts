@@ -12,7 +12,7 @@ const REPORT_READY_TIMEOUT_MS = 15_000
 test("seeded analysis opens with saved findings and links to the original customer conversations", async ({ page }) => {
 	const createRequests: Array<string> = []
 	page.on("request", (request) => {
-		if (request.method() === "POST" && request.url().endsWith("/reports")) createRequests.push(request.url())
+		if (request.method() === "POST") createRequests.push(request.url())
 	})
 	await openDashboard(page, ADMIN, "/dashboard/analysis?agent=11111111-1111-4111-8111-111111111111")
 	const findings = page.getByRole("region", { name: web("analysis.findings"), exact: true })
@@ -69,7 +69,7 @@ test("operator runs, browses, and revisits a saved analysis without losing sourc
 	await expect.poll(() => new URL(page.url()).searchParams.get("agent")).toBe(chatEmbed.agentId)
 	const createRequests: Array<string> = []
 	page.on("request", (request) => {
-		if (request.method() === "POST" && request.url().endsWith("/reports")) createRequests.push(request.url())
+		if (request.method() === "POST") createRequests.push(request.url())
 	})
 	await page.getByRole("combobox", { name: web("analysis.nextRunPeriod") }).click()
 	await page.getByRole("option", { name: web("dashboard.range7d"), exact: true }).click()
@@ -174,7 +174,7 @@ test("analysis readers cannot run reports and operators without readable pages r
 	await expect(await adminRequest.put(`/api/users/${user.id}/roles`, { data: { roleIds: [role.id] } })).toBeOK()
 	const createRequests: Array<string> = []
 	page.on("request", (request) => {
-		if (request.method() === "POST" && request.url().endsWith("/reports")) createRequests.push(request.url())
+		if (request.method() === "POST") createRequests.push(request.url())
 	})
 	await openDashboard(page, reader, `/dashboard/analysis?agent=${agent.id}`)
 	await expect(page.getByText(web("analysis.emptyReadOnly"), { exact: true })).toBeVisible()
