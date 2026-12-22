@@ -3,7 +3,7 @@ import { createWideEvents, type WideEvent } from "@/http/wide-event.ts"
 import { OpenAPIHono } from "@hono/zod-openapi"
 import { describe, expect, it } from "bun:test"
 
-import { agentFilesRoutes } from "./knowledge-base.routes.ts"
+import { knowledgeBaseRoutes } from "./knowledge-base.routes.ts"
 import { MAX_UPLOAD_BODY_BYTES } from "./knowledge-base.service.ts"
 
 const AGENT_ID = "11111111-1111-4111-8111-111111111111"
@@ -16,7 +16,7 @@ describe("knowledge-base upload gate", () => {
 			"*",
 			createWideEvents((event) => logged.push(event)),
 		)
-		app.route("/agents", agentFilesRoutes)
+		app.route("/agents", knowledgeBaseRoutes)
 
 		const form = new FormData()
 		form.append("file", new File([new Uint8Array(MAX_UPLOAD_BODY_BYTES + 1)], "big.pdf", { type: "application/pdf" }))
