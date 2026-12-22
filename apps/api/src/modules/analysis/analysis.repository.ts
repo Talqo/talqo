@@ -1,4 +1,5 @@
 import type { AnalysisSourceBatch } from "@/modules/conversation/conversation.service.ts"
+import type { TransactionSql } from "postgres"
 
 import { db, sql as client } from "@/db/client.ts"
 import { and, asc, count, desc, eq, getTableColumns, gt, inArray, notExists, sql } from "drizzle-orm"
@@ -431,50 +432,64 @@ function neighborDimensions(size: { min: number | null; max: number | null } | u
 	if (size.min !== size.max) throw new Error("Incompatible embedding dimensions")
 	return size.min
 }
+async function prepareNeighborTable(tx: TransactionSql, reportId: string, dimensions: number) {
+	await tx.unsafe(
+		`CREATE TEMP TABLE analysis_neighbors(id text PRIMARY KEY,embedding vector NOT NULL,quantized bit(${dimensions}) NOT NULL) ON COMMIT DROP`,
+	)
+	await tx`INSERT INTO analysis_neighbors SELECT DISTINCT ON(e.id) e.id,e.vector,binary_quantize(e.vector) FROM analysis_item_embedding link JOIN analysis_embedding e ON e.id=link.embedding_id WHERE link.report_id=${reportId} ORDER BY e.id`
+	await tx`CREATE INDEX ON analysis_neighbors USING hnsw(quantized bit_hamming_ops)`
+	await tx.unsafe(`SET LOCAL hnsw.ef_search=${SEARCH_CANDIDATES}`)
+	await tx`ANALYZE analysis_neighbors`
+}
+type NeighborEdge = { source: string; target: string | null; distance: number | null }
+async function batchNeighborEdges(tx: TransactionSql, after: string, dimensions: number): Promise<Array<NeighborEdge>> {
+	return tx.unsafe<Array<NeighborEdge>>(
+		`WITH batch AS (
+			SELECT id,embedding FROM analysis_neighbors WHERE id>$1 ORDER BY id LIMIT ${INSERT_BATCH}
+		)
+		SELECT source.id AS source,nearest.id AS target,nearest.distance
+		FROM batch source
+		LEFT JOIN LATERAL (
+			SELECT candidate.id,candidate.distance
+			FROM (
+				SELECT id,embedding,source.embedding <=> embedding AS distance
+				FROM analysis_neighbors
+				WHERE id<>source.id
+				ORDER BY quantized <~> binary_quantize(source.embedding)::bit(${dimensions})
+				LIMIT ${CANDIDATES}
+			) candidate
+			ORDER BY candidate.distance,candidate.id
+			LIMIT ${NEIGHBORS}
+		) nearest ON true
+		ORDER BY source.id,nearest.distance,nearest.id`,
+		[after],
+	)
+}
+async function walkNeighborEdges(
+	tx: TransactionSql,
+	job: Job,
+	dimensions: number,
+	onEdge: (source: string, target: string, weight: number) => void,
+) {
+	let after = ""
+	while (true) {
+		const edges = await batchNeighborEdges(tx, after, dimensions)
+		const last = edges.at(-1)
+		if (!last) break
+		after = last.source
+		if (!(await isOwned(job))) throw new StaleAnalysisWorkerError()
+		for (const edge of edges)
+			if (edge.target !== null && edge.distance !== null) onEdge(edge.source, edge.target, 1 - edge.distance)
+	}
+}
 export async function neighborEdges(job: Job, onEdge: (source: string, target: string, weight: number) => void) {
 	await client.begin(async (tx) => {
 		const [size] = await tx<Array<{ min: number | null; max: number | null }>>`
 			SELECT min(e.dimensions) AS min,max(e.dimensions) AS max FROM analysis_item_embedding link JOIN analysis_embedding e ON e.id=link.embedding_id WHERE link.report_id=${job.id}`
 		const dimensions = neighborDimensions(size)
 		if (dimensions === undefined) return
-		await tx.unsafe(
-			`CREATE TEMP TABLE analysis_neighbors(id text PRIMARY KEY,embedding vector NOT NULL,quantized bit(${dimensions}) NOT NULL) ON COMMIT DROP`,
-		)
-		await tx`INSERT INTO analysis_neighbors SELECT DISTINCT ON(e.id) e.id,e.vector,binary_quantize(e.vector) FROM analysis_item_embedding link JOIN analysis_embedding e ON e.id=link.embedding_id WHERE link.report_id=${job.id} ORDER BY e.id`
-		await tx`CREATE INDEX ON analysis_neighbors USING hnsw(quantized bit_hamming_ops)`
-		await tx.unsafe(`SET LOCAL hnsw.ef_search=${SEARCH_CANDIDATES}`)
-		await tx`ANALYZE analysis_neighbors`
-		let after = ""
-		while (true) {
-			const edges = await tx.unsafe<Array<{ source: string; target: string | null; distance: number | null }>>(
-				`WITH batch AS (
-					SELECT id,embedding FROM analysis_neighbors WHERE id>$1 ORDER BY id LIMIT ${INSERT_BATCH}
-				)
-				SELECT source.id AS source,nearest.id AS target,nearest.distance
-				FROM batch source
-				LEFT JOIN LATERAL (
-					SELECT candidate.id,candidate.distance
-					FROM (
-						SELECT id,embedding,source.embedding <=> embedding AS distance
-						FROM analysis_neighbors
-						WHERE id<>source.id
-						ORDER BY quantized <~> binary_quantize(source.embedding)::bit(${dimensions})
-						LIMIT ${CANDIDATES}
-					) candidate
-					ORDER BY candidate.distance,candidate.id
-					LIMIT ${NEIGHBORS}
-				) nearest ON true
-				ORDER BY source.id,nearest.distance,nearest.id`,
-				[after],
-			)
-			const last = edges.at(-1)
-			if (!last) break
-			after = last.source
-			if (!(await isOwned(job))) throw new StaleAnalysisWorkerError()
-			for (const edge of edges) {
-				if (edge.target !== null && edge.distance !== null) onEdge(edge.source, edge.target, 1 - edge.distance)
-			}
-		}
+		await prepareNeighborTable(tx, job.id, dimensions)
+		await walkNeighborEdges(tx, job, dimensions, onEdge)
 	})
 }
 export async function needEmbeddings(reportId: string) {
