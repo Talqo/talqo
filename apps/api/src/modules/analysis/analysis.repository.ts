@@ -444,26 +444,35 @@ export async function neighborEdges(job: Job, onEdge: (source: string, target: s
 		await tx`CREATE INDEX ON analysis_neighbors USING hnsw(quantized bit_hamming_ops)`
 		await tx.unsafe(`SET LOCAL hnsw.ef_search=${SEARCH_CANDIDATES}`)
 		await tx`ANALYZE analysis_neighbors`
-		const edges = await tx.unsafe<Array<{ source: string; target: string | null; distance: number | null }>>(
-			`SELECT source.id AS source,nearest.id AS target,nearest.distance
-			FROM analysis_neighbors source
-			LEFT JOIN LATERAL (
-				SELECT candidate.id,candidate.distance
-				FROM (
-					SELECT id,embedding,source.embedding <=> embedding AS distance
-					FROM analysis_neighbors
-					WHERE id<>source.id
-					ORDER BY quantized <~> binary_quantize(source.embedding)::bit(${dimensions})
-					LIMIT ${CANDIDATES}
-				) candidate
-				ORDER BY candidate.distance,candidate.id
-				LIMIT ${NEIGHBORS}
-			) nearest ON true
-			ORDER BY source.id,nearest.distance,nearest.id`,
-		)
-		if (!(await isOwned(job))) throw new StaleAnalysisWorkerError()
-		for (const edge of edges)
-			if (edge.target !== null && edge.distance !== null) onEdge(edge.source, edge.target, 1 - edge.distance)
+		let after = ""
+		while (true) {
+			const edges = await tx.unsafe<Array<{ source: string; target: string; distance: number }>>(
+				`WITH batch AS (
+					SELECT id,embedding FROM analysis_neighbors WHERE id>$1 ORDER BY id LIMIT ${INSERT_BATCH}
+				)
+				SELECT source.id AS source,nearest.id AS target,nearest.distance
+				FROM batch source
+				JOIN LATERAL (
+					SELECT candidate.id,candidate.distance
+					FROM (
+						SELECT id,embedding,source.embedding <=> embedding AS distance
+						FROM analysis_neighbors
+						WHERE id<>source.id
+						ORDER BY quantized <~> binary_quantize(source.embedding)::bit(${dimensions})
+						LIMIT ${CANDIDATES}
+					) candidate
+					ORDER BY candidate.distance,candidate.id
+					LIMIT ${NEIGHBORS}
+				) nearest ON true
+				ORDER BY source.id,nearest.distance,nearest.id`,
+				[after],
+			)
+			const last = edges.at(-1)
+			if (!last) break
+			after = last.source
+			if (!(await isOwned(job))) throw new StaleAnalysisWorkerError()
+			for (const edge of edges) onEdge(edge.source, edge.target, 1 - edge.distance)
+		}
 	})
 }
 export async function needEmbeddings(reportId: string) {
