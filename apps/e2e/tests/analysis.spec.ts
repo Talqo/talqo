@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import { test } from "./chat-embed"
 import { ANALYSIS_QUESTIONS, analysisChatAnswer, FIRST_ANALYSIS_QUESTION } from "./fixtures/analysis"
 import { web, widget } from "./i18n"
-import { createInvitedMember } from "./invited-member"
+import { createInvitedMember, findInvitedUser } from "./invited-member"
 import { ADMIN, openDashboard } from "./log-in"
 
 const REPORT_READY_TIMEOUT_MS = 15_000
@@ -159,11 +159,7 @@ test("analysis readers cannot run reports and operators without readable pages r
 }) => {
 	const reader = { username: crypto.randomUUID().replaceAll("-", ""), password: "analysis-reader-password" }
 	await createInvitedMember(adminRequest, reader)
-	await expect(await adminRequest.post("/api/auth/login", { data: ADMIN })).toBeOK()
-	const usersResponse = await adminRequest.get("/api/users")
-	await expect(usersResponse).toBeOK()
-	const { users } = (await usersResponse.json()) as { users: Array<{ id: string; username: string }> }
-	const user = users.find(({ username }) => username === reader.username)
+	const user = await findInvitedUser(adminRequest, reader.username)
 	assert(user, "Invited reader is missing")
 	const roleResponse = await adminRequest.post("/api/roles", {
 		data: { name: "Analysis readers", permissions: [] },

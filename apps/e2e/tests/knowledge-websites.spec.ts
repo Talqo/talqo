@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 
 import { test } from "./application"
 import { pinLanguage, web, widget } from "./i18n"
-import { createInvitedMember } from "./invited-member"
+import { createInvitedMember, findInvitedUser } from "./invited-member"
 import { ADMIN, openDashboard } from "./log-in"
 import { WIDGET_APPEARANCE } from "./widget-appearance"
 
@@ -113,11 +113,7 @@ test("read-only operator can open a ready website without management controls", 
 	const startUrl = `${application.providerOrigin}/knowledge/sitemap.xml`
 	const account = { username: crypto.randomUUID().replaceAll("-", ""), password: "website-reader-password" }
 	await createInvitedMember(adminRequest, account)
-	await expect(await adminRequest.post("/api/auth/login", { data: ADMIN })).toBeOK()
-	const usersResponse = await adminRequest.get("/api/users")
-	await expect(usersResponse).toBeOK()
-	const { users } = (await usersResponse.json()) as { users: Array<{ id: string; username: string }> }
-	const user = users.find(({ username }) => username === account.username)
+	const user = await findInvitedUser(adminRequest, account.username)
 	assert(user, "Invited website reader is missing")
 	const roleResponse = await adminRequest.post("/api/roles", {
 		data: { name: `Website readers ${crypto.randomUUID()}`, permissions: [] },
