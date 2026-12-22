@@ -322,29 +322,25 @@ function SelectedReport({
 	const { t } = useTranslation()
 	if (active && report?.revision === 0) return null
 	if (selectedId && query.isPending) return <Skeleton className="h-40 w-full" />
-	if (query.isError) {
-		const alert = <ProblemAlert error={query.error} onRetry={() => void query.refetch()} />
-		if (!report) return alert
+	const alert = query.isError ? <ProblemAlert error={query.error} onRetry={() => void query.refetch()} /> : null
+	if (!report) {
+		if (alert) return alert
+		if (active) return null
+		const description = canRun ? t("analysis.emptyDescription") : t("analysis.emptyReadOnly")
 		return (
-			<>
-				{alert}
-				<ReportBody report={report} canRun={canRun} actions={actions} search={search} onSearchChange={onSearchChange} />
-			</>
+			<EmptyState
+				icon={ChartNoAxesCombined}
+				title={t("analysis.emptyTitle")}
+				description={description}
+				actions={runButton}
+			/>
 		)
 	}
-	if (report)
-		return (
-			<ReportBody report={report} canRun={canRun} actions={actions} search={search} onSearchChange={onSearchChange} />
-		)
-	if (active) return null
-	const description = canRun ? t("analysis.emptyDescription") : t("analysis.emptyReadOnly")
 	return (
-		<EmptyState
-			icon={ChartNoAxesCombined}
-			title={t("analysis.emptyTitle")}
-			description={description}
-			actions={runButton}
-		/>
+		<>
+			{alert}
+			<ReportBody report={report} canRun={canRun} actions={actions} search={search} onSearchChange={onSearchChange} />
+		</>
 	)
 }
 export function AnalysisPage({ search, onSearchChange }: SearchProps) {
