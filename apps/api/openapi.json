@@ -5804,6 +5804,9 @@
                             "items": {
                               "type": "object",
                               "properties": {
+                                "messageId": {
+                                  "type": "string"
+                                },
                                 "role": {
                                   "type": "string",
                                   "enum": [
@@ -5816,6 +5819,7 @@
                                 }
                               },
                               "required": [
+                                "messageId",
                                 "role",
                                 "quote"
                               ]

@@ -1,4 +1,9 @@
-import { getGetAgentUrl, getListAgentFilesUrl, getListAgentWebsitesUrl } from "@/api/generated/agent/agent"
+import {
+	getGetAgentUrl,
+	getListAgentFilesUrl,
+	getListAgentsUrl,
+	getListAgentWebsitesUrl,
+} from "@/api/generated/agent/agent"
 import {
 	getGetAnalysisItemsQueryKey,
 	getGetAnalysisReportsUrl,
@@ -6,6 +11,7 @@ import {
 } from "@/api/generated/analysis/analysis"
 import { getGetConversationUrl, getListConversationsUrl } from "@/api/generated/conversation/conversation"
 import { getGetEmbedUrl, getListEmbedsUrl } from "@/api/generated/embed/embed"
+import { getGetMyPermissionsUrl } from "@/api/generated/roles/roles"
 import { getGetStatsOverviewUrl } from "@/api/generated/stats/stats"
 import { QueryClient } from "@tanstack/react-query"
 import { describe, expect, test } from "bun:test"
@@ -38,8 +44,8 @@ describe("clearAgentContent", () => {
 	test("keeps unrelated and non-path cache entries", () => {
 		const client = new QueryClient()
 		const keptKeys = [
-			["/api/me/permissions"],
-			["/api/agents"],
+			[getGetMyPermissionsUrl()],
+			[getListAgentsUrl()],
 			["/api/agentsx"],
 			["/api/embedsx"],
 			["/api/statsx"],

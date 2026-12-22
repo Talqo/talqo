@@ -310,13 +310,13 @@ async function insertExtractedItem(
 		category: "category" in item ? item.category : null,
 		advice: "advice" in item ? item.advice : "",
 	})
-	for (const evidence of item.evidence) {
+	const evidenceRows = item.evidence.map((evidence) => {
 		const sourceMessageId = messageIds.get(evidence.messageId)
 		if (!sourceMessageId) throw new Error("Missing validated evidence")
-		await tx
-			.insert(schema.analysisExtractedEvidence)
-			.values({ id: crypto.randomUUID(), itemId: id, sourceMessageId, quote: evidence.quote })
-	}
+		return { id: crypto.randomUUID(), itemId: id, sourceMessageId, quote: evidence.quote }
+	})
+	for (let offset = 0; offset < evidenceRows.length; offset += INSERT_BATCH)
+		await tx.insert(schema.analysisExtractedEvidence).values(evidenceRows.slice(offset, offset + INSERT_BATCH))
 	return id
 }
 async function insertExtractionItems(tx: Transaction, sourceId: string, extractionId: string, result: Extraction) {
@@ -446,18 +446,33 @@ export async function neighborEdges(job: Job, onEdge: (source: string, target: s
 		await tx`ANALYZE analysis_neighbors`
 		let after = ""
 		while (true) {
-			if (!(await isOwned(job))) throw new StaleAnalysisWorkerError()
-			const inputs = await tx<
-				Array<{ id: string; vector: string }>
-			>`SELECT id,embedding::text AS vector FROM analysis_neighbors WHERE id>${after} ORDER BY id LIMIT ${INSERT_BATCH}`
-			if (!inputs.length) break
-			for (const source of inputs) {
-				const neighbors = await tx.unsafe<Array<{ id: string; distance: number }>>(
-					`SELECT id,embedding <=> $1::vector AS distance FROM (SELECT id,embedding FROM analysis_neighbors WHERE id<>$2 ORDER BY quantized <~> binary_quantize($1::vector)::bit(${dimensions}) LIMIT ${CANDIDATES}) candidate ORDER BY embedding <=> $1::vector,id LIMIT ${NEIGHBORS}`,
-					[source.vector, source.id],
+			const edges = await tx.unsafe<Array<{ source: string; target: string | null; distance: number | null }>>(
+				`WITH batch AS (
+					SELECT id,embedding FROM analysis_neighbors WHERE id>$1 ORDER BY id LIMIT ${INSERT_BATCH}
 				)
-				for (const target of neighbors) onEdge(source.id, target.id, 1 - target.distance)
-				after = source.id
+				SELECT source.id AS source,nearest.id AS target,nearest.distance
+				FROM batch source
+				LEFT JOIN LATERAL (
+					SELECT candidate.id,candidate.distance
+					FROM (
+						SELECT id,embedding,source.embedding <=> embedding AS distance
+						FROM analysis_neighbors
+						WHERE id<>source.id
+						ORDER BY quantized <~> binary_quantize(source.embedding)::bit(${dimensions})
+						LIMIT ${CANDIDATES}
+					) candidate
+					ORDER BY candidate.distance,candidate.id
+					LIMIT ${NEIGHBORS}
+				) nearest ON true
+				ORDER BY source.id,nearest.distance,nearest.id`,
+				[after],
+			)
+			const last = edges.at(-1)
+			if (!last) break
+			after = last.source
+			if (!(await isOwned(job))) throw new StaleAnalysisWorkerError()
+			for (const edge of edges) {
+				if (edge.target !== null && edge.distance !== null) onEdge(edge.source, edge.target, 1 - edge.distance)
 			}
 		}
 	})
@@ -551,7 +566,7 @@ export async function listItems(report: StoredReport, kind: ItemKind, page: numb
 	return result
 }
 export async function itemEvidence(report: StoredReport, itemId: string) {
-	return client<Array<{ conversationId: string; messages: Array<{ role: string; quote: string }> }>>`
+	return client<Array<{ conversationId: string; messages: Array<{ messageId: string; role: string; quote: string }> }>>`
 		WITH examples AS (
 			SELECT DISTINCT ON (source.reference_id) source.reference_id, extracted.id
 			FROM analysis_report_item item JOIN analysis_report_item_source membership ON membership.item_id=item.id
@@ -563,7 +578,7 @@ export async function itemEvidence(report: StoredReport, itemId: string) {
 			ORDER BY source.reference_id, extracted.id LIMIT 3
 		)
 		SELECT examples.reference_id AS "conversationId",
-			jsonb_agg(jsonb_build_object('role',message.role,'quote',evidence.quote) ORDER BY message.position,evidence.id) AS messages
+			jsonb_agg(jsonb_build_object('messageId',message.message_id,'role',message.role,'quote',evidence.quote) ORDER BY message.position,evidence.id) AS messages
 		FROM examples JOIN analysis_extracted_evidence evidence ON evidence.item_id=examples.id
 		JOIN analysis_source_message message ON message.id=evidence.source_message_id
 		GROUP BY examples.reference_id ORDER BY examples.reference_id`

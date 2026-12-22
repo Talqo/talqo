@@ -152,7 +152,7 @@ test("operator runs, browses, and revisits a saved analysis without losing sourc
 	await expectRunPlacement(page, true)
 })
 
-test("analysis readers cannot run reports and operators without readable pages return to account", async ({
+test("analysis readers cannot run reports and missing agent read grants show access denied", async ({
 	page,
 	adminRequest,
 	agent,
@@ -161,6 +161,11 @@ test("analysis readers cannot run reports and operators without readable pages r
 	await createInvitedMember(adminRequest, reader)
 	const user = await findInvitedUser(adminRequest, reader.username)
 	assert(user, "Invited reader is missing")
+	const agentsResponse = await adminRequest.get("/api/agents")
+	await expect(agentsResponse).toBeOK()
+	const { agents } = (await agentsResponse.json()) as { agents: Array<{ id: string }> }
+	const readableAgent = agents.find((candidate) => candidate.id !== agent.id)
+	assert(readableAgent, "Missing second agent for scoped access")
 	const roleResponse = await adminRequest.post("/api/roles", {
 		data: { name: "Analysis readers", permissions: [] },
 	})
@@ -168,6 +173,11 @@ test("analysis readers cannot run reports and operators without readable pages r
 	const { role } = (await roleResponse.json()) as { role: { id: string } }
 	await expect(
 		await adminRequest.put(`/api/roles/${role.id}/agents/${agent.id}`, {
+			data: { permissions: ["conversations:read"] },
+		}),
+	).toBeOK()
+	await expect(
+		await adminRequest.put(`/api/roles/${role.id}/agents/${readableAgent.id}`, {
 			data: { permissions: ["conversations:read"] },
 		}),
 	).toBeOK()
@@ -185,11 +195,13 @@ test("analysis readers cannot run reports and operators without readable pages r
 	})
 	expect(denied.status()).toBe(403)
 	await expect(denied.json()).resolves.toMatchObject({ code: "permission-denied" })
-	await expect(await adminRequest.delete(`/api/roles/${role.id}/agents/${agent.id}`)).toBeOK()
+	await expect(
+		await adminRequest.put(`/api/roles/${role.id}/agents/${agent.id}`, {
+			data: { permissions: ["stats:read"] },
+		}),
+	).toBeOK()
 	await page.reload()
-	await expect(page).toHaveURL(/\/dashboard\/account$/)
-	await expect(page.getByRole("heading", { name: web("account.heading"), exact: true })).toBeVisible()
-	await expect(page.getByRole("link", { name: web("nav.analysis"), exact: true })).toHaveCount(0)
+	await expect(page.getByText(web("permissions.accessDeniedTitle"), { exact: true })).toBeVisible()
 	await expect(page.getByRole("button", { name: web("analysis.run"), exact: true })).toHaveCount(0)
 	expect(createRequests).toHaveLength(0)
 	await expect(await adminRequest.delete(`/api/users/${user.id}`)).toBeOK()

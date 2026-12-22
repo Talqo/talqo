@@ -54,7 +54,7 @@ export const evidenceResponse = z.object({
 	examples: z.array(
 		z.object({
 			conversationId: z.string(),
-			messages: z.array(z.object({ role: z.enum(["user", "assistant"]), quote: z.string() })),
+			messages: z.array(z.object({ messageId: z.string(), role: z.enum(["user", "assistant"]), quote: z.string() })),
 		}),
 	),
 })

@@ -10,6 +10,7 @@ export const GetAnalysisEvidence200 = zod.object({
   "examples": zod.array(zod.object({
   "conversationId": zod.string(),
   "messages": zod.array(zod.object({
+  "messageId": zod.string(),
   "role": zod.enum(['user', 'assistant']),
   "quote": zod.string()
 }))

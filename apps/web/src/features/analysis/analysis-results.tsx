@@ -113,7 +113,7 @@ function Evidence({
 				return (
 					<div key={example.conversationId} className="border-border space-y-2 border-l-2 pl-3">
 						{example.messages.map((message) => (
-							<blockquote key={`${message.role}:${message.quote}`} className="space-y-1 text-sm">
+							<blockquote key={`${message.messageId}:${message.quote}`} className="space-y-1 text-sm">
 								<p className="text-muted-foreground text-xs">
 									{message.role === "user" ? t("analysis.customer") : t("analysis.agent")}
 								</p>

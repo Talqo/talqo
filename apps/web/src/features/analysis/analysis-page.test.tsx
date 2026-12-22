@@ -30,12 +30,13 @@ type Report = GetAnalysisReport200["report"]
 const AGENT = "11111111-1111-4111-8111-111111111111"
 const OTHER_AGENT = "44444444-4444-4444-8444-444444444444"
 const REPORT = "22222222-2222-4222-8222-222222222222"
-const ANALYSIS_AGENTS_ROUTE_PREFIX = getGetAnalysisReportsUrl("").replace("//reports", "")
-const ANALYSIS_ROUTE_PREFIX = ANALYSIS_AGENTS_ROUTE_PREFIX.replace("/agents", "")
+const BACKGROUND_PATHS = new Set([getListAgentsUrl(), getGetMyPermissionsUrl()])
+const REPORT_HISTORY_PATHS = new Set([getGetAnalysisReportsUrl(AGENT), getGetAnalysisReportsUrl(OTHER_AGENT)])
 let reports: Array<Report>
 let permissions: Array<string>
 let requests: Array<RecordedRequest>
 let evidenceFails: boolean
+let detailFails: boolean
 let historyPageSize: number
 let hideHistory: boolean
 let failRetry: boolean
@@ -90,6 +91,7 @@ beforeEach(() => {
 	permissions = ["conversations:read", "analysis:run"]
 	requests = []
 	evidenceFails = false
+	detailFails = false
 	historyPageSize = 20
 	hideHistory = false
 	failRetry = false
@@ -157,7 +159,13 @@ beforeEach(() => {
 				return json({
 					examples: [1, 2, 3].map((number) => ({
 						conversationId: `source-${number}`,
-						messages: [{ role: "user", quote: `Question ${number} in the original language` }],
+						messages: [
+							{
+								messageId: `message-${number}`,
+								role: "user",
+								quote: `Question ${number} in the original language`,
+							},
+						],
 					})),
 				})
 			}
@@ -196,7 +204,10 @@ beforeEach(() => {
 				})
 			}
 			const report = reports.find((item) => url.pathname === getGetAnalysisReportUrl(item.id))
-			if (report) return json({ report })
+			if (report) {
+				if (detailFails) return problem("internal-server-error", 500)
+				return json({ report })
+			}
 			throw new Error(`Unexpected request ${request.url}`)
 		}) as typeof fetch,
 	})
@@ -420,19 +431,22 @@ test("does not stack a newer failure onto an older failed report", async () => {
 	expect(harness.host.textContent).toContain(t("analysis.stageExtraction"))
 	expect(harness.host.textContent).not.toContain(t("analysis.failed"))
 })
+function nonBackgroundRequests() {
+	return requests.filter((request) => !BACKGROUND_PATHS.has(new URL(request.url, "http://localhost").pathname))
+}
 test("renders access denied without fetching reports for an agent the operator cannot read", async () => {
 	permissions = []
 	await renderPage({ agent: AGENT })
 	expect(harness.host.textContent).toContain(t("permissions.accessDeniedTitle"))
 	expect(harness.host.textContent).not.toContain(t("analysis.chooseAgent"))
-	expect(requests.filter((request) => request.url.startsWith(ANALYSIS_ROUTE_PREFIX))).toHaveLength(0)
+	expect(nonBackgroundRequests()).toHaveLength(0)
 })
 test("shows the agent chooser for an unknown agent URL instead of access denied", async () => {
 	await renderPage({ agent: "33333333-3333-4333-8333-333333333333" })
 	expect(harness.host.textContent).toContain(t("analysis.chooseAgent"))
 	expect(harness.host.textContent).not.toContain(t("permissions.accessDeniedTitle"))
 	expect(harness.host.querySelector(`[aria-label="${t("dashboard.agentLabel")}"]`)).not.toBeNull()
-	expect(requests.filter((request) => request.url.startsWith(ANALYSIS_ROUTE_PREFIX))).toHaveLength(0)
+	expect(nonBackgroundRequests()).toHaveLength(0)
 })
 test("clears an action error after switching to another agent", async () => {
 	reports = [savedReport({ status: "incomplete", retryable: true })]
@@ -473,8 +487,7 @@ test("offers first-page recovery when a report revision shrinks past the selecte
 async function refreshHistory() {
 	await act(async () => {
 		await harness.queryClient.invalidateQueries({
-			predicate: ({ queryKey }) =>
-				typeof queryKey[0] === "string" && queryKey[0].startsWith(`${ANALYSIS_AGENTS_ROUTE_PREFIX}/`),
+			predicate: ({ queryKey }) => typeof queryKey[0] === "string" && REPORT_HISTORY_PATHS.has(queryKey[0]),
 		})
 	})
 	await settled()
@@ -507,6 +520,19 @@ test("shows a newer failed attempt while keeping a saved report and older histor
 	await act(async () => button(t("common.retry")).click())
 	await settled()
 	expect(requests.find((request) => request.url === getRetryAnalysisReportUrl(attempt.id))).toBeDefined()
+})
+
+test("keeps the cached report visible when a background refresh fails", async () => {
+	reports = [savedReport({ status: "incomplete", retryable: true })]
+	await renderPage({ agent: AGENT, report: REPORT })
+	expect(harness.host.textContent).toContain("Shipping price unanswered")
+	detailFails = true
+	reports = [savedReport({ revision: 2 })]
+	await refreshHistory()
+	await settled()
+	expect(harness.host.textContent).toContain(t("problems.internal-server-error"))
+	expect(harness.host.textContent).toContain("Shipping price unanswered")
+	expect(harness.host.textContent).toContain("What does shipping cost?")
 })
 
 test("refreshes a selected report when another operator publishes its retried revision", async () => {

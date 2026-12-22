@@ -322,7 +322,16 @@ function SelectedReport({
 	const { t } = useTranslation()
 	if (active && report?.revision === 0) return null
 	if (selectedId && query.isPending) return <Skeleton className="h-40 w-full" />
-	if (query.isError) return <ProblemAlert error={query.error} onRetry={() => void query.refetch()} />
+	if (query.isError) {
+		const alert = <ProblemAlert error={query.error} onRetry={() => void query.refetch()} />
+		if (!report) return alert
+		return (
+			<>
+				{alert}
+				<ReportBody report={report} canRun={canRun} actions={actions} search={search} onSearchChange={onSearchChange} />
+			</>
+		)
+	}
 	if (report)
 		return (
 			<ReportBody report={report} canRun={canRun} actions={actions} search={search} onSearchChange={onSearchChange} />

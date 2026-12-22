@@ -80,8 +80,7 @@ async function mergeGroups(
 ) {
 	const parent = groups.map((_group, index) => index)
 	function root(index: number): number {
-		const next = parent[index]
-		if (next === undefined) throw new InvalidExtractionError()
+		const next = parent[index] ?? index
 		if (next === index) return index
 		const found = root(next)
 		parent[index] = found
@@ -119,11 +118,10 @@ async function mergeGroups(
 	}
 	function summary(index: number) {
 		const group = groups[index]
-		if (!group) throw new InvalidExtractionError()
 		return {
-			title: group.title,
-			category: group.category,
-			examples: group.sourceIds.slice(0, GROUP_EXAMPLES).map((id) => items.get(id)),
+			title: group?.title ?? "",
+			category: group?.category ?? null,
+			examples: group?.sourceIds.slice(0, GROUP_EXAMPLES).map((id) => items.get(id)) ?? [],
 		}
 	}
 	for (const [a, b] of pairs) {
@@ -210,18 +208,13 @@ export async function groupQuestions(input: {
 	const groups: Array<PublishedItem> = []
 	for (const items of communityItems(nodes, partition))
 		groups.push(...(await refine(items, "question", null, input.generate, input.language)))
-	const groupOf = new Map(groups.flatMap((group, index) => group.sourceIds.map((id) => [id, index] as const)))
+	const groupsBySource = new Map<string, Array<number>>()
+	for (const [index, group] of groups.entries())
+		for (const sourceId of group.sourceIds)
+			groupsBySource.set(sourceId, [...(groupsBySource.get(sourceId) ?? []), index])
 	const nodeGroups = new Map<string, Array<number>>()
 	for (const [id, members] of nodes)
-		nodeGroups.set(id, [
-			...new Set(
-				members.map((item) => {
-					const group = groupOf.get(item.id)
-					if (group === undefined) throw new Error("Grouping lost membership")
-					return group
-				}),
-			),
-		])
+		nodeGroups.set(id, [...new Set(members.flatMap((item) => groupsBySource.get(item.id) ?? []))])
 	function* pairs(): Generator<[number, number]> {
 		yield* adjacentGroupPairs(nodeGroups.values())
 		yield* edgeGroupPairs(graph, nodeGroups)
