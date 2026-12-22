@@ -30,6 +30,7 @@ describe("clearAgentContent", () => {
 		const client = new QueryClient()
 		const keptKeys = [
 			["/api/me/permissions"],
+			["/api/agents"],
 			["/api/agentsx"],
 			["/api/embedsx"],
 			["/api/statsx"],

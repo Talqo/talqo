@@ -12,8 +12,8 @@ function sharedRoutePrefix(left: string, right: string): string {
 	while (end < length && left[end] === right[end]) end += 1
 	return left.slice(0, end).replace(/\/$/, "")
 }
+const AGENTS_ROUTE_PREFIX = getListAgentsUrl()
 const PROTECTED_ROUTE_PREFIXES = [
-	getListAgentsUrl(),
 	getListEmbedsUrl(),
 	getListConversationsUrl(),
 	getGetStatsOverviewUrl(),
@@ -26,7 +26,10 @@ export function clearAgentContent(client: QueryClient): void {
 		predicate: ({ queryKey }) => {
 			const path = queryKey[0]
 			if (typeof path !== "string") return false
-			return PROTECTED_ROUTE_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))
+			return (
+				path.startsWith(`${AGENTS_ROUTE_PREFIX}/`) ||
+				PROTECTED_ROUTE_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))
+			)
 		},
 	})
 }
