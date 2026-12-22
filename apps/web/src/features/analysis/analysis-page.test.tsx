@@ -261,7 +261,12 @@ test("read-only operators can inspect evidence but cannot run or retry reports",
 	await renderPage()
 	expect(harness.host.textContent).toContain(t("analysis.incomplete"))
 	expect(harness.host.textContent).not.toContain(t("analysis.run"))
-	expect(harness.host.textContent).not.toContain(t("analysis.retry"))
+	expect(harness.host.textContent).not.toContain(t("common.retry"))
+	expect(
+		[...harness.host.querySelectorAll("button")].filter(
+			(candidate) => candidate.textContent?.trim() === t("common.retry"),
+		),
+	).toHaveLength(0)
 	const finding = await expandFinding()
 	expect(harness.host.textContent).toContain("Check the published shipping prices.")
 	expect(harness.host.querySelectorAll("blockquote")).toHaveLength(1)
@@ -491,7 +496,14 @@ test("shows a newer failed attempt while keeping a saved report and older histor
 	expect(harness.host.textContent).toContain(t("analysis.failed"))
 	expect(harness.host.textContent).toContain("Shipping price unanswered")
 	expect(harness.host.textContent).toContain(t("conversations.pageOf", { page: 2, pages: 2 }))
-	expect(requests.filter((request) => request.url.includes(`/${attempt.id}/items`))).toHaveLength(0)
+	const itemsPaths = new Set(
+		(["finding", "question"] as const).map(
+			(kind) => new URL(getGetAnalysisItemsUrl(attempt.id, { kind, page: 1 }), "http://localhost").pathname,
+		),
+	)
+	expect(requests.filter((request) => itemsPaths.has(new URL(request.url, "http://localhost").pathname))).toHaveLength(
+		0,
+	)
 	await act(async () => button(t("common.retry")).click())
 	await settled()
 	expect(requests.find((request) => request.url === getRetryAnalysisReportUrl(attempt.id))).toBeDefined()
