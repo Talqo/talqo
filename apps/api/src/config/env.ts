@@ -79,10 +79,21 @@ const envSchema = z
 		TALQO_WEB_DIST: z.string().min(1).optional(),
 		TALQO_WIDGET_DIST: z.string().min(1).optional(),
 		TALQO_DOCLING_URL: z.url({ protocol: /^https?$/ }),
+		TALQO_ALLOW_LOOPBACK_CRAWLING: z
+			.enum(["true", "false"])
+			.default("false")
+			.transform((value) => value === "true"),
 		NODE_ENV: z.enum(["development", "production", "test"]),
 	})
 	.superRefine((env, context) => {
 		if (env.NODE_ENV !== "production") return
+		if (env.TALQO_ALLOW_LOOPBACK_CRAWLING) {
+			context.addIssue({
+				code: "custom",
+				path: ["TALQO_ALLOW_LOOPBACK_CRAWLING"],
+				message: "Loopback crawling is not available in production",
+			})
+		}
 		if (Buffer.from(env.APP_SECRET, "base64url").every((byte) => byte === 0)) {
 			context.addIssue({
 				code: "custom",
@@ -155,6 +166,9 @@ export const env: Env = {
 	},
 	get TALQO_DOCLING_URL() {
 		return load().TALQO_DOCLING_URL
+	},
+	get TALQO_ALLOW_LOOPBACK_CRAWLING() {
+		return load().TALQO_ALLOW_LOOPBACK_CRAWLING
 	},
 	get NODE_ENV() {
 		return load().NODE_ENV

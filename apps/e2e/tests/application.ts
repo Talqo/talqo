@@ -133,6 +133,7 @@ export const test = base.extend<
 					TALQO_MCP_ALLOW_STDIO: String(stdioAllowed),
 					TALQO_ALLOW_INSECURE_SEED: "true",
 					TALQO_DOCLING_URL: providerOrigin,
+					TALQO_ALLOW_LOOPBACK_CRAWLING: "true",
 					TALQO_SEED_AI_BASE_URL: `${providerOrigin}/v1`,
 					TALQO_SEED_AI_API_KEY: "e2e-provider-key",
 					TALQO_SEED_TEXT_MODEL: "chat-model",

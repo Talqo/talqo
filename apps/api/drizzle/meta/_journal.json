@@ -141,6 +141,13 @@
 			"when": 1797109810029,
 			"tag": "0019_launcher-size",
 			"breakpoints": true
+		},
+		{
+			"idx": 20,
+			"version": "7",
+			"when": 1797881900897,
+			"tag": "0020_dry_quicksilver",
+			"breakpoints": true
 		}
 	]
 }

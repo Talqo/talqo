@@ -31,6 +31,7 @@ export type AgentPermission = (typeof AGENT_PERMISSIONS)[number]
 export const PERMISSIONS = ["admin", ...GRANTABLE_PERMISSIONS] as const
 export type Permission = (typeof PERMISSIONS)[number]
 export type GrantablePermission = (typeof GRANTABLE_PERMISSIONS)[number]
+export type Actor = Pick<PublicUser, "id">
 
 // Named constants for call sites, so authorization checks never depend on hand-typed strings.
 export const Permission = {
