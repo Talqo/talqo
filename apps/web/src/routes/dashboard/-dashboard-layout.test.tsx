@@ -63,6 +63,18 @@ function mockDeferredSession(deferred: {
 	}) as typeof fetch)
 }
 
+async function resolveDeferredSession(deferred: {
+	agents: ReturnType<typeof Promise.withResolvers<Response>>
+	permissions: ReturnType<typeof Promise.withResolvers<Response>>
+}) {
+	await act(async () => deferred.agents.resolve(json({ agents: [] })))
+	await act(async () =>
+		deferred.permissions.resolve(json({ permissions: ["admin", "users:read", "roles:manage", "ai_provider:manage"] })),
+	)
+	await settle()
+	await settle()
+}
+
 function navItems(host: HTMLElement): Array<string | null> {
 	return [...host.querySelectorAll("aside nav a")].map((link) => link.textContent)
 }
@@ -525,16 +537,29 @@ test("focuses the first mobile link when navigation arrives after opening", asyn
 	const { rendered } = await openMobileNavigation(() => mockDeferredSession({ agents, permissions }))
 	expect(rendered.host.querySelector("#mobile-navigation nav a")).toBeNull()
 
-	await act(async () => agents.resolve(json({ agents: [] })))
-	await act(async () =>
-		permissions.resolve(json({ permissions: ["admin", "users:read", "roles:manage", "ai_provider:manage"] })),
-	)
-	await settle()
-	await settle()
+	await resolveDeferredSession({ agents, permissions })
 
 	const firstLink = rendered.host.querySelector("#mobile-navigation nav a")
 	if (!firstLink) throw new Error("Missing mobile navigation link")
 	expect(document.activeElement).toBe(firstLink)
+})
+
+test("keeps focus inside the mobile panel when the user moves there before links arrive", async () => {
+	const permissions = Promise.withResolvers<Response>()
+	const agents = Promise.withResolvers<Response>()
+	const { rendered } = await openMobileNavigation(() => mockDeferredSession({ agents, permissions }))
+	const panel = rendered.host.querySelector("#mobile-navigation")
+	const logout = [...(panel?.querySelectorAll("button") ?? [])].find(
+		(button) => button.textContent === t("header.logout"),
+	)
+	if (!logout) throw new Error("Missing mobile logout button")
+	await act(async () => logout.focus())
+	expect(document.activeElement).toBe(logout)
+
+	await resolveDeferredSession({ agents, permissions })
+
+	expect(rendered.host.querySelector("#mobile-navigation nav a")).not.toBeNull()
+	expect(document.activeElement).toBe(logout)
 })
 
 test("closes the mobile navigation when the page outside it is pressed", async () => {

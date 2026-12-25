@@ -21,6 +21,11 @@ export function useMobileNavigation() {
 		let focused = false
 		const focusFirstLink = () => {
 			if (focused) return
+			const active = document.activeElement
+			if (active && active !== panelRef.current && panelRef.current?.contains(active)) {
+				focused = true
+				return
+			}
 			const link = panelRef.current?.querySelector<HTMLElement>("nav a")
 			if (!link) return
 			focused = true

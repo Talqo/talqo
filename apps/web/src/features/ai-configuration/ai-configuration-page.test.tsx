@@ -216,7 +216,7 @@ describe("connection-based AI configuration", () => {
 	test("renders a connection whose provider is not recognized", async () => {
 		connections = connections.map((connection) =>
 			Object.assign({}, connection, {
-				providerId: "future-provider" as ProviderConnection["providerId"],
+				providerId: "future-provider" as unknown as ProviderConnection["providerId"],
 				settings: { baseURL: "https://example.test/v1" },
 			}),
 		)
