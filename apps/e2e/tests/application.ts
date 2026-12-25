@@ -193,11 +193,11 @@ export const test = base.extend<
 				await startApi()
 				// The worker starts freshly seeded; later tests in this worker restore the snapshot
 				// and restart the API, whose credential rate-limit counters are process-local.
-				let seeded = true
+				let snapshotCurrent = true
 				const reset = async (): Promise<Application> => {
 					const response = await fetch(`${providerOrigin}/control/reset`, { method: "POST" })
 					if (!response.ok) throw new Error(`Provider reset failed with ${response.status}`)
-					if (!seeded) {
+					if (!snapshotCurrent) {
 						if (api?.exitCode === null) api.kill()
 						await api?.exited
 						await $`docker exec ${container} psql -U talqo -d ${database} -v ON_ERROR_STOP=1 -c ${`TRUNCATE TABLE ${tables} RESTART IDENTITY CASCADE`}`.quiet()
@@ -212,7 +212,7 @@ export const test = base.extend<
 						await mkdir(uploadDir, { recursive: true })
 						await startApi()
 					}
-					seeded = false
+					snapshotCurrent = false
 					return { origin, providerOrigin, widgetHostOrigin: providerOrigin, logPath }
 				}
 				await use({ reset })
