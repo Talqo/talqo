@@ -31,9 +31,11 @@ function isChatMessage(value: unknown): value is ChatMessage {
 }
 
 function text(message: ChatMessage | undefined): string {
-	return typeof message?.content === "string"
-		? message.content.replace(/^Site context:\nCurrent page path: \/[^\n]*\n\n---\n/, "")
-		: ""
+	if (typeof message?.content !== "string") return ""
+	// The API embeds retrieved context before the raw user text, site-context prefix included.
+	return message.content
+		.replace(/^Site context:\nCurrent page path: \/[^\n]*\n\n---\n/, "")
+		.replace(/\n\nQuestion: Site context:\nCurrent page path: \/[^\n]*\n\n---\n/, "\n\nQuestion: ")
 }
 
 function event(data: unknown): Uint8Array {
