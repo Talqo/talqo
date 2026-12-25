@@ -6,7 +6,7 @@ export const APPROVAL_INSTRUCTIONS_MAX_LENGTH = 2000
 
 import { ApiError, PROBLEM_CODES } from "@/http/problem.ts"
 import { HTTP_STATUS } from "@/http/status.ts"
-import { isRestrictViolation, isUniqueViolation } from "@/lib/pg-error.ts"
+import { isRestrictViolation, isUniqueViolation, retryOnDeadlock } from "@/lib/pg-error.ts"
 import * as knowledgeBase from "@/modules/knowledge-base/knowledge-base.service.ts"
 import * as roles from "@/modules/roles/roles.service.ts"
 
@@ -223,7 +223,7 @@ export async function updateAgent(id: string, input: AgentInput): Promise<Agent>
 
 export async function deleteAgent(id: string): Promise<void> {
 	try {
-		if (!(await repo.deleteById(id))) {
+		if (!(await retryOnDeadlock(() => repo.deleteById(id)))) {
 			throw new AgentNotFoundError(`deleteAgent: agent ${id} not found`)
 		}
 	} catch (error) {

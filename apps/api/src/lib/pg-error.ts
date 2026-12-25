@@ -2,6 +2,7 @@
 const UNIQUE_VIOLATION = "23505"
 const FOREIGN_KEY_VIOLATION = "23503"
 const RESTRICT_VIOLATION = "23001"
+const DEADLOCK_DETECTED = "40P01"
 export const MAX_CAUSE_DEPTH = 5
 
 function pgErrorCode(value: unknown): unknown {
@@ -32,4 +33,24 @@ export function isForeignKeyViolation(error: unknown): boolean {
  */
 export function isRestrictViolation(error: unknown): boolean {
 	return hasPgErrorCode(error, RESTRICT_VIOLATION) || hasPgErrorCode(error, FOREIGN_KEY_VIOLATION)
+}
+
+export function isDeadlockDetected(error: unknown): boolean {
+	return hasPgErrorCode(error, DEADLOCK_DETECTED)
+}
+
+/**
+ * Cascade deletes lock child rows in FK order while chat turns insert them,
+ * so either side can be chosen as deadlock victim; after rollback, re-running is safe.
+ */
+const DEADLOCK_MAX_ATTEMPTS = 3
+
+export async function retryOnDeadlock<T>(run: () => Promise<T>): Promise<T> {
+	for (let attempt = 0; ; attempt += 1) {
+		try {
+			return await run()
+		} catch (error) {
+			if (attempt + 1 >= DEADLOCK_MAX_ATTEMPTS || !isDeadlockDetected(error)) throw error
+		}
+	}
 }

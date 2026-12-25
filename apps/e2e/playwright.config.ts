@@ -13,6 +13,8 @@ process.env.E2E_POSTGRES_CONTAINER = postgresContainer
 const workers = Math.max(1, Math.min(MAX_E2E_WORKERS, Math.floor(os.availableParallelism() / CORES_PER_WORKER)))
 
 export default defineConfig({
+	// Per-test snapshot restore and API restart under parallel load exceed the 5s default.
+	expect: { timeout: 15_000 },
 	failOnFlakyTests: isCI,
 	forbidOnly: isCI,
 	fullyParallel: true,
@@ -25,7 +27,7 @@ export default defineConfig({
 	reporter: isCI ? [["line"], ["html", { open: "never" }]] : "list",
 	retries: isCI ? CI_RETRIES : 0,
 	testDir: "./tests",
-	timeout: 60_000,
+	timeout: 90_000,
 	use: { screenshot: "only-on-failure", trace: "retain-on-failure" },
 	workers,
 	webServer: {

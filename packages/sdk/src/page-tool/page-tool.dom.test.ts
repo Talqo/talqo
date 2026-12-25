@@ -280,6 +280,31 @@ test("declines an approved action without dispatching it", async () => {
 	page.dispose()
 })
 
+test("adopts the palette when the theme root mounts late and follows its changes", async () => {
+	buttonFixture()
+	const page = newPage({ themeRoot: () => document.querySelector<HTMLElement>("[data-palette]") })
+	const tools = toolsFor(page)
+	const pending = pendingApproval(tools)
+	await Bun.sleep(10)
+	const approve = [...shadowButtons()].find((button) => button.textContent === "Approve")
+	if (!approve) throw new Error("Missing approval button")
+	const root = approve.getRootNode() as ShadowRoot
+	const panel = root.host as HTMLElement
+	expect(panel.style.getPropertyValue("--talqo-primary-input")).toBe("")
+	const palette = document.createElement("div")
+	palette.dataset.palette = ""
+	palette.style.setProperty("--talqo-primary-input", "rgb(124, 58, 237)")
+	document.body.append(palette)
+	await Bun.sleep(10)
+	expect(panel.style.getPropertyValue("--talqo-primary-input")).toContain("124, 58, 237")
+	palette.style.setProperty("--talqo-primary-input", "rgb(52, 211, 153)")
+	await Bun.sleep(10)
+	expect(panel.style.getPropertyValue("--talqo-primary-input")).toContain("52, 211, 153")
+	;[...root.querySelectorAll("button")].find((button) => button.textContent === "Cancel")?.click()
+	expect(await pending).toMatchObject({ status: "declined" })
+	page.dispose()
+})
+
 test.each(["cancel", "dispose"])("%s interrupts a pending approval and removes page controls", async (reason) => {
 	buttonFixture()
 	const page = newPage()

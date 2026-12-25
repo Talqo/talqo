@@ -16,6 +16,7 @@ type ProviderState = {
 	pendingStreams: Array<PendingStream>
 	doclingTasks: Map<string, Array<string>>
 	nextTaskId: number
+	sitemapHits: number
 }
 const encoder = new TextEncoder()
 const TESTED_CHAT_MODELS = new Set(["chat-model", "chat-model-next", "small-manual-model"])
@@ -31,9 +32,11 @@ function isChatMessage(value: unknown): value is ChatMessage {
 }
 
 function text(message: ChatMessage | undefined): string {
-	return typeof message?.content === "string"
-		? message.content.replace(/^Site context:\nCurrent page path: \/[^\n]*\n\n---\n/, "")
-		: ""
+	if (typeof message?.content !== "string") return ""
+	// The API embeds retrieved context before the raw user text, site-context prefix included.
+	return message.content
+		.replace(/^Site context:\nCurrent page path: \/[^\n]*\n\n---\n/, "")
+		.replace(/\n\nQuestion: Site context:\nCurrent page path: \/[^\n]*\n\n---\n/, "\n\nQuestion: ")
 }
 
 function event(data: unknown): Uint8Array {
@@ -232,7 +235,13 @@ export async function createTestServer(): Promise<Bun.Server<undefined>> {
 	})
 	if (!shopBuild.success || !shopBuild.outputs[0] || !pageToolBuild.success || !pageToolBuild.outputs[0])
 		throw new Error("Could not build page-tool browser fixtures")
-	const state: ProviderState = { requests: [], pendingStreams: [], doclingTasks: new Map(), nextTaskId: 0 }
+	const state: ProviderState = {
+		requests: [],
+		pendingStreams: [],
+		doclingTasks: new Map(),
+		nextTaskId: 0,
+		sitemapHits: 0,
+	}
 	const mcpHeaders: Array<string | null> = []
 	return Bun.serve({
 		hostname: "127.0.0.1",
@@ -265,6 +274,7 @@ export async function createTestServer(): Promise<Bun.Server<undefined>> {
 				})
 			}
 			if (pathname === "/knowledge/sitemap.xml") {
+				state.sitemapHits += 1
 				const sitemap = await Bun.file(path.join(import.meta.dirname, "fixtures/knowledge-sitemap.xml")).text()
 				return new Response(sitemap.replaceAll("http://talqo.fixture", new URL(request.url).origin), {
 					headers: { "Content-Type": "application/xml" },
@@ -325,9 +335,14 @@ export async function createTestServer(): Promise<Bun.Server<undefined>> {
 			}
 			if (pathname === "/control/requests" && request.method === "GET")
 				return Response.json({ requests: state.requests })
+			if (pathname === "/control/sitemap-hits" && request.method === "GET")
+				return Response.json({ hits: state.sitemapHits })
 			if (pathname === "/control/reset" && request.method === "POST") {
 				for (const pending of state.pendingStreams.splice(0)) pending.release()
 				state.requests.length = 0
+				state.doclingTasks.clear()
+				state.sitemapHits = 0
+				mcpHeaders.length = 0
 				return new Response(null, { status: 204 })
 			}
 			if (pathname === "/control/release" && request.method === "POST") {

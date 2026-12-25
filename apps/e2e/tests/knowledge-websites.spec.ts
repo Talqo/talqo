@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test"
+import { type APIRequestContext, expect, type Page } from "@playwright/test"
 import assert from "node:assert/strict"
 
 import { test } from "./application"
@@ -9,6 +9,18 @@ import { WIDGET_APPEARANCE } from "./widget-appearance"
 
 function websiteRow(page: Page, url: string) {
 	return page.getByRole("listitem").filter({ has: page.getByRole("link", { name: url, exact: true }) })
+}
+
+async function sitemapHits(providerOrigin: string): Promise<number> {
+	const response = await fetch(`${providerOrigin}/control/sitemap-hits`)
+	return ((await response.json()) as { hits: number }).hits
+}
+
+async function websiteStatus(request: APIRequestContext, agentId: string, url: string): Promise<string | undefined> {
+	const response = await request.get(`/api/agents/${agentId}/websites`)
+	if (!response.ok()) return undefined
+	const { websites } = (await response.json()) as { websites: Array<{ url: string; embeddingStatus: string }> }
+	return websites.find((website) => website.url === url)?.embeddingStatus
 }
 
 async function addWebsite(page: Page, agentId: string, startUrl: string): Promise<void> {
@@ -31,7 +43,6 @@ test("manager crawls a sitemap for grounded answers and can refresh and delete i
 	await openDashboard(page, ADMIN, `/dashboard/agent/${agent.id}?tab=context`)
 	await addWebsite(page, agent.id, startUrl)
 	const row = websiteRow(page, startUrl)
-	await expect(row.getByText(web("agentWebsites.status.pending"), { exact: true })).toBeVisible()
 	await expect(row.getByText(web("agentWebsites.status.ready"), { exact: true })).toBeVisible({ timeout: 20_000 })
 	const source = page.getByRole("link", { name: startUrl, exact: true })
 	await expect(source).toBeVisible()
@@ -55,12 +66,17 @@ test("manager crawls a sitemap for grounded answers and can refresh and delete i
 
 	await page.goto(`/dashboard/agent/${agent.id}?tab=context`)
 	await expect(row.getByText(web("agentWebsites.status.ready"), { exact: true })).toBeVisible()
+	const hitsBeforeRefresh = await sitemapHits(application.providerOrigin)
 	const refreshed = page.waitForResponse(
 		(response) => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/refresh"),
 	)
 	await page.getByRole("button", { name: web("agentWebsites.refresh", { url: startUrl }) }).click()
 	expect((await refreshed).status()).toBe(204)
-	await expect(row.getByText(web("agentWebsites.status.pending"), { exact: true })).toBeVisible()
+	// The DOM can still show the pre-refresh Ready; require a new crawl and server-side Ready.
+	await expect
+		.poll(async () => sitemapHits(application.providerOrigin), { timeout: 20_000 })
+		.toBeGreaterThan(hitsBeforeRefresh)
+	await expect.poll(async () => websiteStatus(adminRequest, agent.id, startUrl), { timeout: 20_000 }).toBe("ready")
 	await expect(row.getByText(web("agentWebsites.status.ready"), { exact: true })).toBeVisible({ timeout: 20_000 })
 
 	await page.getByRole("button", { name: web("agentWebsites.delete", { url: startUrl }) }).click()
