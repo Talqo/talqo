@@ -937,6 +937,9 @@ describe("agent knowledge websites", () => {
 			await repository.complete(otherJob, key, [{ text: "other website answer", embedding: [1, 0, 0] }])
 			prepare.mockResolvedValue({
 				key,
+				identity: key,
+				provider: "openai-compatible",
+				model: "test-embedding",
 				embed: async () => [1, 0, 0],
 			})
 
@@ -950,6 +953,9 @@ describe("agent knowledge websites", () => {
 			expect(changed.kind).toBe("website")
 			prepare.mockResolvedValue({
 				key: nextKey,
+				identity: nextKey,
+				provider: "openai-compatible",
+				model: "test-embedding",
 				embed: async () => [1, 0, 0],
 			})
 			await repository.complete(changed, nextKey, [{ text: "reindexed website answer", embedding: [1, 0, 0] }])

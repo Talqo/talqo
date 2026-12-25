@@ -1,5 +1,6 @@
 import type { ProblemCode } from "@/http/problem.ts"
 import type { AiProviderId } from "@/modules/ai-provider/ai-provider.service.ts"
+import type { ReportStage } from "@/modules/analysis/analysis.types.ts"
 import type { GenerationAttemptOutcome } from "@/modules/conversation/conversation.service.ts"
 import type { AllowedExtension } from "@/modules/knowledge-base/knowledge-base.service.ts"
 import type { Context, MiddlewareHandler } from "hono"
@@ -21,6 +22,8 @@ export type WideEvent = {
 	// The user an admin action targets; `user.id` is the actor.
 	"target.user.id"?: string
 	"agent.id"?: string
+	"analysis.report.id"?: string
+	"analysis.item.id"?: string
 	"embed.id"?: string
 	"role.id"?: string
 	"website.id"?: string
@@ -63,6 +66,19 @@ export type WideEvent = {
 	"file.size"?: number
 }
 
+export type AnalysisRunOutcome = "ready" | "incomplete" | "failed" | "cancelled" | "interrupted"
+export type AnalysisRunEvent = {
+	"analysis.report.id": string
+	"agent.id": string
+	"analysis.outcome": AnalysisRunOutcome
+	"analysis.stage": ReportStage
+	"error.code"?: string
+	"error.type"?: string
+	duration_ms: number
+	"analysis.conversations.processed": number
+	"analysis.conversations.failed": number
+}
+
 export type Annotation = Omit<
 	WideEvent,
 	"duration_ms" | "http.request.method" | "http.response.status_code" | "http.route" | "request.id"
@@ -79,6 +95,8 @@ const INBOUND_REQUEST_ID = /^[A-Za-z0-9._:-]{1,128}$/
 const ROUTE_ID_FIELDS = {
 	connectionId: "ai.connection.id",
 	agentId: "agent.id",
+	reportId: "analysis.report.id",
+	itemId: "analysis.item.id",
 	embedId: "embed.id",
 	roleId: "role.id",
 	serverId: "mcp.server.id",

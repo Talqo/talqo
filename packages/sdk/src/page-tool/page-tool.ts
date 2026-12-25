@@ -353,18 +353,17 @@ export function createPageTool(options: {
 		document.body.append(panel)
 		if (options.themeRoot) {
 			// A resumed turn can run before a lazy-loaded chat mounts its palette.
+			let watchedThemeRoot: Element | undefined
 			const attachTheme = () => {
 				const themeRoot = options.themeRoot?.()
-				if (!themeRoot) return
-				themeRootObserver?.disconnect()
-				themeRootObserver = undefined
+				if (!themeRoot || themeRoot === watchedThemeRoot) return
+				watchedThemeRoot = themeRoot
 				watchTheme(themeRoot)
 			}
 			attachTheme()
-			if (!themeObserver) {
-				themeRootObserver = new MutationObserver(attachTheme)
-				themeRootObserver.observe(document.body, { childList: true, subtree: true })
-			}
+			themeRootObserver = new MutationObserver(attachTheme)
+			themeRootObserver.observe(document.body, { childList: true, subtree: true })
+			for (const root of options.exclude) themeRootObserver.observe(root, { childList: true, subtree: true })
 		}
 		highlight = createHighlight(shadow)
 		const { PageController: Controller } = await import("@talqo/page-controller")

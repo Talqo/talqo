@@ -1,6 +1,7 @@
 import { env } from "@/config/env.ts"
 import * as agent from "@/modules/agent/agent.seed.ts"
 import * as aiProvider from "@/modules/ai-provider/ai-provider.seed.ts"
+import * as analysis from "@/modules/analysis/analysis.seed.ts"
 import * as conversation from "@/modules/conversation/conversation.seed.ts"
 import * as embed from "@/modules/embed/embed.seed.ts"
 import * as identity from "@/modules/identity/identity.seed.ts"
@@ -25,8 +26,10 @@ export async function seed(): Promise<void> {
 	await roles.seedAgentAccess(agent.SEED_AGENT_IDS)
 	await embed.seed()
 	await mcp.seed()
-	const seededAttempts = await conversation.seed()
-	await usage.seed(seededAttempts)
+	await analysis.clear()
+	const conversations = await conversation.seed()
+	await usage.seed(conversations.attempts)
+	await analysis.seed(conversations.analysisSources)
 }
 
 if (import.meta.main) {

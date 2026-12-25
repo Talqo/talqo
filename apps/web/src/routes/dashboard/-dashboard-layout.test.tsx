@@ -166,6 +166,7 @@ test("lets agent managers open agent pages before any agents exist", async () =>
 		t("nav.dashboard"),
 		t("nav.agents"),
 		t("nav.conversations"),
+		t("nav.analysis"),
 		t("nav.account"),
 	])
 	expect(rendered.host.querySelector("h1")?.textContent).toBe(t("agents.heading"))
@@ -228,6 +229,7 @@ test("shows only the navigation the operator's permissions and agents allow", as
 		t("nav.dashboard"),
 		t("nav.agents"),
 		t("nav.conversations"),
+		t("nav.analysis"),
 		t("nav.team"),
 		t("nav.account"),
 	])
@@ -242,6 +244,7 @@ test("gives an admin every navigation item", async () => {
 		t("nav.dashboard"),
 		t("nav.agents"),
 		t("nav.conversations"),
+		t("nav.analysis"),
 		t("nav.team"),
 		t("nav.aiConfiguration"),
 		t("nav.account"),

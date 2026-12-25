@@ -80,13 +80,12 @@ describe("conversation seed traffic", () => {
 			expect(conversation.revision).toBe(attemptsByConversation.get(conversation.id) ?? 0)
 			expect(conversation.latestCompletedMessageId).not.toBeNull()
 		}
+		const attempts = new Map(rows.attempts.map((row) => [row.id, row]))
 		for (const usage of rows.usages) {
-			const attempt = rows.attempts.find((row) => row.id === usage.generationAttemptId)
+			const attempt = attempts.get(usage.generationAttemptId)
 			expect(attempt).toMatchObject({
 				conversationId: usage.conversationId,
-				usageInputTokens: usage.inputTokens,
-				usageOutputTokens: usage.outputTokens,
-				usageRecordedAt: usage.createdAt,
+				updatedAt: usage.createdAt,
 			})
 		}
 	})
@@ -132,9 +131,7 @@ describe("conversation seed traffic", () => {
 			rows.conversations.every((conversation) => conversation.createdAt.getTime() <= JUST_AFTER_MIDNIGHT.getTime()),
 		).toBe(true)
 		expect(rows.messages.every((message) => message.createdAt.getTime() <= JUST_AFTER_MIDNIGHT.getTime())).toBe(true)
-		expect(rows.attempts.every((attempt) => attempt.usageRecordedAt.getTime() <= JUST_AFTER_MIDNIGHT.getTime())).toBe(
-			true,
-		)
+		expect(rows.usages.every((usage) => usage.createdAt.getTime() <= JUST_AFTER_MIDNIGHT.getTime())).toBe(true)
 	})
 
 	it("includes website and backend tool calls in assistant messages", () => {
@@ -153,11 +150,11 @@ describe("conversation seed transcripts", () => {
 	it("plans stable transcripts whose revisions follow their completed turns", () => {
 		const rows = transcriptRows(NOON.getTime())
 
-		expect(rows.conversations).toHaveLength(8)
-		expect(rows.attempts).toHaveLength(11)
-		expect(rows.messages).toHaveLength(22)
-		expect(rows.usages).toHaveLength(11)
-		expect(rows.conversations.map((conversation) => conversation.revision)).toEqual([2, 1, 1, 0, 0, 0, 0, 3])
+		expect(rows.conversations).toHaveLength(10)
+		expect(rows.attempts).toHaveLength(17)
+		expect(rows.messages).toHaveLength(34)
+		expect(rows.usages).toHaveLength(17)
+		expect(rows.conversations.map((conversation) => conversation.revision)).toEqual([2, 1, 1, 0, 0, 0, 0, 3, 3, 3])
 		expect(rows.conversations.map((conversation) => conversation.latestCompletedMessageId === null)).toEqual([
 			false,
 			false,
@@ -167,6 +164,8 @@ describe("conversation seed transcripts", () => {
 			true,
 			true,
 			false,
+			false,
+			false,
 		])
 		expect(new Set(rows.attempts.map((attempt) => attempt.finalOutcome))).toEqual(
 			new Set(["completed", "blocked", "failed", "interrupted", "cancelled"]),
@@ -175,9 +174,7 @@ describe("conversation seed transcripts", () => {
 			const attempt = rows.attempts.find((row) => row.id === usage.generationAttemptId)
 			expect(attempt).toMatchObject({
 				finalOutcome: usage.outcome,
-				usageInputTokens: usage.inputTokens,
-				usageOutputTokens: usage.outputTokens,
-				usageRecordedAt: usage.createdAt,
+				updatedAt: usage.createdAt,
 			})
 			expect(usage.inputTokens).toBeGreaterThan(0)
 			expect(usage.outputTokens).toBeGreaterThanOrEqual(0)

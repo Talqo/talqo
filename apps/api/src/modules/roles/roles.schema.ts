@@ -110,7 +110,7 @@ export const roleAgentPermission = pgTable(
 		index("role_agent_permission_agent_id_idx").on(table.agentId),
 		check(
 			"role_agent_permission_catalog",
-			sql`${table.permission} in ('stats:read', 'conversations:read', 'agents:read', 'agents:manage', 'agents:delete')`,
+			sql`${table.permission} in ('stats:read', 'conversations:read', 'analysis:run', 'agents:read', 'agents:manage', 'agents:delete')`,
 		),
 	],
 )

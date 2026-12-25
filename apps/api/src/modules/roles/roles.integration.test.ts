@@ -148,6 +148,14 @@ describe("agent-scoped access", () => {
 		expect(await service.listAgentGrantsOfRole(target.id)).toEqual([])
 	})
 
+	it("stores the analysis run permission in the constrained agent catalog", async () => {
+		const { admin, a, role } = await agentAccessFixture()
+		await service.setRoleAgentAccess(admin, role.id, a.id, ["analysis:run", "conversations:read"])
+		expect((await repo.findRoleAgentPermissions(role.id, a.id)).map(({ permission }) => permission).toSorted()).toEqual(
+			["analysis:run", "conversations:read"],
+		)
+	})
+
 	it("keeps grants scoped to existing agents and combines roles additively", async () => {
 		const { admin, a, b, role, operator } = await agentAccessFixture()
 		await service.setRoleAgentAccess(admin, role.id, a.id, ["agents:manage"])

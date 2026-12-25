@@ -9,12 +9,25 @@ import { createOpenAI } from "@ai-sdk/openai"
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible"
 import { APICallError } from "@ai-sdk/provider"
 import { generateText, RetryError } from "ai"
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it, spyOn } from "bun:test"
 
 import type { AiProviderId } from "./ai-provider.registry.ts"
 
 import { createAdmission } from "./ai-provider.admission.ts"
-import { admittedTextModel, isProviderContextLimit, reasoningOptions } from "./ai-provider.inference.ts"
+import {
+	admittedTextModel,
+	isProviderAuthenticationError,
+	isProviderContextLimit,
+	reasoningOptions,
+} from "./ai-provider.inference.ts"
+
+const usage = {
+	attribution: { purpose: "configuration" as const },
+	provider: "test",
+	model: "test",
+	pending: [] as Array<Promise<void>>,
+	recorder: { startUsage: async () => crypto.randomUUID(), finishUsage: async () => {} },
+}
 
 type Transport = (input: string | Request | URL, init?: RequestInit) => Promise<Response>
 function transport(handler: Transport): typeof fetch {
@@ -157,6 +170,20 @@ describe("provider error classification", () => {
 		expect(isProviderContextLimit(new Error("unreachable"))).toBe(false)
 		expect(isProviderContextLimit(null)).toBe(false)
 	})
+	it("recognizes authentication failures without treating transient or malformed responses as authentication errors", () => {
+		const retry = new RetryError({
+			message: "exhausted",
+			reason: "maxRetriesExceeded",
+			errors: [new Error("temporary"), rejection(401, "Invalid credentials")],
+		})
+		expect(isProviderAuthenticationError(rejection(401, "Invalid credentials"))).toBe(true)
+		expect(isProviderAuthenticationError(rejection(403, "Forbidden"))).toBe(true)
+		expect(isProviderAuthenticationError(retry)).toBe(true)
+		expect(isProviderAuthenticationError(new Error("wrapped", { cause: rejection(403, "Forbidden") }))).toBe(true)
+		expect(isProviderAuthenticationError(rejection(429, "Rate limited"))).toBe(false)
+		expect(isProviderAuthenticationError(rejection(400, "Invalid request"))).toBe(false)
+		expect(isProviderAuthenticationError(null)).toBe(false)
+	})
 })
 
 describe("inference admission", () => {
@@ -181,7 +208,12 @@ describe("inference admission", () => {
 				}),
 			}),
 		}
-		await admittedTextModel(model, { admission, connectionId: "connection", signal: controller.signal }).doStream({
+		await admittedTextModel(model, {
+			admission,
+			connectionId: "connection",
+			signal: controller.signal,
+			usage,
+		}).doStream({
 			prompt: [],
 		})
 		controller.abort()
@@ -209,7 +241,7 @@ describe("inference admission", () => {
 				}),
 			}),
 		}
-		const admitted = admittedTextModel(model, { admission, connectionId: "connection", signal })
+		const admitted = admittedTextModel(model, { admission, connectionId: "connection", signal, usage })
 		await expect(admitted.doGenerate({ prompt: [] })).rejects.toThrow("generation rejected")
 		const result = await admitted.doStream({ prompt: [] })
 		await expect(result.stream.getReader().read()).rejects.toThrow("stream failed")
@@ -237,7 +269,12 @@ describe("inference admission", () => {
 				}),
 			})("model")
 		const pending = generateText({
-			model: admittedTextModel(make("retrying"), { admission, connectionId: "connection", signal: controller.signal }),
+			model: admittedTextModel(make("retrying"), {
+				admission,
+				connectionId: "connection",
+				signal: controller.signal,
+				usage,
+			}),
 			prompt: "Hello",
 			maxRetries: 2,
 			abortSignal: controller.signal,
@@ -246,7 +283,7 @@ describe("inference admission", () => {
 		await firstRequest.promise
 		const signal = AbortSignal.timeout(2000)
 		const result = await generateText({
-			model: admittedTextModel(make("interactive"), { admission, connectionId: "connection", signal }),
+			model: admittedTextModel(make("interactive"), { admission, connectionId: "connection", signal, usage }),
 			prompt: "Hello",
 			maxRetries: 2,
 			abortSignal: signal,
@@ -275,7 +312,7 @@ describe("inference admission", () => {
 		const signal = AbortSignal.timeout(2000)
 		await expect(
 			generateText({
-				model: admittedTextModel(model, { admission, connectionId: "connection", signal }),
+				model: admittedTextModel(model, { admission, connectionId: "connection", signal, usage }),
 				prompt: "Hello",
 				maxRetries: 2,
 				abortSignal: signal,
@@ -306,7 +343,7 @@ describe("inference admission", () => {
 			}),
 		}
 		const signal = AbortSignal.timeout(2000)
-		const stream = await admittedTextModel(model, { admission, connectionId: "connection", signal }).doStream({
+		const stream = await admittedTextModel(model, { admission, connectionId: "connection", signal, usage }).doStream({
 			prompt: [],
 		})
 		let admitted = false
@@ -319,6 +356,63 @@ describe("inference admission", () => {
 		await stream.stream.cancel()
 		const release = await pending
 		expect(cancelled).toBe(true)
+		release()
+	})
+
+	it.each(["resolve", "reject"])("awaits a cancelled stream's usage write when it %ss", async (outcome) => {
+		const admission = createAdmission()
+		admission.update("connection", 1)
+		const writing = Promise.withResolvers<void>()
+		const persisted = Promise.withResolvers<void>()
+		const controller = new AbortController()
+		const context = {
+			...usage,
+			pending: [] as Array<Promise<void>>,
+			recorder: {
+				startUsage: async () => "request",
+				finishUsage: async () => {
+					writing.resolve()
+					await persisted.promise
+				},
+			},
+		}
+		const model: LanguageModelV4 = {
+			specificationVersion: "v4",
+			provider: "test",
+			modelId: "test",
+			supportedUrls: {},
+			doGenerate: async () => {
+				throw new Error("Not used")
+			},
+			doStream: async () => ({ stream: new ReadableStream<LanguageModelV4StreamPart>() }),
+		}
+		const result = await admittedTextModel(model, {
+			admission,
+			connectionId: "connection",
+			signal: controller.signal,
+			usage: context,
+		}).doStream({ prompt: [] })
+		const reader = result.stream.getReader()
+		let ended = false
+		const read = reader.read().finally(() => {
+			ended = true
+		})
+		void read.catch(() => undefined)
+		controller.abort()
+		await writing.promise
+		await Promise.resolve()
+		expect(ended).toBe(false)
+		const consoleError = spyOn(console, "error").mockImplementation(() => undefined)
+		try {
+			if (outcome === "reject") persisted.reject(new Error("Database unavailable"))
+			else persisted.resolve()
+			const [settled] = await Promise.allSettled([read])
+			expect(settled).toEqual({ status: "fulfilled", value: { done: true, value: undefined } })
+			expect(consoleError.mock.calls.length > 0).toBe(outcome === "reject")
+		} finally {
+			consoleError.mockRestore()
+		}
+		const release = await admission.acquire("connection", AbortSignal.timeout(1000))
 		release()
 	})
 })
