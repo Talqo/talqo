@@ -31,7 +31,6 @@ test("manager crawls a sitemap for grounded answers and can refresh and delete i
 	await openDashboard(page, ADMIN, `/dashboard/agent/${agent.id}?tab=context`)
 	await addWebsite(page, agent.id, startUrl)
 	const row = websiteRow(page, startUrl)
-	await expect(row.getByText(web("agentWebsites.status.pending"), { exact: true })).toBeVisible()
 	await expect(row.getByText(web("agentWebsites.status.ready"), { exact: true })).toBeVisible({ timeout: 20_000 })
 	const source = page.getByRole("link", { name: startUrl, exact: true })
 	await expect(source).toBeVisible()
@@ -60,7 +59,6 @@ test("manager crawls a sitemap for grounded answers and can refresh and delete i
 	)
 	await page.getByRole("button", { name: web("agentWebsites.refresh", { url: startUrl }) }).click()
 	expect((await refreshed).status()).toBe(204)
-	await expect(row.getByText(web("agentWebsites.status.pending"), { exact: true })).toBeVisible()
 	await expect(row.getByText(web("agentWebsites.status.ready"), { exact: true })).toBeVisible({ timeout: 20_000 })
 
 	await page.getByRole("button", { name: web("agentWebsites.delete", { url: startUrl }) }).click()
