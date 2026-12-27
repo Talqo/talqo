@@ -195,6 +195,49 @@ describe("public conversation routes", () => {
 			await server.stop(true)
 		}
 	})
+	it("buffers a WebMCP replacement sent while a resume is authorizing", async () => {
+		const authorizing = Promise.withResolvers<void>()
+		const authorized = Promise.withResolvers<void>()
+		const { app, calls, release } = routes("late-error", async () => {
+			authorizing.resolve()
+			await authorized.promise
+		})
+		const server = serve(app)
+		type SentFragment = {
+			binding: { names: Map<string, { toolName: string }> }
+			setWebMcpEnabled(enabled: boolean): void
+		}
+		type SentInput = { clientTools?: SentFragment }
+		const pageSession = crypto.randomUUID()
+		try {
+			await startPageTurn(server.url.origin, pageSession)
+			const resumed = connect(server.url.origin, { version: 1, type: "resume", pageSession, credential: CREDENTIAL })
+			await authorizing.promise
+			resumed.socket.send(
+				JSON.stringify({
+					version: 1,
+					type: "webmcp-tools",
+					tools: [{ name: "webmcp_2_checkout", inputSchema: { type: "object" } }],
+				}),
+			)
+			await Bun.sleep(10)
+			authorized.resolve()
+			await resumed.accepted
+			const channel = (calls[0] as SentInput).clientTools
+			if (!channel) throw new Error("Expected a client tool channel")
+			channel.setWebMcpEnabled(true)
+			expect([...channel.binding.names.values()].map((identity) => identity.toolName)).toEqual([
+				"talqo_page",
+				"webmcp_2_checkout",
+			])
+			release()
+			expect(await resumed.closed).toBe(1000)
+		} finally {
+			authorized.resolve()
+			release()
+			await server.stop(true)
+		}
+	})
 	it("cancels a running turn and closes once the turn settles", async () => {
 		const { app, release } = routes("late-error")
 		const server = serve(app)

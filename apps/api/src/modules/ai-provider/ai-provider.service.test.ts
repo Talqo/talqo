@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from "bun:test"
 import { z } from "zod"
 
 import type { ModelDraft } from "./ai-provider.contract.ts"
-import type { ToolEvent } from "./ai-provider.service.ts"
+import type { ToolEvent, ToolIdentity } from "./ai-provider.service.ts"
 import type { StoredConfiguration, StoredConnection } from "./ai-provider.types.ts"
 
 import { ModelDiscoveryError } from "./ai-provider.discovery.ts"
@@ -101,6 +101,12 @@ const connectionInput = {
 }
 const chunk = (value: unknown, reason: string | null) =>
 	`data: ${JSON.stringify({ id: "test", object: "chat.completion.chunk", created: 1, model: "text", choices: [{ index: 0, delta: value, finish_reason: reason }] })}\n\n`
+function toolCallResponse(toolName: string, callId: string): Response {
+	const toolCalls = [{ index: 0, id: callId, type: "function", function: { name: toolName, arguments: "{}" } }]
+	return new Response(chunk({ tool_calls: toolCalls }, "tool_calls") + "data: [DONE]\n\n", {
+		headers: { "content-type": "text/event-stream" },
+	})
+}
 function draft(id: string): ModelDraft {
 	return {
 		text: { connectionId: id, modelId: "text", reasoningEffort: null },
@@ -360,12 +366,7 @@ describe("AI provider service", () => {
 				async fetch(request) {
 					await request.json()
 					calls++
-					const toolCalls = [
-						{ index: 0, id: `call-${calls}`, type: "function", function: { name: toolName, arguments: "{}" } },
-					]
-					return new Response(chunk({ tool_calls: toolCalls }, "tool_calls") + "data: [DONE]\n\n", {
-						headers: { "content-type": "text/event-stream" },
-					})
+					return toolCallResponse(toolName, `call-${calls}`)
 				},
 			})
 			try {
@@ -471,6 +472,48 @@ describe("AI provider service", () => {
 				{ outcome: "completed", toolName: "shop_tool" },
 				{ outcome: "completed", toolName: "checkout_tool" },
 			])
+		} finally {
+			await provider.stop(true)
+		}
+	})
+	it("keeps the website-action step limit after the website tool is replaced by a plain tool", async () => {
+		const websiteLimit = 64
+		let calls = 0
+		const provider = Bun.serve({
+			port: 0,
+			async fetch(request) {
+				const body = (await request.json()) as { tools?: Array<{ function: { name: string } }> }
+				const names = (body.tools ?? []).map((entry) => entry.function.name)
+				calls++
+				const toolName = names.includes("shop_tool") ? "shop_tool" : "lookup_tool"
+				return toolCallResponse(toolName, `call-${calls}`)
+			},
+		})
+		try {
+			const { service } = memoryService()
+			const operation = await toolOperation(service, `${provider.url.origin}/v1`, { timeoutMs: 30_000 })
+			const names = new Map<string, ToolIdentity>([
+				["shop_tool", { source: "client", serverName: "", toolName: "shop_tool", websiteAction: true }],
+			])
+			const tools: ToolSet = {
+				shop_tool: tool({ inputSchema: z.object({}), execute: async () => ({ ok: true }) }),
+			}
+			let refreshes = 0
+			await Array.fromAsync(
+				operation.invoke(new AbortController().signal, {
+					names,
+					tools,
+					refresh: () => {
+						refreshes++
+						if (refreshes !== 2) return
+						names.delete("shop_tool")
+						delete tools.shop_tool
+						names.set("lookup_tool", { source: "client", serverName: "", toolName: "lookup_tool" })
+						tools.lookup_tool = tool({ inputSchema: z.object({}), execute: async () => ({ ok: true }) })
+					},
+				}),
+			)
+			expect(calls).toBe(websiteLimit)
 		} finally {
 			await provider.stop(true)
 		}

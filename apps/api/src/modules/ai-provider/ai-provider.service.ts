@@ -50,7 +50,7 @@ export type ToolEvent =
 			errorText?: string
 			type: "tool-end"
 	  }
-export type ToolBinding = { names: Map<string, ToolIdentity>; tools: ToolSet; refresh?: () => void }
+export type ToolBinding = { names: Map<string, ToolIdentity>; tools: ToolSet; refresh?: () => void | Promise<void> }
 type PrepareTextOperationInput = {
 	maxOutputTokens: number
 	messages: Array<ModelMessage>
@@ -133,22 +133,21 @@ function isWebsiteActionCall(tools: ToolBinding | undefined, toolName: string): 
 	return entry?.source === "client" && (entry.websiteAction === true || entry.toolName === "talqo_page")
 }
 
-function stepLimitReached(
-	tools: ToolBinding | undefined,
-	steps: ReadonlyArray<{ toolCalls: ReadonlyArray<{ toolName: string }> }>,
-): boolean {
-	const usedWebsiteAction = steps.some((step) =>
-		step.toolCalls.some((call) => isWebsiteActionCall(tools, call.toolName)),
-	)
-	return steps.length >= (usedWebsiteAction ? MAX_PAGE_TOOL_STEPS : MAX_TOOL_STEPS)
+function createStepLimiter(tools: ToolBinding | undefined) {
+	let usedWebsiteAction = false
+	return ({ steps }: { steps: ReadonlyArray<{ toolCalls: ReadonlyArray<{ toolName: string }> }> }): boolean => {
+		// Latch while the name is still advertised; a later replacement may retire it.
+		usedWebsiteAction ||= steps.some((step) => step.toolCalls.some((call) => isWebsiteActionCall(tools, call.toolName)))
+		return steps.length >= (usedWebsiteAction ? MAX_PAGE_TOOL_STEPS : MAX_TOOL_STEPS)
+	}
 }
 
 function refreshStep(tools: ToolBinding | undefined) {
 	if (!tools?.refresh) return {}
 	// The SDK re-reads the tools object after this hook. Keep a regression test for replacements.
 	return {
-		prepareStep: () => {
-			tools.refresh?.()
+		prepareStep: async () => {
+			await tools.refresh?.()
 			return { activeTools: Object.keys(tools.tools) }
 		},
 	}
@@ -345,7 +344,7 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 				maxRetries: 2,
 				streamRetries: 0,
 				abortSignal: signal,
-				stopWhen: ({ steps }) => stepLimitReached(tools, steps),
+				stopWhen: createStepLimiter(tools),
 				onError: () => undefined,
 				...(tools && { tools: tools.tools }),
 				...refreshStep(tools),

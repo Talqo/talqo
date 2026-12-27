@@ -143,6 +143,7 @@ export function createConversationRoutes(
 		let pageConnection: ReturnType<typeof createPageConnection> | undefined
 		let socketSender: ((message: string) => void) | undefined
 		let resuming = false
+		let pendingResumeWebMcp: Extract<ClientFrame, { type: "webmcp-tools" }>["tools"] | undefined
 		let resumeCancellationRequested = false
 		let started = false
 		let ownsTurn = false
@@ -331,6 +332,7 @@ export function createConversationRoutes(
 					}
 					pageConnection = connection
 					channel = connection.channel
+					if (pendingResumeWebMcp) channel?.replaceWebMcp(pendingResumeWebMcp)
 				} catch {
 					failFrame(ws)
 				} finally {
@@ -342,6 +344,11 @@ export function createConversationRoutes(
 
 		function replaceWebMcpTools(frame: Extract<ClientFrame, { type: "webmcp-tools" }>, ws: ChatSocket): void {
 			if (cancellation.signal.aborted) return
+			// The resumed channel attaches only after authorization; keep the latest frame until then.
+			if (!channel && resuming) {
+				pendingResumeWebMcp = frame.tools
+				return
+			}
 			try {
 				if (!channel) throw new Error("No client tools")
 				channel.replaceWebMcp(frame.tools)
