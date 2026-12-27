@@ -464,7 +464,10 @@ type TestChatService = Pick<
 	"cancelFromDashboard" | "getDashboardSession" | "sendFromDashboard"
 >
 
-/** CORS does not cover WebSocket handshakes, and same-site pages still send the Lax session cookie, so only the dashboard's own origin may open one. */
+/**
+ * CORS does not cover WebSocket handshakes, and same-site pages still send the Lax session cookie, so only the dashboard's own origin may open one.
+ * Compares hosts only: Talqo serves plain HTTP behind a TLS-terminating proxy, so the request URL says `http:` while the page says `https:`.
+ */
 function isSameOrigin(c: Context): boolean {
 	const origin = c.req.header("origin")
 	if (!origin) return false
