@@ -30,6 +30,7 @@ export function ChatHeader({
 }: ChatHeaderProps) {
 	const { t } = useTranslation()
 	const isDark = scheme === "dark"
+	const themeToggleLabel = isDark ? t("switchToLight") : t("switchToDark")
 
 	return (
 		<header className="tw:flex tw:items-center tw:justify-between tw:border-border tw:border-b tw:bg-primary tw:px-4 tw:py-1 tw:text-primary-foreground">
@@ -51,7 +52,8 @@ export function ChatHeader({
 					<button
 						type="button"
 						onClick={onToggleScheme}
-						aria-label={isDark ? t("switchToLight") : t("switchToDark")}
+						aria-label={themeToggleLabel}
+						title={themeToggleLabel}
 						className={headerControlClasses}
 					>
 						{isDark ? <SunIcon aria-hidden="true" /> : <MoonIcon aria-hidden="true" />}
