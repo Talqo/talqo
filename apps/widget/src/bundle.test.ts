@@ -50,7 +50,13 @@ describe("built embed bundle", () => {
 		expect(fetchSpy).not.toHaveBeenCalled()
 	})
 
-	test("ships px sizing so a host root font-size cannot shrink the widget", () => {
+	test("ships px dimensions so a host root font-size cannot shrink the widget", () => {
+		const chat = readFileSync(new URL("../dist/widget-chat.js", import.meta.url), "utf8")
+		// Panel size (w-80/h-96), text sizes, and the sm breakpoint derive from these values.
+		expect(chat).toContain("--tw-spacing:4px")
+		expect(chat).toContain("--tw-text-xs:12px")
+		expect(chat).toContain("--tw-text-sm:14px")
+		expect(chat).toContain("width>=640px")
 		for (const file of ["widget.js", "widget-chat.js"]) {
 			const code = readFileSync(new URL(`../dist/${file}`, import.meta.url), "utf8")
 			expect(code).not.toMatch(/[0-9.]+rem\b/)
