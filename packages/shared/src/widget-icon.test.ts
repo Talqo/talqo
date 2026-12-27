@@ -27,11 +27,11 @@ describe("isSvgDocument", () => {
 	// The previous all-regex check backtracked exponentially on the first and quadratically on the second.
 	test.each([
 		["leading whitespace", " ".repeat(65_000) + "x"],
-		["trailing comments that each contain a root end", "<svg/>" + "<!-- /> <!---->".repeat(4_000) + "x"],
+		["trailing comments that each contain a root end", "<svg/>" + "<!-- /> <!---->".repeat(4000) + "x"],
 	])("rejects hostile %s in linear time", (_, markup) => {
 		const started = performance.now()
 		expect(isSvgDocument(markup)).toBe(false)
-		expect(performance.now() - started).toBeLessThan(1_000)
+		expect(performance.now() - started).toBeLessThan(1000)
 	})
 })
 
