@@ -13,7 +13,6 @@ type EmbedIconFieldProps = {
 	value: string | null
 }
 
-/** Stages the icon markup in the appearance form; saving the form stores it with the rest. */
 export function EmbedIconField({ canManage, error, onChange, onError, value }: EmbedIconFieldProps) {
 	const { t } = useTranslation()
 	const inputRef = useRef<HTMLInputElement>(null)
@@ -45,7 +44,6 @@ export function EmbedIconField({ canManage, error, onChange, onError, value }: E
 			<p className="text-sm font-medium">{t("embedSetup.icon")}</p>
 			<div className="flex flex-wrap items-center gap-3">
 				<div className="bg-muted flex size-12 shrink-0 items-center justify-center rounded-full border">
-					{/* <img> only: an inlined operator SVG could run script in the dashboard. */}
 					<img
 						src={value ? svgDataUrl(value) : logoUrl}
 						alt={value ? t("embedSetup.iconCustomAlt") : t("embedSetup.iconDefaultAlt")}

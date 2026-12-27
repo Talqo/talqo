@@ -255,7 +255,6 @@ function createChatActions(
 	return { startNewChat, cancel, retry }
 }
 
-// An <img>, never inline markup, so an operator's SVG cannot run script; a broken one falls back to the Talqo mark.
 function LauncherIcon({ icon }: { icon: string | null }) {
 	const [failed, setFailed] = useState<string | null>(null)
 	if (icon && failed !== icon) {

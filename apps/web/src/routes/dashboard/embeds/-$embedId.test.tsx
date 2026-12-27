@@ -127,7 +127,6 @@ async function respond(request: RequestInfo | URL, init?: RequestInit): Promise<
 		updates.push(JSON.parse(body))
 		const failure = updateFailures.shift()
 		if (failure) return failure
-		// Like the API, the saved appearance is whatever was sent, icon included.
 		const sent = JSON.parse(body) as { appearance: Embed["appearance"] }
 		currentEmbed = { ...SAVED_EMBED, appearance: { ...SAVED_EMBED.appearance, icon: sent.appearance.icon } }
 		return json({ embed: currentEmbed })

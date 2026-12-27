@@ -26,7 +26,7 @@ export type WidgetAppearance = {
 	theme: WidgetTheme
 	themeToggle: boolean
 	language: SupportedLanguage
-	/** The operator's launcher icon as SVG markup, or null for the Talqo mark. Rendered only through `<img>`. */
+	/** SVG markup, or null for the Talqo mark. */
 	icon: string | null
 }
 

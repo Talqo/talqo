@@ -38,7 +38,6 @@
 	mask: var(--talqo-loader-logo) center / contain no-repeat;
 }
 
-/* A CSS image, like the React launcher's <img>: operator SVG is never inlined, so it cannot run script. */
 .talqo-widget-loader[data-icon="custom"] .talqo-widget-loader-mark {
 	background: var(--talqo-loader-icon) center / contain no-repeat;
 	-webkit-mask: none;
