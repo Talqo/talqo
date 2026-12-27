@@ -2,7 +2,7 @@ const BYTES_PER_KB = 1024
 export const WIDGET_ICON_MAX_KB = 64
 export const WIDGET_ICON_MAX_BYTES = WIDGET_ICON_MAX_KB * BYTES_PER_KB
 
-const SVG_ROOT = /^<svg[\s/>][\s\S]*(?:\/>|<\/svg>)$/
+const SVG_ROOT = /^<svg(?:\/>|[\s>][\s\S]*(?:\/>|<\/svg>))$/
 const DTD = /<!DOCTYPE|<!ENTITY/i
 const SPACE = /\s/
 // Comments and processing instructions may surround the root element, as may whitespace (`\s` covers the BOM).
@@ -37,9 +37,11 @@ function skipTrailingMisc(markup: string): number {
 		}
 		const pair = MISC.find(([, close]) => markup.endsWith(close, at))
 		if (!pair) return at
-		const searchFrom = at - pair[1].length - pair[0].length
-		const open = searchFrom < 0 ? -1 : markup.lastIndexOf(pair[0], searchFrom)
-		if (open < 0) return at
+		// The construct opens at the first opener after the previous close: instruction data may itself contain `<?`.
+		const closeStart = at - pair[1].length
+		const previousClose = markup.lastIndexOf(pair[1], closeStart - 1)
+		const open = markup.indexOf(pair[0], previousClose < 0 ? 0 : previousClose + pair[1].length)
+		if (open < 0 || open + pair[0].length > closeStart) return at
 		at = open
 	}
 	return at

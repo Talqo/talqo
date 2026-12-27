@@ -9,6 +9,8 @@ describe("isSvgDocument", () => {
 		'<svg viewBox="0 0 1 1"></svg><!-- trailing comment -->',
 		'<svg xmlns="http://www.w3.org/2000/svg"/>',
 		'\uFEFF<?xml version="1.0"?><svg viewBox="0 0 1 1"></svg>',
+		"<svg/>",
+		"<svg/><?foo <?bar ?>",
 	])("accepts %p", (markup) => {
 		expect(isSvgDocument(markup)).toBe(true)
 	})
@@ -24,10 +26,11 @@ describe("isSvgDocument", () => {
 		expect(isSvgDocument(markup)).toBe(false)
 	})
 
-	// The previous all-regex check backtracked exponentially on the first and quadratically on the second.
+	// Each input makes one part of the check walk all of it: the leading scan, the root match, the trailing scan.
 	test.each([
 		["leading whitespace", " ".repeat(65_000) + "x"],
-		["trailing comments that each contain a root end", "<svg/>" + "<!-- /> <!---->".repeat(4000) + "x"],
+		["root ends before trailing comments", "<svg>" + "<!-- /> <!---->".repeat(4000) + "x"],
+		["trailing instructions", "x" + "<??>".repeat(16_000)],
 	])("rejects hostile %s in linear time", (_, markup) => {
 		const started = performance.now()
 		expect(isSvgDocument(markup)).toBe(false)
