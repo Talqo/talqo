@@ -66,6 +66,67 @@ async function within<T>(promise: Promise<T>, milliseconds: number): Promise<T> 
 	}
 }
 
+type AdaptedTool = {
+	name: string
+	displayName: string
+	inputSchema: Record<string, unknown>
+	outputSchema?: Record<string, unknown>
+	outputZod?: z.ZodType
+	description: string
+	declared?: Array<string>
+	inputZod: z.ZodType
+}
+
+function fromJsonSchema(schema: Record<string, unknown>): z.ZodType | undefined {
+	try {
+		return z.fromJSONSchema(schema)
+	} catch {
+		return undefined
+	}
+}
+
+function isEligible(siteTool: WebMcpTool, origin: string | undefined): boolean {
+	if (typeof siteTool?.name !== "string" || !siteTool.name || siteTool.annotations?.debugging) return false
+	if (origin && siteTool.origin) return siteTool.origin === origin
+	return true
+}
+
+function adaptTool(siteTool: WebMcpTool): Omit<AdaptedTool, "name"> | undefined {
+	const inputSchema = isRecord(siteTool.inputSchema) ? siteTool.inputSchema : { type: "object", properties: {} }
+	const inputZod = fromJsonSchema(inputSchema)
+	if (!inputZod) return undefined
+	const base = siteTool.description?.trim() ? siteTool.description : (siteTool.title ?? siteTool.name)
+	return {
+		displayName: Array.from(siteTool.name).slice(0, DISPLAY_NAME_CHARACTERS).join(""),
+		inputSchema,
+		...(isRecord(siteTool.outputSchema) && { outputSchema: siteTool.outputSchema }),
+		outputZod: isRecord(siteTool.outputSchema) ? fromJsonSchema(siteTool.outputSchema) : undefined,
+		description: Array.from(`${siteTool.name}: ${base}`).slice(0, DESCRIPTION_CHARACTERS).join(""),
+		declared: isRecord(inputSchema.properties) ? Object.keys(inputSchema.properties) : undefined,
+		inputZod,
+	}
+}
+
+function executePayload(args: unknown, declared: Array<string> | undefined): Record<string, unknown> {
+	const record = isRecord(args) ? args : {}
+	if (!declared) return record
+	return Object.fromEntries(declared.filter((key) => key in record).map((key) => [key, record[key]]))
+}
+
+function buildTool(ctx: WebMcpModelContext, siteTool: WebMcpTool, adapted: AdaptedTool): ToolSet[string] {
+	return tool({
+		description: adapted.description,
+		inputSchema: adapted.inputZod,
+		...(adapted.outputZod && { outputSchema: adapted.outputZod }),
+		execute: async (args: unknown, { abortSignal }: { abortSignal?: AbortSignal }) => {
+			const result = await ctx.executeTool(siteTool, executePayload(args, adapted.declared), {
+				signal: abortSignal,
+			})
+			return parseResult(result)
+		},
+	})
+}
+
 function parseResult(result: unknown): unknown {
 	if (result === null || result === undefined) throw new Error("Website tool unavailable")
 	if (typeof result !== "string") return result
@@ -104,72 +165,36 @@ export function createWebMcpTools(options: { reservedNames?: Iterable<string> } 
 			if (!reserved.has(candidate) && !taken.has(candidate)) return candidate
 		}
 	}
-	async function discoverOnce(): Promise<void> {
-		if (!context) return
-		const tools = await within(
-			Promise.resolve().then(() => context.getTools()),
-			DISCOVERY_TIMEOUT_MS,
-		)
-		if (disposed || !active) return
-		const origin = typeof location !== "undefined" ? location.origin : undefined
+	function collectTools(ctx: WebMcpModelContext, tools: Array<WebMcpTool>, origin: string | undefined) {
 		const taken = new Set<string>()
 		const definitions: ToolSet = {}
-		const originals = new Map<
-			string,
-			{ displayName: string; inputSchema: Record<string, unknown>; outputSchema?: Record<string, unknown> }
-		>()
+		const originals = new Map<string, AdaptedTool>()
 		let skipped = 0
-		for (const siteTool of Array.isArray(tools) ? tools : []) {
+		for (const siteTool of tools) {
 			if (Object.keys(definitions).length >= WEBMCP_TOOL_LIMIT) break
-			if (typeof siteTool?.name !== "string" || !siteTool.name || siteTool.annotations?.debugging) {
+			const adapted = adaptSiteTool(siteTool, origin, taken)
+			if (!adapted) {
 				skipped++
 				continue
 			}
-			if (origin && siteTool.origin && siteTool.origin !== origin) {
-				skipped++
-				continue
-			}
-			const inputSchema = isRecord(siteTool.inputSchema) ? siteTool.inputSchema : { type: "object", properties: {} }
-			let inputZod: z.ZodType
-			try {
-				inputZod = z.fromJSONSchema(inputSchema)
-			} catch {
-				skipped++
-				continue
-			}
-			let outputZod: z.ZodType | undefined
-			if (isRecord(siteTool.outputSchema)) {
-				try {
-					outputZod = z.fromJSONSchema(siteTool.outputSchema)
-				} catch {
-					outputZod = undefined
-				}
-			}
-			const declared = isRecord(inputSchema.properties) ? Object.keys(inputSchema.properties) : undefined
-			const name = uniqueName(siteTool.name, taken)
-			taken.add(name)
-			const base = siteTool.description?.trim() ? siteTool.description : (siteTool.title ?? siteTool.name)
-			const description = Array.from(`${siteTool.name}: ${base}`).slice(0, DESCRIPTION_CHARACTERS).join("")
-			definitions[name] = tool({
-				description,
-				inputSchema: inputZod,
-				...(outputZod && { outputSchema: outputZod }),
-				execute: async (args: unknown, { abortSignal }: { abortSignal?: AbortSignal }) => {
-					const record = isRecord(args) ? args : {}
-					const payload = declared
-						? Object.fromEntries(declared.filter((key) => key in record).map((key) => [key, record[key]]))
-						: record
-					const result = await context.executeTool(siteTool, payload, { signal: abortSignal })
-					return parseResult(result)
-				},
-			})
-			originals.set(name, {
-				displayName: Array.from(siteTool.name).slice(0, DISPLAY_NAME_CHARACTERS).join(""),
-				inputSchema,
-				...(isRecord(siteTool.outputSchema) && { outputSchema: siteTool.outputSchema }),
-			})
+			definitions[adapted.name] = buildTool(ctx, siteTool, adapted)
+			originals.set(adapted.name, adapted)
 		}
-		if (skipped) console.warn(`TalqoSDK: ignored ${skipped} unsupported WebMCP tool(s)`)
+		return { definitions, originals, skipped }
+	}
+	function adaptSiteTool(
+		siteTool: WebMcpTool,
+		origin: string | undefined,
+		taken: Set<string>,
+	): AdaptedTool | undefined {
+		if (!isEligible(siteTool, origin)) return undefined
+		const adapted = adaptTool(siteTool)
+		if (!adapted) return undefined
+		const name = uniqueName(siteTool.name, taken)
+		taken.add(name)
+		return { ...adapted, name }
+	}
+	async function publishSnapshot(definitions: ToolSet, originals: Map<string, AdaptedTool>): Promise<void> {
 		const registry = captureClientTools(definitions, WEBMCP_TOOL_LIMIT)
 		const manifest: WebMcpToolManifest = (await registry.manifest()).map((definition) => {
 			const original = originals.get(definition.name)
@@ -185,6 +210,18 @@ export function createWebMcpTools(options: { reservedNames?: Iterable<string> } 
 		if (JSON.stringify(manifest) === JSON.stringify(snapshot.manifest)) return
 		snapshot = { manifest, registry, previous: { manifest: snapshot.manifest, registry: snapshot.registry } }
 		for (const listener of listeners) listener(manifest)
+	}
+	async function discoverOnce(): Promise<void> {
+		if (!context) return
+		const tools = await within(
+			Promise.resolve().then(() => context.getTools()),
+			DISCOVERY_TIMEOUT_MS,
+		)
+		if (disposed || !active) return
+		const origin = typeof location !== "undefined" ? location.origin : undefined
+		const { definitions, originals, skipped } = collectTools(context, Array.isArray(tools) ? tools : [], origin)
+		if (skipped) console.warn(`TalqoSDK: ignored ${skipped} unsupported WebMCP tool(s)`)
+		await publishSnapshot(definitions, originals)
 	}
 	function refresh(): Promise<void> {
 		if (!active || disposed || !context) return Promise.resolve()

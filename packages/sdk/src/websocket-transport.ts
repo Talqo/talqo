@@ -140,14 +140,16 @@ export function createWebSocketChatTransport(
 			function isAdvertised(name: string): boolean {
 				return fixedNames.has(name) || webMcpNames.has(name)
 			}
-			if (webMcpActive) {
-				unsubscribeWebMcp = webMcpTools.subscribe((replacement) => {
+			function subscribeWebMcpReplacements(): void {
+				if (!webMcpActive) return
+				unsubscribeWebMcp = webMcpTools?.subscribe((replacement) => {
 					currentWebMcpManifest = replacement
 					webMcpNames = new Set(replacement.map((definition) => definition.name))
 					if (started && ws.readyState === WebSocket.OPEN && !toolController.signal.aborted)
 						ws.send(JSON.stringify({ version: 1, type: "webmcp-tools", tools: replacement }))
 				})
 			}
+			subscribeWebMcpReplacements()
 			const storageKey = pageContinuationKey(input.apiUrl, input.embedToken)
 			const toolController = new AbortController()
 			const listeners = new AbortController()

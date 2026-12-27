@@ -309,31 +309,44 @@ function completedToolPart(
 			}
 }
 
-function syncClientTools(
-	tools: aiProvider.ToolBinding,
-	clientTools: ClientToolChannel,
-	publicMessages: Array<ModelMessage>,
-): void {
+function dropStaleClientTools(tools: aiProvider.ToolBinding, clientTools: ClientToolChannel): void {
 	for (const [name, identity] of tools.names) {
 		if (identity.source !== "client" || clientTools.binding.names.has(name)) continue
 		tools.names.delete(name)
 		delete tools.tools[name]
 	}
-	for (const [name, identity] of clientTools.binding.names) {
-		if (tools.names.get(name)?.source === "mcp") continue
-		tools.names.set(name, identity)
-		const definition = clientTools.binding.tools[name]
-		if (!definition?.execute) throw new Error("Client tool definition missing")
-		const execute = definition.execute
-		// Browser tools receive the public transcript, not the enriched provider prompt.
-		tools.tools[name] = {
-			...definition,
-			execute: async (toolInput, options): Promise<unknown> => {
-				const output: unknown = await execute(toolInput, { ...options, messages: publicMessages })
-				return output
-			},
-		}
+}
+
+function addClientTool(
+	tools: aiProvider.ToolBinding,
+	clientTools: ClientToolChannel,
+	publicMessages: Array<ModelMessage>,
+	name: string,
+	identity: aiProvider.ToolIdentity,
+): void {
+	if (tools.names.get(name)?.source === "mcp") return
+	tools.names.set(name, identity)
+	const definition = clientTools.binding.tools[name]
+	if (!definition?.execute) throw new Error("Client tool definition missing")
+	const execute = definition.execute
+	// Browser tools receive the public transcript, not the enriched provider prompt.
+	tools.tools[name] = {
+		...definition,
+		execute: async (toolInput, options): Promise<unknown> => {
+			const output: unknown = await execute(toolInput, { ...options, messages: publicMessages })
+			return output
+		},
 	}
+}
+
+function syncClientTools(
+	tools: aiProvider.ToolBinding,
+	clientTools: ClientToolChannel,
+	publicMessages: Array<ModelMessage>,
+): void {
+	dropStaleClientTools(tools, clientTools)
+	for (const [name, identity] of clientTools.binding.names)
+		addClientTool(tools, clientTools, publicMessages, name, identity)
 }
 
 async function createGenerationTools(input: {

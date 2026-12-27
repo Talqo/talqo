@@ -305,22 +305,27 @@ export function createConversationRoutes(
 			const send = (message: string) => ws.send(message)
 			socketSender = send
 			clearTimeout(deadline)
+			async function prepareResume(conn: NonNullable<typeof connection>): Promise<boolean> {
+				await activeService().authorizePageResume(frame.credential, embedToken)
+				if (frame.webMcpTools) conn.channel?.replaceWebMcp(frame.webMcpTools)
+				if (resumeCancellationRequested) conn.cancel()
+				return !(closed || terminal)
+			}
+			function attachResumedSocket(conn: NonNullable<typeof connection>): boolean {
+				return conn.attach(
+					send,
+					() => {
+						terminal = true
+						completion.resolve()
+						ws.close(SOCKET_NORMAL_CLOSE)
+					},
+					() => ws.close(SOCKET_NORMAL_CLOSE),
+				)
+			}
 			void (async () => {
 				try {
-					await activeService().authorizePageResume(frame.credential, embedToken)
-					if (frame.webMcpTools) connection.channel?.replaceWebMcp(frame.webMcpTools)
-					if (resumeCancellationRequested) connection.cancel()
-					if (closed || terminal) return
-					const attached = connection.attach(
-						send,
-						() => {
-							terminal = true
-							completion.resolve()
-							ws.close(SOCKET_NORMAL_CLOSE)
-						},
-						() => ws.close(SOCKET_NORMAL_CLOSE),
-					)
-					if (!attached) {
+					if (!(await prepareResume(connection))) return
+					if (!attachResumedSocket(connection)) {
 						failFrame(ws)
 						return
 					}

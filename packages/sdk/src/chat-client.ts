@@ -632,6 +632,15 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		return true
 	}
 
+	function activateWebMcp(wantsPageTool: boolean, enabled: boolean | undefined): void {
+		if (wantsPageTool && !pageStorageUnavailable && enabled === true) webMcpActive = webMcp.activate()
+	}
+
+	function resumeOrRecoverSession(): void {
+		if (resumePageTurn()) return
+		if (activeGenerationId !== undefined || pendingMessage !== undefined) beginSessionRecoveryPolling()
+	}
+
 	async function loadInitialState(controller: AbortController): Promise<void> {
 		const [loadedConfiguration, serialized] = await Promise.all([
 			transport.loadConfiguration(context(controller.signal)),
@@ -642,12 +651,10 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		pageStorageUnavailable = wantsPageTool && !canStorePageContinuation()
 		if (loadedConfiguration.isAvailable) await restoreStoredSession(serialized, controller.signal)
 		if (wantsPageTool) installPageTool(loadedConfiguration)
-		if (wantsPageTool && !pageStorageUnavailable && loadedConfiguration.webmcp?.enabled === true)
-			webMcpActive = webMcp.activate()
+		activateWebMcp(wantsPageTool, loadedConfiguration.webmcp?.enabled)
 		initialization = "ready"
 		publish()
-		if (resumePageTurn()) return
-		if (activeGenerationId !== undefined || pendingMessage !== undefined) beginSessionRecoveryPolling()
+		resumeOrRecoverSession()
 	}
 
 	async function initialize(): Promise<void> {
@@ -707,6 +714,15 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		return continuation?.pageSession ?? newPageSession()
 	}
 
+	function pendingFor(text: string, requestId: string, continuation?: PageContinuation): ChatStorageRecord["pending"] {
+		if (continuation) return pendingMessage
+		return {
+			requestId,
+			text,
+			...((tools.size > 0 || webMcpActive) && { clientTools: true }),
+		}
+	}
+
 	function beginSend(text: string, continuation?: PageContinuation): SendState {
 		const newSession = credential === undefined
 		credential ??= randomUUID()
@@ -714,12 +730,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		const requestId = continuation?.requestId ?? randomUUID()
 		const pageSession = pageSessionFor(continuation)
 		const controller = new AbortController()
-		if (!continuation)
-			pendingMessage = {
-				requestId,
-				text,
-				...((tools.size > 0 || webMcpActive) && { clientTools: true }),
-			}
+		pendingMessage = pendingFor(text, requestId, continuation)
 		generation = "sending"
 		const record: ChatStorageRecord = {
 			version: CHAT_STORAGE_VERSION,
@@ -892,6 +903,21 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		}
 	}
 
+	function appendUserMessage(state: SendState, text: string, continuation?: PageContinuation): void {
+		if (continuation) return
+		messages = [
+			...messages,
+			{
+				id: state.localUserId,
+				role: "user",
+				text,
+				parts: [{ type: "text", text }],
+				createdAt: now().toISOString(),
+				outcome: "pending",
+			},
+		]
+	}
+
 	async function sendText(text: string, continuation?: PageContinuation): Promise<void> {
 		requireReadyToSend()
 		requireIdleSend()
@@ -902,18 +928,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 			const manifest = await tools.manifest()
 			const webMcpManifest = webMcpActive ? await webMcp.manifest() : undefined
 			state.send.controller.signal.throwIfAborted()
-			if (!continuation)
-				messages = [
-					...messages,
-					{
-						id: state.localUserId,
-						role: "user",
-						text,
-						parts: [{ type: "text", text }],
-						createdAt: now().toISOString(),
-						outcome: "pending",
-					},
-				]
+			appendUserMessage(state, text, continuation)
 			error = undefined
 			publish()
 			state.send.dispatched = true
