@@ -110,7 +110,7 @@ export function createOAuthProvider(context: {
 				oauthTokens: null,
 			})
 		},
-		isClientInformationDynamicallyRegistered: () => row.oauthClientInfo !== null,
+		isClientInformationDynamicallyRegistered: () => hasStoredClientInformation(row),
 		async redirectToAuthorization(authorizationUrl: URL) {
 			if (context.mode === "interactive" && context.captured) {
 				context.captured.authorizationUrl = authorizationUrl

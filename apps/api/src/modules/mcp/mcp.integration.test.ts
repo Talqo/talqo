@@ -598,6 +598,7 @@ function createOAuthFixture() {
 		expectedClientId: "dynamic-client",
 		expectedSecret: "dynamic-secret",
 		lastResource: "",
+		omitChallengeSupport: false,
 		omitIss: false,
 		pending: undefined as { challenge: string; clientId: string; redirectUri: string; resource: string } | undefined,
 		refreshCalls: 0,
@@ -617,7 +618,7 @@ function createOAuthFixture() {
 				return Response.json({
 					authorization_endpoint: `${asOrigin()}/authorize`,
 					authorization_response_iss_parameter_supported: true,
-					code_challenge_methods_supported: ["S256"],
+					code_challenge_methods_supported: state.omitChallengeSupport ? [] : ["S256"],
 					grant_types_supported: ["authorization_code", "refresh_token"],
 					issuer: asOrigin(),
 					registration_endpoint: `${asOrigin()}/register`,
@@ -919,6 +920,37 @@ describe("oauth connections", () => {
 				.from(mcpServer)
 				.where(eq(mcpServer.id, created.id))
 			expect(after?.pending).toBeNull()
+		} finally {
+			await fixture.stop()
+		}
+	})
+
+	it("clears the registered client when authorization cannot start", async () => {
+		const fixture = createOAuthFixture()
+		try {
+			const agentId = await createAgent()
+			const { cookie, sessionTokenHash, userId } = await oauthSession()
+			const created = await service.createServer(agentId, {
+				authMode: "oauth",
+				name: "Broken provider tools",
+				transport: "http",
+				url: fixture.mcpUrl(),
+			})
+			fixture.state.omitChallengeSupport = true
+			await expect(
+				service.startOAuthAuthorization(agentId, created.id, {
+					fallbackOrigin: "http://localhost",
+					sessionTokenHash,
+					userId,
+				}),
+			).rejects.toThrow("could not be started")
+			expect(fixture.state.registerCalls).toBe(1)
+			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "not_connected" })
+
+			fixture.state.omitChallengeSupport = false
+			const retry = await authorizeViaHttp(agentId, created.id, cookie)
+			expect(retry.response.status).toBe(200)
+			expect(fixture.state.registerCalls).toBe(2)
 		} finally {
 			await fixture.stop()
 		}

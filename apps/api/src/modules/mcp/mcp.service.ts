@@ -97,7 +97,7 @@ function secretNames(map: Record<string, unknown> | null): Array<McpSecretName> 
 function oauthStatusOf(row: McpServerRow): McpOauthStatus | null {
 	if (row.authMode !== "oauth") return null
 	if (row.oauthTokens !== null) return "connected"
-	return row.oauthClientInfo !== null ? "reconnect_required" : "not_connected"
+	return hasStoredClientInformation(row) ? "reconnect_required" : "not_connected"
 }
 
 function toView(row: McpServerRow): McpServerView {
@@ -350,9 +350,10 @@ export async function startOAuthAuthorization(
 		state,
 		userId: input.userId,
 	}
-	await repo.updateOAuth(serverId, existing.oauthConfigGeneration, {
+	const stored = await repo.updateOAuth(serverId, existing.oauthConfigGeneration, {
 		oauthPending: vault.encrypt(pending, { purpose: "oauth-pending", serverId }),
 	})
+	if (!stored) throw new McpOAuthError("Connection changed; reload and retry")
 	const captured: { authorizationUrl?: URL } = {}
 	const provider = createOAuthProvider({
 		captured,
@@ -365,7 +366,15 @@ export async function startOAuthAuthorization(
 	})
 	await discoverTools(existing, { authProviderFor: () => provider, vault })
 	if (!captured.authorizationUrl) {
-		await repo.updateOAuth(serverId, existing.oauthConfigGeneration, { oauthPending: null })
+		// A start that never reached authorization must not read as reconnect-required;
+		// a connected account keeps its registered client.
+		const fresh = await repo.find(serverId)
+		const patch: Partial<McpServerRow> = { oauthPending: null }
+		if (fresh?.oauthTokens === null) {
+			patch.oauthClientInfo = null
+			patch.oauthServerInfo = null
+		}
+		await repo.updateOAuth(serverId, existing.oauthConfigGeneration, patch)
 		throw new McpOAuthError("Account connection could not be started. Check the connection and try again")
 	}
 	return { authorizationServerHost: captured.authorizationUrl.host, authorizationUrl: captured.authorizationUrl.href }

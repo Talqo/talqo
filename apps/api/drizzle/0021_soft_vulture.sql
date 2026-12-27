@@ -12,10 +12,10 @@ ALTER TABLE "mcp_server" ADD CONSTRAINT "mcp_server_auth_fields_check" CHECK ((
 				) OR (
 					"mcp_server"."auth_mode" IS NOT DISTINCT FROM 'headers' AND "mcp_server"."headers" IS NOT NULL
 				) OR (
-					"mcp_server"."auth_mode" IS NOT DISTINCT FROM 'oauth' AND "mcp_server"."headers" IS NULL
+					"mcp_server"."auth_mode"::text IS NOT DISTINCT FROM 'oauth' AND "mcp_server"."headers" IS NULL
 				)
 			) AND (
-				"mcp_server"."auth_mode" IS NOT DISTINCT FROM 'oauth'
+				"mcp_server"."auth_mode"::text IS NOT DISTINCT FROM 'oauth'
 				OR (
 					"mcp_server"."oauth_client_info" IS NULL
 					AND "mcp_server"."oauth_tokens" IS NULL AND "mcp_server"."oauth_server_info" IS NULL

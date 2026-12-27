@@ -285,6 +285,14 @@ describe("ConnectionCard", () => {
 		expect(queryButton(t("mcp.hideTools"))).toBeDefined()
 	})
 
+	test("hides OAuth account controls from readers", async () => {
+		await renderCard(server({ authMode: "oauth", oauthStatus: "not_connected" }), false)
+		expect(card().textContent).not.toContain(t("mcp.oauthConnectAccount"))
+
+		await renderCard(server({ authMode: "oauth", oauthStatus: "connected" }), false)
+		expect(card().textContent).not.toContain(t("mcp.oauthDisconnectAccount"))
+	})
+
 	test("prefers the stdio deployment notice over an unreachable alert and disables its tools", async () => {
 		await renderCard(
 			server({
