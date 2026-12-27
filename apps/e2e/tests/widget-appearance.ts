@@ -18,4 +18,5 @@ export const WIDGET_APPEARANCE = {
 	theme: "light",
 	themeToggle: false,
 	language: "en",
+	icon: null,
 }
