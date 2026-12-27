@@ -1,5 +1,6 @@
+const BYTES_PER_KB = 1024
 export const WIDGET_ICON_MAX_KB = 64
-export const WIDGET_ICON_MAX_BYTES = WIDGET_ICON_MAX_KB * 1024
+export const WIDGET_ICON_MAX_BYTES = WIDGET_ICON_MAX_KB * BYTES_PER_KB
 
 // Comments, processing instructions and whitespace may surround the root element.
 const MISC = String.raw`(?:﻿|\s+|<\?[\s\S]*?\?>|<!--[\s\S]*?-->)*`
