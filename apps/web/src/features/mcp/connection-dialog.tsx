@@ -329,10 +329,9 @@ function HttpAuthFields({
 function OAuthNote() {
 	const { t } = useTranslation()
 	return (
-		<div className="space-y-3">
-			<p className="text-muted-foreground text-sm">{t("mcp.oauthDescription")}</p>
-			<p className="text-muted-foreground text-sm">{t("mcp.oauthVisitorsNote")}</p>
-		</div>
+		<p className="text-muted-foreground text-sm">
+			{t("mcp.oauthDescription")} {t("mcp.oauthVisitorsNote")}
+		</p>
 	)
 }
 
