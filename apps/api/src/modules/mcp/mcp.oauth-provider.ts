@@ -40,6 +40,29 @@ function clientInformationOf(vault: Vault, row: McpServerRow): OAuthClientInform
 	return decryptFrom<OAuthClientInformation>(vault, row, row.oauthClientInfo, "oauth-client-info")
 }
 
+async function clearStoredClient(row: McpServerRow, generation: number, scope: string): Promise<void> {
+	await repo.updateOAuth(row.id, generation, {
+		oauthClientInfo: null,
+		oauthServerInfo: scope === "all" ? null : row.oauthServerInfo,
+		oauthTokens: null,
+	})
+}
+
+/** A racing refresh already rotated the tokens; keep the newer ones. */
+async function clearStoredTokens(
+	vault: Vault,
+	row: McpServerRow,
+	generation: number,
+	failedTokens: OAuthTokens | undefined,
+): Promise<void> {
+	const stored = decryptFrom<OAuthTokens>(vault, row, row.oauthTokens, "oauth-tokens")
+	const rotated =
+		stored &&
+		failedTokens &&
+		(stored.access_token !== failedTokens.access_token || stored.refresh_token !== failedTokens.refresh_token)
+	if (!rotated) await repo.updateOAuth(row.id, generation, { oauthTokens: null })
+}
+
 /**
  * Bridges the SDK OAuth flow to the stored connection row. The configuration
  * generation captured here stops late writes after an edit or disconnect.
@@ -92,23 +115,10 @@ export function createOAuthProvider(context: {
 			const fresh = await repo.find(row.id)
 			if (fresh?.oauthConfigGeneration !== generation) return
 			if (scope === "tokens") {
-				const stored = decryptFrom<OAuthTokens>(vault, fresh, fresh.oauthTokens, "oauth-tokens")
-				const current = invalidateContext?.tokens
-				// A racing refresh already rotated the tokens; keep the newer ones.
-				if (
-					stored &&
-					current &&
-					(stored.access_token !== current.access_token || stored.refresh_token !== current.refresh_token)
-				)
-					return
-				await repo.updateOAuth(row.id, generation, { oauthTokens: null })
+				await clearStoredTokens(vault, fresh, generation, invalidateContext?.tokens)
 				return
 			}
-			await repo.updateOAuth(row.id, generation, {
-				oauthClientInfo: null,
-				oauthServerInfo: scope === "all" ? null : fresh.oauthServerInfo,
-				oauthTokens: null,
-			})
+			await clearStoredClient(fresh, generation, scope)
 		},
 		isClientInformationDynamicallyRegistered: () => hasStoredClientInformation(row),
 		async redirectToAuthorization(authorizationUrl: URL) {

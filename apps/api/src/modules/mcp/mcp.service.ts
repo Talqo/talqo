@@ -309,23 +309,20 @@ export async function setServerDisabled(
 	return toView((await repo.update(serverId, { isDisabled })) ?? row)
 }
 
-function validatedOrigin(originHeader: string | undefined, fallbackOrigin: string): string {
-	let origin = fallbackOrigin
-	if (originHeader) {
-		try {
-			const url = new URL(originHeader)
-			if (
-				(url.protocol === "http:" || url.protocol === "https:") &&
-				!url.username &&
-				!url.password &&
-				url.origin === originHeader
-			)
-				origin = url.origin
-		} catch {
-			// Fall back to the request origin.
-		}
+/** A clean http(s) origin only: origin equality rules out credentials and paths. */
+function cleanOrigin(originHeader: string | undefined): string | undefined {
+	if (!originHeader) return undefined
+	try {
+		const url = new URL(originHeader)
+		if ((url.protocol === "http:" || url.protocol === "https:") && url.origin === originHeader) return url.origin
+	} catch {
+		// Fall back to the request origin.
 	}
-	const url = new URL(origin)
+	return undefined
+}
+
+function validatedOrigin(originHeader: string | undefined, fallbackOrigin: string): string {
+	const url = new URL(cleanOrigin(originHeader) ?? fallbackOrigin)
 	if (env.NODE_ENV === "production" && url.protocol !== "https:")
 		throw new McpOAuthError("Account connection requires HTTPS")
 	return url.origin
@@ -380,50 +377,60 @@ export async function startOAuthAuthorization(
 	return { authorizationServerHost: captured.authorizationUrl.host, authorizationUrl: captured.authorizationUrl.href }
 }
 
-export async function handleOAuthCallback(
-	agentId: string,
-	serverId: string,
-	input: {
-		code?: string
-		error?: string
-		iss?: string
-		sessionTokenHash: string
-		state?: string
-		userId: string
-	},
+type OAuthCallbackInput = {
+	code?: string
+	error?: string
+	iss?: string
+	sessionTokenHash: string
+	state?: string
+	userId: string
+}
+
+function attemptMatches(pending: McpOAuthPending, input: OAuthCallbackInput): boolean {
+	return (
+		input.state === pending.state &&
+		pending.userId === input.userId &&
+		pending.sessionTokenHash === input.sessionTokenHash
+	)
+}
+
+/** Claim the attempt by bumping the generation: a concurrent callback then fails its own claim. */
+async function claimOAuthAttempt(serverId: string, generation: number): Promise<McpServerRow | undefined> {
+	return repo.updateOAuth(serverId, generation, { oauthConfigGeneration: generation + 1, oauthPending: null })
+}
+
+/**
+ * A consumed attempt that does not connect clears the registered client, so the
+ * derived status returns to not_connected; the next attempt registers again.
+ */
+async function forgetStoredClient(serverId: string, generation: number): Promise<void> {
+	const fresh = await repo.find(serverId)
+	if (fresh?.oauthConfigGeneration === generation && fresh.oauthTokens === null)
+		await repo.updateOAuth(serverId, generation, { oauthClientInfo: null, oauthServerInfo: null })
+}
+
+function connectableAttempt(
+	row: McpServerRow,
+	pending: McpOAuthPending,
+	input: OAuthCallbackInput,
+): { code: string; serverUrl: string } | undefined {
+	if (
+		Date.parse(pending.expiresAt) <= Date.now() ||
+		input.error !== undefined ||
+		!input.code ||
+		row.authMode !== "oauth" ||
+		!row.url
+	)
+		return undefined
+	return { code: input.code, serverUrl: row.url }
+}
+
+async function exchangeOAuthCode(
+	claimed: McpServerRow,
+	pending: McpOAuthPending,
+	attempt: { code: string; serverUrl: string },
+	input: OAuthCallbackInput,
 ): Promise<void> {
-	const row = await repo.find(serverId)
-	if (row?.agentId !== agentId) return
-	const pending = oauthPendingOf(vault, row)
-	if (!pending) return
-	if (input.state !== pending.state) return
-	if (pending.userId !== input.userId || pending.sessionTokenHash !== input.sessionTokenHash) return
-	// Claim the attempt by bumping the generation: a concurrent callback then fails its own claim.
-	const generation = row.oauthConfigGeneration
-	const claimed = await repo.updateOAuth(serverId, generation, {
-		oauthConfigGeneration: generation + 1,
-		oauthPending: null,
-	})
-	if (!claimed) return
-	// A consumed attempt that does not connect clears the registered client, so the
-	// derived status returns to not_connected; the next attempt registers again.
-	const forgetStoredClient = async () => {
-		const fresh = await repo.find(serverId)
-		if (fresh?.oauthConfigGeneration === generation + 1 && fresh.oauthTokens === null)
-			await repo.updateOAuth(serverId, generation + 1, { oauthClientInfo: null, oauthServerInfo: null })
-	}
-	if (Date.parse(pending.expiresAt) <= Date.now()) {
-		await forgetStoredClient()
-		return
-	}
-	if (input.error !== undefined) {
-		await forgetStoredClient()
-		return
-	}
-	if (!input.code || row.authMode !== "oauth" || !row.url) {
-		await forgetStoredClient()
-		return
-	}
 	try {
 		const provider = createOAuthProvider({
 			mode: "callback",
@@ -434,23 +441,38 @@ export async function handleOAuthCallback(
 			vault,
 		})
 		await auth(provider, {
-			authorizationCode: input.code,
+			authorizationCode: attempt.code,
 			callbackIssuer: input.iss,
 			callbackState: input.state,
 			fetchFn: oauthFetch,
-			serverUrl: row.url,
+			serverUrl: attempt.serverUrl,
 		})
-		const fresh = await repo.find(serverId)
-		if (fresh?.oauthConfigGeneration !== generation + 1) return
+		const fresh = await repo.find(claimed.id)
+		if (fresh?.oauthConfigGeneration !== claimed.oauthConfigGeneration) return
 		await withDiscoveredTools(fresh, () => {})
 	} catch (error) {
 		console.error("mcp.oauth.callback_failed", {
 			category: error instanceof Error ? error.name : "unknown",
 			operation: "callback",
-			serverId,
+			serverId: claimed.id,
 		})
-		await forgetStoredClient()
+		await forgetStoredClient(claimed.id, claimed.oauthConfigGeneration)
 	}
+}
+
+export async function handleOAuthCallback(agentId: string, serverId: string, input: OAuthCallbackInput): Promise<void> {
+	const row = await repo.find(serverId)
+	if (row?.agentId !== agentId) return
+	const pending = oauthPendingOf(vault, row)
+	if (!pending || !attemptMatches(pending, input)) return
+	const claimed = await claimOAuthAttempt(serverId, row.oauthConfigGeneration)
+	if (!claimed) return
+	const attempt = connectableAttempt(claimed, pending, input)
+	if (!attempt) {
+		await forgetStoredClient(serverId, claimed.oauthConfigGeneration)
+		return
+	}
+	await exchangeOAuthCode(claimed, pending, attempt, input)
 }
 
 export async function disconnectOAuth(agentId: string, serverId: string): Promise<McpServerView> {

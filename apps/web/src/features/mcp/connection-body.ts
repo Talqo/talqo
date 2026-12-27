@@ -102,7 +102,6 @@ function secretFields(
 function serverOf(draft: ConnectionDraft, stored?: StoredSecrets) {
 	if (draft.transport === "http") {
 		const base = { transport: "http" as const, url: draft.url.trim(), authMode: draft.authMode }
-		if (draft.authMode === "oauth") return base
 		if (draft.authMode !== "headers") return base
 		return { ...base, ...secretFields(draft.headers, stored?.headers ?? [], "headers", "deleteHeaders") }
 	}

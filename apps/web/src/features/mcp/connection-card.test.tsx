@@ -293,6 +293,37 @@ describe("ConnectionCard", () => {
 		expect(card().textContent).not.toContain(t("mcp.oauthDisconnectAccount"))
 	})
 
+	test("managers get a start failure alert and can disconnect an OAuth account", async () => {
+		const requests: Array<RecordedRequest> = []
+		spyOn(globalThis, "fetch").mockImplementation((async (input: RequestInfo | URL, init?: RequestInit) => {
+			recordRequest(requests, input, init)
+			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+			if (url.endsWith("/oauth/disconnect"))
+				return json({ server: server({ authMode: "oauth", oauthStatus: "not_connected" }) })
+			return json({ code: "server-error", type: "https://docs.talqo.chat/problems#server-error" }, 500)
+		}) as typeof fetch)
+
+		await renderCard(server({ authMode: "oauth", oauthStatus: "not_connected" }), true)
+		await click(button(t("mcp.oauthConnectAccount")))
+		expect(host.querySelector("[role='alert']")?.textContent).toBe(t("mcp.oauthStartFailed"))
+
+		await renderCard(server({ authMode: "oauth", oauthStatus: "connected" }), true)
+		await click(button(t("mcp.oauthDisconnectAccount")))
+		const dialog = document.querySelector<HTMLElement>("[role='alertdialog']")
+		if (!dialog) throw new Error("disconnect confirmation not rendered")
+		const confirm = [...dialog.querySelectorAll("button")].find(
+			(candidate) => candidate.textContent === t("mcp.oauthDisconnectConfirm"),
+		)
+		if (!confirm) throw new Error("confirm button not rendered")
+		await click(confirm)
+
+		expect(requests.map(({ method, url }) => ({ method, url }))).toEqual([
+			{ method: "POST", url: "/api/agents/agent/mcp-servers/stock/oauth/authorize" },
+			{ method: "POST", url: "/api/agents/agent/mcp-servers/stock/oauth/disconnect" },
+		])
+		expect(document.querySelector("[role='alertdialog']")).toBeNull()
+	})
+
 	test("prefers the stdio deployment notice over an unreachable alert and disables its tools", async () => {
 		await renderCard(
 			server({

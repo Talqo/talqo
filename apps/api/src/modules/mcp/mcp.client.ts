@@ -63,19 +63,21 @@ type McpConnectOptions = {
 // it gets this delegate instead. The app does not filter destination addresses.
 export const oauthFetch = ((input: string | URL | Request, init?: RequestInit) => fetch(input, init)) as typeof fetch
 
+function stdioTransport(row: McpServerRow, vault: Vault): MCPClientConfig["transport"] {
+	// Write-time validation blocks new rows; this stops servers configured before the flag flipped.
+	if (!env.TALQO_MCP_ALLOW_STDIO) throw new Error("Stdio MCP servers are disabled on this deployment")
+	if (row.command === null) throw new Error(`MCP server ${row.name} has no command`)
+	return new Experimental_StdioMCPTransport({
+		command: row.command,
+		args: row.args,
+		// Only Talqo's harmless variables plus the operator's own; no APP_SECRET, no DATABASE_URL.
+		env: { ...inheritedEnv(), ...secretsOf(row.env, vault, row, "env") },
+	})
+}
+
 function buildTransport(row: McpServerRow, options: McpConnectOptions): MCPClientConfig["transport"] {
 	const { vault } = options
-	if (row.transport === "stdio") {
-		// Write-time validation blocks new rows; this stops servers configured before the flag flipped.
-		if (!env.TALQO_MCP_ALLOW_STDIO) throw new Error("Stdio MCP servers are disabled on this deployment")
-		if (row.command === null) throw new Error(`MCP server ${row.name} has no command`)
-		return new Experimental_StdioMCPTransport({
-			command: row.command,
-			args: row.args,
-			// Only Talqo's harmless variables plus the operator's own; no APP_SECRET, no DATABASE_URL.
-			env: { ...inheritedEnv(), ...secretsOf(row.env, vault, row, "env") },
-		})
-	}
+	if (row.transport === "stdio") return stdioTransport(row, vault)
 	if (row.url === null) throw new Error(`MCP server ${row.name} has no URL`)
 	if (row.authMode === "oauth") {
 		const authProvider = options.authProviderFor?.(row)

@@ -604,6 +604,7 @@ function createOAuthFixture() {
 		refreshCalls: 0,
 		refreshToken: "refresh-1",
 		registerCalls: 0,
+		rejectRefresh: false,
 		validAccessToken: "access-1",
 	}
 	const servers: { as?: ReturnType<typeof Bun.serve>; mcp?: ReturnType<typeof Bun.serve> } = {}
@@ -676,6 +677,7 @@ function createOAuthFixture() {
 				if (grant === "refresh_token") {
 					if (field("refresh_token") !== state.refreshToken) return oauthError("invalid_grant")
 					state.refreshCalls += 1
+					if (state.rejectRefresh) return oauthError("invalid_grant")
 					state.counter += 1
 					state.accessToken = `access-${state.counter}`
 					state.refreshToken = `refresh-${state.counter}`
@@ -920,6 +922,37 @@ describe("oauth connections", () => {
 				.from(mcpServer)
 				.where(eq(mcpServer.id, created.id))
 			expect(after?.pending).toBeNull()
+		} finally {
+			await fixture.stop()
+		}
+	})
+
+	it("clears stored tokens when refresh is rejected", async () => {
+		const fixture = createOAuthFixture()
+		try {
+			const agentId = await createAgent()
+			const { cookie } = await oauthSession()
+			const created = await service.createServer(agentId, {
+				authMode: "oauth",
+				name: "Refresh tools",
+				transport: "http",
+				url: fixture.mcpUrl(),
+			})
+			const { authorizationUrl } = await authorizeViaHttp(agentId, created.id, cookie)
+			const callbackUrl = await approveAtProvider(authorizationUrl)
+			await callbackViaHttp(agentId, created.id, cookie, callbackUrl)
+			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "connected" })
+
+			fixture.state.validAccessToken = "revoked"
+			fixture.state.rejectRefresh = true
+			const opened = await service.openTools(agentId, new AbortController().signal)
+			try {
+				expect(opened.degradedServers).toBe(1)
+			} finally {
+				await opened.close()
+			}
+			expect(fixture.state.refreshCalls).toBe(1)
+			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "reconnect_required" })
 		} finally {
 			await fixture.stop()
 		}
