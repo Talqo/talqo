@@ -123,15 +123,25 @@ export type ChatEvent =
 
 type ChatErrorCode = "chat-context-limit" | "chat-input-incompatible" | "provider-error"
 
-type SendInput = {
+type TurnInput = {
 	cancellationSignal?: AbortSignal
 	clientTools?: ClientToolChannel
 	clientManifestFingerprint?: string
 	credential: string
-	embedToken: string
-	networkHash: string
 	requestId: string
 	text: string
+}
+type SendInput = TurnInput & { embedToken: string; networkHash: string }
+type DashboardSendInput = TurnInput & { agentId: string; operatorId: string }
+type DashboardSessionInput = { agentId: string; conversationId: string; operatorId: string }
+type Admission =
+	| { origin: "embed"; dailyLimit: number; embedAccessVersion: number; embedId: string; networkHash: string }
+	| { origin: "dashboard"; operatorId: string }
+/** Who is asking: the agent they reach, how they are admitted, and how their existing session is found. */
+type Caller = {
+	admission: Admission
+	agent: agentService.Agent
+	findSession: (conversationId: string) => Promise<object | undefined>
 }
 
 function requireUuid(value: string, error: Error): string {
@@ -139,7 +149,7 @@ function requireUuid(value: string, error: Error): string {
 	return value
 }
 
-function validateMessage(input: SendInput): void {
+function validateMessage(input: TurnInput): void {
 	if (!input.text) throw new InvalidChatInputError("Message text is required")
 	requireUuid(input.requestId, new InvalidChatInputError("Request ID is invalid"))
 }
@@ -782,6 +792,12 @@ async function findMatchingSession(
 	return session
 }
 
+async function requireDashboardConversation(input: DashboardSessionInput): Promise<string> {
+	const found = await repository.findDashboardConversation(input)
+	if (!found) throw new ConversationNotFoundError()
+	return found.conversationId
+}
+
 export function createConversationService(dependencies: Dependencies) {
 	const poller = createGenerationPoller()
 	let lastRecovery = -Infinity
@@ -952,112 +968,172 @@ export function createConversationService(dependencies: Dependencies) {
 			: run(accepted, agent, messages, prepared, emit, annotate, clientTools, cancellationSignal)
 	}
 
+	async function startTurn(
+		input: TurnInput,
+		identify: () => Promise<Caller>,
+		emit: (event: ChatEvent) => void,
+		annotate: Annotate,
+	) {
+		await recoverUsage()
+		validateMessage(input)
+		annotate({ "chat.request_id": input.requestId })
+		const { admission, agent, findSession } = await identify()
+		const approvalInstructions = pageApprovalInstructions(input.clientTools, agent.pageControl)
+		if (Array.from(input.text).length > dependencies.maxInputCharacters) throw new ConversationTooLongError()
+		const conversationId = requireUuid(
+			input.credential,
+			new SessionUnauthorizedError("A valid session credential is required"),
+		)
+		const session = await findSession(conversationId)
+		annotate({ "chat.new_conversation": !session })
+		const agentId = agent.id
+		async function preparePrompt() {
+			const history = session
+				? await repository.getHistorySnapshot(conversationId)
+				: { messages: [], revision: 0, latestCompletedMessageId: null }
+			const systemPrompt = agentService.composeSystemPrompt(agent.systemPrompt)
+			const instructions = approvalInstructions
+				? `${systemPrompt}\n\nWebsite action approval rules:\n${approvalInstructions}`
+				: systemPrompt
+			const messages = await completedPrompt(instructions, history.messages, input.text)
+			const promptContent = promptText(messages)
+			const promptCharacters = Array.from(promptContent).length
+			annotate({ "chat.prompt_characters": promptCharacters })
+			if (promptCharacters > dependencies.maxInputCharacters) throw new ConversationTooLongError()
+			return { history, messages, promptContent }
+		}
+		async function prepareAndAccept(attempt: number): Promise<{
+			accepted: repository.AcceptedGenerationAttempt
+			messages: Array<ModelMessage>
+			prepared: PreparedOperation
+		}> {
+			const { history, messages, promptContent } = await preparePrompt()
+			let prepared: PreparedOperation
+			try {
+				prepared = await dependencies.prepare({
+					messages,
+					maxOutputTokens: dependencies.maxOutputTokens,
+					sessionId: opaqueSessionId(conversationId),
+					timeoutMs: dependencies.timeoutMs,
+				})
+			} catch (error) {
+				console.error("conversation.provider.unavailable", { agentId, error })
+				throw new ProviderUnavailableError("The configured text provider is unavailable", { cause: error })
+			}
+			await dependencies.beforeAccept?.(attempt)
+			try {
+				const accepted = await repository.acceptGenerationAttempt({
+					...admission,
+					agentId,
+					conversationId,
+					requestId: input.requestId,
+					historyRevision: history.revision,
+					historyTailId: history.latestCompletedMessageId,
+					estimatedInputTokens: usageService.estimateTokens(promptContent),
+					messageText: input.text,
+					concurrencyLimit: dependencies.concurrencyLimit,
+					clientManifestFingerprint: input.clientManifestFingerprint,
+				})
+				return { accepted, messages, prepared }
+			} catch (error) {
+				if (error instanceof repository.StaleHistoryRepositoryError) {
+					if (attempt + 1 < MAX_HISTORY_ACCEPT_ATTEMPTS) return prepareAndAccept(attempt + 1)
+					throw new SessionBusyError("Conversation history changed repeatedly")
+				}
+				throw error
+			}
+		}
+		const { accepted, messages, prepared } = await prepareAndAccept(0)
+		const acceptedEvent: ChatEvent = {
+			version: 1,
+			type: "accepted",
+			requestId: input.requestId,
+			duplicate: accepted.duplicate,
+			generationId: accepted.generationAttempt.id,
+			userMessage: { id: accepted.userMessage.id, createdAt: accepted.userMessage.createdAt.toISOString() },
+			assistantMessage: {
+				id: accepted.assistantMessage.id,
+				createdAt: accepted.assistantMessage.createdAt.toISOString(),
+			},
+		}
+		annotate({ "chat.duplicate": accepted.duplicate })
+		emit(acceptedEvent)
+		if (accepted.duplicate && !isActiveStatus(accepted.generationAttempt.status)) {
+			emit({ version: 1, type: "terminal", outcome: accepted.generationAttempt.status })
+		}
+		const done = startGeneration(
+			accepted,
+			agent,
+			messages,
+			prepared,
+			emit,
+			annotate,
+			input.clientTools,
+			input.cancellationSignal,
+		)
+		return { ...acceptedEvent, duplicate: accepted.duplicate, done }
+	}
+
 	return {
 		async send(input: SendInput, emit: (event: ChatEvent) => void = () => {}, annotate: Annotate = () => {}) {
-			await recoverUsage()
-			validateMessage(input)
-			annotate({ "chat.request_id": input.requestId })
-			const currentEmbed = await embedService.getEmbedByToken(input.embedToken)
-			if (currentEmbed.isDisabled) throw new EmbedDisabledError()
-			const agent = await agentService.getAgent(currentEmbed.agentId)
-			const approvalInstructions = pageApprovalInstructions(input.clientTools, agent.pageControl)
-			if (Array.from(input.text).length > dependencies.maxInputCharacters) throw new ConversationTooLongError()
-			const conversationId = requireUuid(
-				input.credential,
-				new SessionUnauthorizedError("A valid session credential is required"),
-			)
-			const session = await findMatchingSession(conversationId, currentEmbed)
-			annotate({ "chat.new_conversation": !session })
-			const agentId = currentEmbed.agentId
-			annotate({ "agent.id": agentId, "embed.id": currentEmbed.id })
-			async function preparePrompt() {
-				const history = session
-					? await repository.getHistorySnapshot(session.conversationId)
-					: { messages: [], revision: 0, latestCompletedMessageId: null }
-				const systemPrompt = agentService.composeSystemPrompt(agent.systemPrompt)
-				const instructions = approvalInstructions
-					? `${systemPrompt}\n\nWebsite action approval rules:\n${approvalInstructions}`
-					: systemPrompt
-				const messages = await completedPrompt(instructions, history.messages, input.text)
-				const promptContent = promptText(messages)
-				const promptCharacters = Array.from(promptContent).length
-				annotate({ "chat.prompt_characters": promptCharacters })
-				if (promptCharacters > dependencies.maxInputCharacters) throw new ConversationTooLongError()
-				return { history, messages, promptContent }
-			}
-			async function prepareAndAccept(attempt: number): Promise<{
-				accepted: repository.AcceptedGenerationAttempt
-				messages: Array<ModelMessage>
-				prepared: PreparedOperation
-			}> {
-				const { history, messages, promptContent } = await preparePrompt()
-				let prepared: PreparedOperation
-				try {
-					prepared = await dependencies.prepare({
-						messages,
-						maxOutputTokens: dependencies.maxOutputTokens,
-						sessionId: opaqueSessionId(conversationId),
-						timeoutMs: dependencies.timeoutMs,
-					})
-				} catch (error) {
-					console.error("conversation.provider.unavailable", { agentId, error })
-					throw new ProviderUnavailableError("The configured text provider is unavailable", { cause: error })
-				}
-				await dependencies.beforeAccept?.(attempt)
-				try {
-					const accepted = await repository.acceptGenerationAttempt({
-						agentId,
-						conversationId,
-						embedAccessVersion: currentEmbed.accessVersion,
-						embedId: currentEmbed.id,
-						requestId: input.requestId,
-						historyRevision: history.revision,
-						historyTailId: history.latestCompletedMessageId,
-						estimatedInputTokens: usageService.estimateTokens(promptContent),
-						messageText: input.text,
-						networkHash: input.networkHash,
-						dailyLimit: dependencies.dailyLimit,
-						concurrencyLimit: dependencies.concurrencyLimit,
-						clientManifestFingerprint: input.clientManifestFingerprint,
-					})
-					return { accepted, messages, prepared }
-				} catch (error) {
-					if (error instanceof repository.StaleHistoryRepositoryError) {
-						if (attempt + 1 < MAX_HISTORY_ACCEPT_ATTEMPTS) return prepareAndAccept(attempt + 1)
-						throw new SessionBusyError("Conversation history changed repeatedly")
+			return startTurn(
+				input,
+				async () => {
+					const currentEmbed = await embedService.getEmbedByToken(input.embedToken)
+					if (currentEmbed.isDisabled) throw new EmbedDisabledError()
+					annotate({ "agent.id": currentEmbed.agentId, "embed.id": currentEmbed.id })
+					return {
+						admission: {
+							origin: "embed",
+							dailyLimit: dependencies.dailyLimit,
+							embedAccessVersion: currentEmbed.accessVersion,
+							embedId: currentEmbed.id,
+							networkHash: input.networkHash,
+						},
+						agent: await agentService.getAgent(currentEmbed.agentId),
+						findSession: (conversationId) => findMatchingSession(conversationId, currentEmbed),
 					}
-					throw error
-				}
-			}
-			const { accepted, messages, prepared } = await prepareAndAccept(0)
-			const acceptedEvent: ChatEvent = {
-				version: 1,
-				type: "accepted",
-				requestId: input.requestId,
-				duplicate: accepted.duplicate,
-				generationId: accepted.generationAttempt.id,
-				userMessage: { id: accepted.userMessage.id, createdAt: accepted.userMessage.createdAt.toISOString() },
-				assistantMessage: {
-					id: accepted.assistantMessage.id,
-					createdAt: accepted.assistantMessage.createdAt.toISOString(),
 				},
-			}
-			annotate({ "chat.duplicate": accepted.duplicate })
-			emit(acceptedEvent)
-			if (accepted.duplicate && !isActiveStatus(accepted.generationAttempt.status)) {
-				emit({ version: 1, type: "terminal", outcome: accepted.generationAttempt.status })
-			}
-			const done = startGeneration(
-				accepted,
-				agent,
-				messages,
-				prepared,
 				emit,
 				annotate,
-				input.clientTools,
-				input.cancellationSignal,
 			)
-			return { ...acceptedEvent, duplicate: accepted.duplicate, done }
+		},
+
+		/** Operator test chat: the visitor pipeline, admitted by the operator instead of an embed. */
+		async sendFromDashboard(
+			input: DashboardSendInput,
+			emit: (event: ChatEvent) => void = () => {},
+			annotate: Annotate = () => {},
+		) {
+			return startTurn(
+				input,
+				async () => {
+					annotate({ "agent.id": input.agentId })
+					return {
+						admission: { origin: "dashboard", operatorId: input.operatorId },
+						agent: await agentService.getAgent(input.agentId),
+						findSession: (conversationId) => repository.findDashboardConversation({ ...input, conversationId }),
+					}
+				},
+				emit,
+				annotate,
+			)
+		},
+
+		async getDashboardSession(input: DashboardSessionInput) {
+			await repository.recoverExpiredGenerationAttempts()
+			await recoverUsage()
+			const conversationId = await requireDashboardConversation(input)
+			return {
+				messages: (await repository.listMessages(conversationId)).map(publicMessage),
+				activeGeneration: await repository.getActiveGenerationAttempt(conversationId),
+			}
+		},
+
+		async cancelFromDashboard(input: DashboardSessionInput & { generationId?: string }): Promise<void> {
+			const conversationId = await requireDashboardConversation(input)
+			const matched = await repository.requestCancellation(conversationId, input.generationId)
+			for (const id of matched) poller.abort(id)
 		},
 
 		async getSession(credential: string) {

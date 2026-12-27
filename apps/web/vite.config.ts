@@ -30,6 +30,8 @@ export default defineConfig({
 	resolve: {
 		alias: {
 			"@": `${import.meta.dirname}/src`,
+			// The SDK imports its page-tool styles as text, which only Bun supports natively.
+			"./page-tool.css": `${import.meta.dirname}/../../packages/sdk/src/page-tool/page-tool.css?inline`,
 		},
 	},
 	server: {
@@ -42,7 +44,7 @@ export default defineConfig({
 		},
 		// Proxying keeps /api same-origin so the SameSite=Lax session cookie is actually sent (no CORS needed).
 		proxy: {
-			"/api": `http://localhost:${process.env.TALQO_API_PORT ?? DEFAULT_API_PORT}`,
+			"/api": { target: `http://localhost:${process.env.TALQO_API_PORT ?? DEFAULT_API_PORT}`, ws: true },
 			"/health": `http://localhost:${process.env.TALQO_API_PORT ?? DEFAULT_API_PORT}`,
 		},
 	},

@@ -10,9 +10,10 @@ import type {
 } from "./types.ts"
 
 import { captureClientTools, CLIENT_TOOL_LIMIT } from "./client-tools.ts"
-import { ChatTransportError } from "./http-client.ts"
+import { ChatTransportError, requireEmbedToken } from "./http-client.ts"
 import { createPageTool, PAGE_TOOL_NAME } from "./page-tool/page-tool.ts"
 import {
+	type AsyncStorage,
 	CHAT_STORAGE_VERSION,
 	type ChatStorageRecord,
 	createChatStorageKey,
@@ -225,6 +226,19 @@ function cloneCustomTools(tools: ChatClientOptions["tools"]): NonNullable<ChatCl
 	return Object.fromEntries(Object.entries(tools ?? {}).map(([name, definition]) => [name, { ...definition }]))
 }
 
+// Resolved lazily so importing the SDK never touches browser APIs.
+function localStorageAdapter(): AsyncStorage {
+	return {
+		getItem: async (key) => globalThis.localStorage.getItem(key),
+		setItem: async (key, value) => {
+			globalThis.localStorage.setItem(key, value)
+		},
+		removeItem: async (key) => {
+			globalThis.localStorage.removeItem(key)
+		},
+	}
+}
+
 export function createChatClient(options: ChatClientOptions): ChatClient {
 	let configuration: ChatConfiguration | undefined
 	let messages: ReadonlyArray<ChatMessage> = []
@@ -244,7 +258,8 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	let cancellationController: AbortController | undefined
 	let cancellationPromise: Promise<void> | undefined
 	const listeners = new Set<() => void>()
-	const storageKey = createChatStorageKey(options.apiUrl, options.embedToken)
+	const storageKey =
+		options.embedToken === undefined ? "talqo:chat" : createChatStorageKey(options.apiUrl, options.embedToken)
 	const randomUUID = options.randomUUID ?? defaultRandomUUID
 	const now = options.now ?? (() => new Date())
 	const customTools = cloneCustomTools(options.tools)
@@ -260,15 +275,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		})
 
 	const storage = createResilientStorage(
-		options.storage ?? {
-			getItem: async (key) => globalThis.localStorage.getItem(key),
-			setItem: async (key, value) => {
-				globalThis.localStorage.setItem(key, value)
-			},
-			removeItem: async (key) => {
-				globalThis.localStorage.removeItem(key)
-			},
-		},
+		options.embedToken === undefined ? createMemoryStorage() : (options.storage ?? localStorageAdapter()),
 		createMemoryStorage(),
 		() => {
 			error = {
@@ -607,7 +614,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	}
 
 	function readPageTurn(): PageContinuation | undefined {
-		return pageTool ? readPageContinuation(options.apiUrl, options.embedToken) : undefined
+		return pageTool ? readPageContinuation(options.apiUrl, requireEmbedToken(options)) : undefined
 	}
 
 	function matchesCurrentSession(continuation: PageContinuation | undefined): continuation is PageContinuation {
@@ -621,7 +628,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		activeGenerationId = undefined
 		void sendText(continuation.text, continuation).catch((cause: unknown) => {
 			// A socket that dies while the page unloads leaves the outcome unknown; keep the continuation for the next page.
-			if (!disposed && isDefiniteRejection(cause)) removePageContinuation(options.apiUrl, options.embedToken)
+			if (!disposed && isDefiniteRejection(cause)) removePageContinuation(options.apiUrl, requireEmbedToken(options))
 		})
 		return true
 	}
