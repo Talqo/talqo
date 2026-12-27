@@ -239,6 +239,15 @@ function localStorageAdapter(): AsyncStorage {
 	}
 }
 
+// A client without an embed token runs over a custom transport and keeps its session in memory.
+function sessionStore(options: ChatClientOptions): { key: string; storage: AsyncStorage } {
+	if (options.embedToken === undefined) return { key: "talqo:chat", storage: createMemoryStorage() }
+	return {
+		key: createChatStorageKey(options.apiUrl, options.embedToken),
+		storage: options.storage ?? localStorageAdapter(),
+	}
+}
+
 export function createChatClient(options: ChatClientOptions): ChatClient {
 	let configuration: ChatConfiguration | undefined
 	let messages: ReadonlyArray<ChatMessage> = []
@@ -258,8 +267,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	let cancellationController: AbortController | undefined
 	let cancellationPromise: Promise<void> | undefined
 	const listeners = new Set<() => void>()
-	const storageKey =
-		options.embedToken === undefined ? "talqo:chat" : createChatStorageKey(options.apiUrl, options.embedToken)
+	const { key: storageKey, storage: backingStorage } = sessionStore(options)
 	const randomUUID = options.randomUUID ?? defaultRandomUUID
 	const now = options.now ?? (() => new Date())
 	const customTools = cloneCustomTools(options.tools)
@@ -274,16 +282,12 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 			execute: (request, signal) => tools.execute(request, signal),
 		})
 
-	const storage = createResilientStorage(
-		options.embedToken === undefined ? createMemoryStorage() : (options.storage ?? localStorageAdapter()),
-		createMemoryStorage(),
-		() => {
-			error = {
-				code: "storage-unavailable",
-			}
-			publish()
-		},
-	)
+	const storage = createResilientStorage(backingStorage, createMemoryStorage(), () => {
+		error = {
+			code: "storage-unavailable",
+		}
+		publish()
+	})
 	const publicMessageCache = new WeakMap<ChatMessage, ChatMessage>()
 	let snapshot = createSnapshot()
 
