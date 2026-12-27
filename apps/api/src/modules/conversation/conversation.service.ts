@@ -309,14 +309,6 @@ function completedToolPart(
 			}
 }
 
-function dropStaleClientTools(tools: aiProvider.ToolBinding, clientTools: ClientToolChannel): void {
-	for (const [name, identity] of tools.names) {
-		if (identity.source !== "client" || clientTools.binding.names.has(name)) continue
-		tools.names.delete(name)
-		delete tools.tools[name]
-	}
-}
-
 function addClientTool(
 	tools: aiProvider.ToolBinding,
 	clientTools: ClientToolChannel,
@@ -344,7 +336,11 @@ function syncClientTools(
 	clientTools: ClientToolChannel,
 	publicMessages: Array<ModelMessage>,
 ): void {
-	dropStaleClientTools(tools, clientTools)
+	for (const [name, identity] of tools.names) {
+		if (identity.source !== "client" || clientTools.binding.names.has(name)) continue
+		tools.names.delete(name)
+		delete tools.tools[name]
+	}
 	for (const [name, identity] of clientTools.binding.names)
 		addClientTool(tools, clientTools, publicMessages, name, identity)
 }

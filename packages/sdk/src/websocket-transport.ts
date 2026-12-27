@@ -188,23 +188,24 @@ export function createWebSocketChatTransport(
 				// Surface the specific rejection or transport error; a generic cancel-failed is only the fallback.
 				if (stopRequested && !delivered && failure) throw failure
 			})
+			function startFrame(): string {
+				return JSON.stringify({
+					version: 1,
+					type: input.resume ? "resume" : "start",
+					credential: input.credential,
+					...(!input.resume && {
+						requestId: input.requestId,
+						text: input.text,
+						tools: manifest,
+					}),
+					...(currentWebMcpManifest && { webMcpTools: currentWebMcpManifest }),
+					...(input.pageSession && { pageSession: input.pageSession }),
+				})
+			}
 			ws.addEventListener(
 				"open",
 				() => {
-					ws.send(
-						JSON.stringify({
-							version: 1,
-							type: input.resume ? "resume" : "start",
-							credential: input.credential,
-							...(!input.resume && {
-								requestId: input.requestId,
-								text: input.text,
-								tools: manifest,
-							}),
-							...(currentWebMcpManifest && { webMcpTools: currentWebMcpManifest }),
-							...(input.pageSession && { pageSession: input.pageSession }),
-						}),
-					)
+					ws.send(startFrame())
 					started = true
 				},
 				{ signal: listeners.signal },

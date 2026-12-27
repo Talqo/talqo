@@ -85,23 +85,34 @@ function fromJsonSchema(schema: Record<string, unknown>): z.ZodType | undefined 
 	}
 }
 
+function hasUsableName(siteTool: WebMcpTool): boolean {
+	return typeof siteTool?.name === "string" && siteTool.name !== "" && !siteTool.annotations?.debugging
+}
+
+function isSameOriginTool(siteTool: WebMcpTool, origin: string | undefined): boolean {
+	return origin === undefined || siteTool.origin === undefined || siteTool.origin === origin
+}
+
 function isEligible(siteTool: WebMcpTool, origin: string | undefined): boolean {
-	if (typeof siteTool?.name !== "string" || !siteTool.name || siteTool.annotations?.debugging) return false
-	if (origin && siteTool.origin) return siteTool.origin === origin
-	return true
+	return hasUsableName(siteTool) && isSameOriginTool(siteTool, origin)
+}
+
+function descriptionFor(siteTool: WebMcpTool): string {
+	const base = siteTool.description?.trim() ? siteTool.description : (siteTool.title ?? siteTool.name)
+	return Array.from(`${siteTool.name}: ${base}`).slice(0, DESCRIPTION_CHARACTERS).join("")
 }
 
 function adaptTool(siteTool: WebMcpTool): Omit<AdaptedTool, "name"> | undefined {
 	const inputSchema = isRecord(siteTool.inputSchema) ? siteTool.inputSchema : { type: "object", properties: {} }
 	const inputZod = fromJsonSchema(inputSchema)
 	if (!inputZod) return undefined
-	const base = siteTool.description?.trim() ? siteTool.description : (siteTool.title ?? siteTool.name)
+	const outputSchema = isRecord(siteTool.outputSchema) ? siteTool.outputSchema : undefined
 	return {
 		displayName: Array.from(siteTool.name).slice(0, DISPLAY_NAME_CHARACTERS).join(""),
 		inputSchema,
-		...(isRecord(siteTool.outputSchema) && { outputSchema: siteTool.outputSchema }),
-		outputZod: isRecord(siteTool.outputSchema) ? fromJsonSchema(siteTool.outputSchema) : undefined,
-		description: Array.from(`${siteTool.name}: ${base}`).slice(0, DESCRIPTION_CHARACTERS).join(""),
+		...(outputSchema && { outputSchema }),
+		outputZod: outputSchema ? fromJsonSchema(outputSchema) : undefined,
+		description: descriptionFor(siteTool),
 		declared: isRecord(inputSchema.properties) ? Object.keys(inputSchema.properties) : undefined,
 		inputZod,
 	}
