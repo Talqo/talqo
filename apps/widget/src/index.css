@@ -14,29 +14,11 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Px, not rem defaults: Shoptet sets a 10px root font size. */
 @theme {
 	--spacing: 4px;
 	--text-xs: 12px;
 	--text-sm: 14px;
-	--text-base: 16px;
-	--text-lg: 18px;
-	--text-xl: 20px;
-	--text-2xl: 24px;
-	--text-3xl: 30px;
 	--breakpoint-sm: 640px;
-	--breakpoint-md: 768px;
-	--breakpoint-lg: 1024px;
-	--breakpoint-xl: 1280px;
-	--breakpoint-2xl: 1536px;
-	--radius-xs: 2px;
-	--radius-sm: 4px;
-	--radius-md: 6px;
-	--radius-lg: 8px;
-	--radius-xl: 12px;
-	--radius-2xl: 16px;
-	--radius-3xl: 24px;
-	--radius-4xl: 32px;
 }
 
 @theme inline {

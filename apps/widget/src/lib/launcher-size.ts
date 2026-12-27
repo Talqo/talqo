@@ -6,7 +6,7 @@ const TOP_CLEARANCE_PX = 16
 
 // Diameters follow one shipped FAB scale (UiFab xs/sm/md at 36/44/56px), so the steps stay visible
 // in the preview. Medium is the default at 44px, the WCAG 2.5.5 enhanced target size.
-// Px, not rem: Shoptet sets a 10px root font size, which would shrink rem sizes to 62.5%.
+// Host root font sizes vary, so rem would scale the launcher with the host.
 const LAUNCHER_SIZES: Record<WidgetLauncherSize, { diameterPx: number; markDiameterPx: number }> = {
 	small: { diameterPx: 36, markDiameterPx: 20 },
 	medium: { diameterPx: 44, markDiameterPx: 24 },
