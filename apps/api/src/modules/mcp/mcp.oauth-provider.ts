@@ -15,7 +15,7 @@ type Mode = "background" | "callback" | "interactive"
 const PLACEHOLDER_REDIRECT = "http://localhost/oauth/callback"
 
 export function hasStoredClientInformation(row: McpServerRow): boolean {
-	return row.oauthClientId !== null || row.oauthClientInfo !== null
+	return row.oauthClientInfo !== null
 }
 
 export function oauthPendingOf(vault: Vault, row: McpServerRow): McpOAuthPending | undefined {
@@ -37,14 +37,6 @@ function decryptFrom<T>(
 }
 
 function clientInformationOf(vault: Vault, row: McpServerRow): OAuthClientInformation | undefined {
-	if (row.oauthClientId !== null) {
-		const secret = decryptFrom<string>(vault, row, row.oauthClientSecret, "oauth-client-secret")
-		return {
-			client_id: row.oauthClientId,
-			...(secret !== undefined && { client_secret: secret }),
-			...(row.oauthIssuer !== null && { issuer: row.oauthIssuer }),
-		}
-	}
 	return decryptFrom<OAuthClientInformation>(vault, row, row.oauthClientInfo, "oauth-client-info")
 }
 
@@ -113,12 +105,12 @@ export function createOAuthProvider(context: {
 				return
 			}
 			await repo.updateOAuth(row.id, generation, {
-				oauthClientInfo: fresh.oauthClientId !== null ? fresh.oauthClientInfo : null,
+				oauthClientInfo: null,
 				oauthServerInfo: scope === "all" ? null : fresh.oauthServerInfo,
 				oauthTokens: null,
 			})
 		},
-		isClientInformationDynamicallyRegistered: () => row.oauthClientId === null && row.oauthClientInfo !== null,
+		isClientInformationDynamicallyRegistered: () => row.oauthClientInfo !== null,
 		async redirectToAuthorization(authorizationUrl: URL) {
 			if (context.mode === "interactive" && context.captured) {
 				context.captured.authorizationUrl = authorizationUrl

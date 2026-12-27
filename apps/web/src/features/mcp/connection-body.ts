@@ -57,9 +57,6 @@ export type ConnectionDraft = {
 	args: Array<ArgumentRow>
 	headers: Array<EnvVariable>
 	env: Array<EnvVariable>
-	oauthClientId: string
-	oauthClientSecret: string
-	oauthIssuer: string
 }
 
 export const EMPTY_DRAFT: ConnectionDraft = {
@@ -71,20 +68,10 @@ export const EMPTY_DRAFT: ConnectionDraft = {
 	args: [],
 	headers: [],
 	env: [],
-	oauthClientId: "",
-	oauthClientSecret: "",
-	oauthIssuer: "",
 }
 
 export type DraftReason =
-	| "nameRequired"
-	| "nameAscii"
-	| "nameTooLong"
-	| "addressRequired"
-	| "commandRequired"
-	| "secretRequired"
-	| "oauthSecretNeedsClient"
-	| "oauthSecretNeedsIssuer"
+	"nameRequired" | "nameAscii" | "nameTooLong" | "addressRequired" | "commandRequired" | "secretRequired"
 
 type StoredSecrets = { env: Array<{ name: string }>; headers: Array<{ name: string }> }
 
@@ -112,26 +99,10 @@ function secretFields(
 	}
 }
 
-function oauthFields(draft: ConnectionDraft, editing: boolean) {
-	const clientId = draft.oauthClientId.trim()
-	const issuer = draft.oauthIssuer.trim()
-	const fields: { oauthClientId?: string; oauthClientSecret?: string; oauthIssuer?: string } = {}
-	// An explicit empty value on edit clears the stored application credential.
-	if (editing) {
-		fields.oauthClientId = clientId
-		fields.oauthIssuer = issuer
-	} else {
-		if (clientId) fields.oauthClientId = clientId
-		if (issuer) fields.oauthIssuer = issuer
-	}
-	if (draft.oauthClientSecret) fields.oauthClientSecret = draft.oauthClientSecret
-	return fields
-}
-
 function serverOf(draft: ConnectionDraft, stored?: StoredSecrets) {
 	if (draft.transport === "http") {
 		const base = { transport: "http" as const, url: draft.url.trim(), authMode: draft.authMode }
-		if (draft.authMode === "oauth") return { ...base, ...oauthFields(draft, stored !== undefined) }
+		if (draft.authMode === "oauth") return base
 		if (draft.authMode !== "headers") return base
 		return { ...base, ...secretFields(draft.headers, stored?.headers ?? [], "headers", "deleteHeaders") }
 	}
@@ -172,10 +143,6 @@ function connectionReason(draft: ConnectionDraft, requireSecretValue: boolean): 
 	if (draft.transport === "http") {
 		if (!draft.url.trim()) return "addressRequired"
 		if (draft.authMode === "headers" && secretRefused(draft.headers, requireSecretValue)) return "secretRequired"
-		if (draft.authMode === "oauth" && draft.oauthClientSecret) {
-			if (!draft.oauthClientId.trim()) return "oauthSecretNeedsClient"
-			if (!draft.oauthIssuer.trim()) return "oauthSecretNeedsIssuer"
-		}
 		return undefined
 	}
 	if (!draft.command.trim()) return "commandRequired"

@@ -62,9 +62,6 @@ export const mcpServer = pgTable(
 			.$type<Array<McpToolSnapshot>>()
 			.notNull()
 			.default(sql`'[]'::jsonb`),
-		oauthClientId: text("oauth_client_id"),
-		oauthClientSecret: jsonb("oauth_client_secret").$type<CredentialSecretMap[keyof CredentialSecretMap]>(),
-		oauthIssuer: text("oauth_issuer"),
 		oauthClientInfo: jsonb("oauth_client_info").$type<CredentialSecretMap[keyof CredentialSecretMap]>(),
 		oauthTokens: jsonb("oauth_tokens").$type<CredentialSecretMap[keyof CredentialSecretMap]>(),
 		oauthServerInfo: jsonb("oauth_server_info").$type<McpStoredOauthServerInfo>(),
@@ -105,8 +102,7 @@ export const mcpServer = pgTable(
 			) AND (
 				${table.authMode} IS NOT DISTINCT FROM 'oauth'
 				OR (
-					${table.oauthClientId} IS NULL AND ${table.oauthClientSecret} IS NULL
-					AND ${table.oauthIssuer} IS NULL AND ${table.oauthClientInfo} IS NULL
+					${table.oauthClientInfo} IS NULL
 					AND ${table.oauthTokens} IS NULL AND ${table.oauthServerInfo} IS NULL
 					AND ${table.oauthPending} IS NULL
 				)

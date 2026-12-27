@@ -1,5 +1,5 @@
 {
-	"id": "26f5aa30-e82c-4258-af6c-2655cb5f98f1",
+	"id": "921aa8e5-fb06-4908-9ab0-3d41c2d88579",
 	"prevId": "e95fd320-5367-4a2f-9789-fdd7bc56d539",
 	"version": "7",
 	"dialect": "postgresql",
@@ -1569,24 +1569,6 @@
 					"notNull": true,
 					"default": "'[]'::jsonb"
 				},
-				"oauth_client_id": {
-					"name": "oauth_client_id",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": false
-				},
-				"oauth_client_secret": {
-					"name": "oauth_client_secret",
-					"type": "jsonb",
-					"primaryKey": false,
-					"notNull": false
-				},
-				"oauth_issuer": {
-					"name": "oauth_issuer",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": false
-				},
 				"oauth_client_info": {
 					"name": "oauth_client_info",
 					"type": "jsonb",
@@ -1706,7 +1688,7 @@
 				},
 				"mcp_server_auth_fields_check": {
 					"name": "mcp_server_auth_fields_check",
-					"value": "(\n\t\t\t\t(\n\t\t\t\t\t(\"mcp_server\".\"auth_mode\" IS NULL OR \"mcp_server\".\"auth_mode\" = 'none')\n\t\t\t\t\t\tAND \"mcp_server\".\"headers\" IS NULL\n\t\t\t\t) OR (\n\t\t\t\t\t\"mcp_server\".\"auth_mode\" IS NOT DISTINCT FROM 'headers' AND \"mcp_server\".\"headers\" IS NOT NULL\n\t\t\t\t) OR (\n\t\t\t\t\t\"mcp_server\".\"auth_mode\" IS NOT DISTINCT FROM 'oauth' AND \"mcp_server\".\"headers\" IS NULL\n\t\t\t\t)\n\t\t\t) AND (\n\t\t\t\t\"mcp_server\".\"auth_mode\" IS NOT DISTINCT FROM 'oauth'\n\t\t\t\tOR (\n\t\t\t\t\t\"mcp_server\".\"oauth_client_id\" IS NULL AND \"mcp_server\".\"oauth_client_secret\" IS NULL\n\t\t\t\t\tAND \"mcp_server\".\"oauth_issuer\" IS NULL AND \"mcp_server\".\"oauth_client_info\" IS NULL\n\t\t\t\t\tAND \"mcp_server\".\"oauth_tokens\" IS NULL AND \"mcp_server\".\"oauth_server_info\" IS NULL\n\t\t\t\t\tAND \"mcp_server\".\"oauth_pending\" IS NULL\n\t\t\t\t)\n\t\t\t)"
+					"value": "(\n\t\t\t\t(\n\t\t\t\t\t(\"mcp_server\".\"auth_mode\" IS NULL OR \"mcp_server\".\"auth_mode\" = 'none')\n\t\t\t\t\t\tAND \"mcp_server\".\"headers\" IS NULL\n\t\t\t\t) OR (\n\t\t\t\t\t\"mcp_server\".\"auth_mode\" IS NOT DISTINCT FROM 'headers' AND \"mcp_server\".\"headers\" IS NOT NULL\n\t\t\t\t) OR (\n\t\t\t\t\t\"mcp_server\".\"auth_mode\" IS NOT DISTINCT FROM 'oauth' AND \"mcp_server\".\"headers\" IS NULL\n\t\t\t\t)\n\t\t\t) AND (\n\t\t\t\t\"mcp_server\".\"auth_mode\" IS NOT DISTINCT FROM 'oauth'\n\t\t\t\tOR (\n\t\t\t\t\t\"mcp_server\".\"oauth_client_info\" IS NULL\n\t\t\t\t\tAND \"mcp_server\".\"oauth_tokens\" IS NULL AND \"mcp_server\".\"oauth_server_info\" IS NULL\n\t\t\t\t\tAND \"mcp_server\".\"oauth_pending\" IS NULL\n\t\t\t\t)\n\t\t\t)"
 				}
 			},
 			"isRLSEnabled": false

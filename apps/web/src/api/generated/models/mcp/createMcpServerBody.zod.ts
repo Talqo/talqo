@@ -12,13 +12,6 @@ export const createMcpServerBodyNameMax = 80;
 export const createMcpServerBodyServerOneHeadersMinOne = 1;
 export const createMcpServerBodyServerOneHeadersMaxOne = 4096;
 
-export const createMcpServerBodyServerOneOauthClientIdMax = 512;
-
-export const createMcpServerBodyServerOneOauthClientSecretMin = 1;
-export const createMcpServerBodyServerOneOauthClientSecretMax = 4096;
-
-export const createMcpServerBodyServerOneOauthIssuerMax = 2048;
-
 export const createMcpServerBodyServerTwoCommandMin = 1;
 export const createMcpServerBodyServerTwoCommandMax = 512;
 
@@ -36,10 +29,7 @@ export const CreateMcpServerBody = zod.object({
   "transport": zod.enum(['http']),
   "url": zod.url(),
   "authMode": zod.enum(['none', 'headers', 'oauth']),
-  "headers": zod.record(zod.string(), zod.string().min(createMcpServerBodyServerOneHeadersMinOne).max(createMcpServerBodyServerOneHeadersMaxOne)).optional(),
-  "oauthClientId": zod.string().max(createMcpServerBodyServerOneOauthClientIdMax).optional(),
-  "oauthClientSecret": zod.string().min(createMcpServerBodyServerOneOauthClientSecretMin).max(createMcpServerBodyServerOneOauthClientSecretMax).optional(),
-  "oauthIssuer": zod.string().max(createMcpServerBodyServerOneOauthIssuerMax).optional()
+  "headers": zod.record(zod.string(), zod.string().min(createMcpServerBodyServerOneHeadersMinOne).max(createMcpServerBodyServerOneHeadersMaxOne)).optional()
 }),zod.object({
   "transport": zod.enum(['stdio']),
   "command": zod.string().min(createMcpServerBodyServerTwoCommandMin).max(createMcpServerBodyServerTwoCommandMax),

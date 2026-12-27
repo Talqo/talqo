@@ -17,9 +17,6 @@ export type McpHttpInput = {
 	authMode: McpAuthMode
 	deleteHeaders?: Array<string>
 	headers?: Record<string, string>
-	oauthClientId?: string
-	oauthClientSecret?: string
-	oauthIssuer?: string
 	transport: "http"
 	url: string
 }
@@ -52,13 +49,10 @@ export type McpServerView = {
 	command: string | null
 	env: Array<McpSecretName>
 	headers: Array<McpSecretName>
-	hasOAuthClientSecret: boolean
 	isWorking: boolean
 	id: string
 	isDisabled: boolean
 	name: string
-	oauthClientId: string | null
-	oauthIssuer: string | null
 	oauthStatus: McpOauthStatus | null
 	revision: number
 	toolCount: number

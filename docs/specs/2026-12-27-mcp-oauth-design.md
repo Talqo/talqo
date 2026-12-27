@@ -8,9 +8,9 @@ An operator connects an agent to an OAuth-protected HTTP MCP server. The authori
 
 Use `@ai-sdk/mcp` OAuth support rather than another library or provider-specific adapters. Talqo owns persistence, access control, and browser navigation within the MCP module.
 
-Default to dynamic client registration. Offer optional pre-registered client ID, secret, and issuer. The issuer must come from the application's registration, not discovered metadata.
+Register the client dynamically with the authorization server. Operators only paste the MCP server address.
 
-Client ID Metadata Documents, device authorization, client credentials grants, custom authentication hooks, and legacy SSE are out of scope. Preserve existing HTTP and stdio behavior.
+Client ID Metadata Documents, device authorization, client credentials grants, custom authentication hooks, pre-registered clients, and legacy SSE are out of scope. Preserve existing HTTP and stdio behavior.
 
 ## Operator workflow
 
@@ -70,7 +70,7 @@ No mandatory external OAuth service, proxy, or SaaS.
 Use a local OAuth/MCP fixture with the real client. No live credentials or paid calls are needed.
 
 - Browser journey: save, authorize, return to Tools, discover tools, deny/retry, disconnect/reconnect.
-- Service integration: dynamic and pre-registered clients, separate authorization-server origin, resource binding, secret masking, authenticated tool execution, expiry, and refresh after provider reload.
+- Service integration: separate authorization-server origin, resource binding, secret masking, authenticated tool execution, expiry, and refresh after provider reload.
 - Concurrency and access: rotated-token preservation, stale-write rejection after disconnect or edit, unauthorized management, and callback validation above.
 - Existing HTTP and stdio behavior remains covered.
 

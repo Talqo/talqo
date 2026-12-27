@@ -33,9 +33,6 @@ const SERVER: McpServer = {
 	isWorking: true,
 	isDisabled: false,
 	oauthStatus: null,
-	oauthClientId: null,
-	oauthIssuer: null,
-	hasOAuthClientSecret: false,
 	revision: 4,
 }
 

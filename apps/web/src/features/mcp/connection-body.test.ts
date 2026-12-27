@@ -27,9 +27,6 @@ function server(overrides: Partial<McpServer> = {}): McpServer {
 		isWorking: true,
 		isDisabled: false,
 		oauthStatus: null,
-		oauthClientId: null,
-		oauthIssuer: null,
-		hasOAuthClientSecret: false,
 		revision: 4,
 		...overrides,
 	}
@@ -138,64 +135,6 @@ function edit(
 		},
 	)
 }
-
-describe("oauth bodies", () => {
-	test("sends entered application credentials on create", () => {
-		expect(
-			toCreateBody(
-				draft({
-					url: "https://example.test/mcp",
-					authMode: "oauth",
-					oauthClientId: " app ",
-					oauthClientSecret: "secret",
-					oauthIssuer: "https://auth.example.test",
-				}),
-			),
-		).toMatchObject({
-			ok: true,
-			body: {
-				server: {
-					authMode: "oauth",
-					oauthClientId: "app",
-					oauthClientSecret: "secret",
-					oauthIssuer: "https://auth.example.test",
-				},
-			},
-		})
-	})
-
-	test("refuses a client secret without its client ID or issuer", () => {
-		expect(
-			toCreateBody(draft({ url: "https://example.test/mcp", authMode: "oauth", oauthClientSecret: "secret" })),
-		).toEqual({
-			ok: false,
-			reason: "oauthSecretNeedsClient",
-		})
-		expect(
-			toCreateBody(
-				draft({
-					url: "https://example.test/mcp",
-					authMode: "oauth",
-					oauthClientId: "app",
-					oauthClientSecret: "secret",
-				}),
-			),
-		).toEqual({
-			ok: false,
-			reason: "oauthSecretNeedsIssuer",
-		})
-	})
-
-	test("keeps a stored secret when the edit leaves it blank and sends explicit clears", () => {
-		const body = edit({ authMode: "oauth", oauthClientId: "", oauthIssuer: "" })
-		expect(body).toMatchObject({
-			ok: true,
-			body: { server: { authMode: "oauth", oauthClientId: "", oauthIssuer: "" } },
-		})
-		const serverBody = (body as { body: { server: object } }).body.server
-		expect(serverBody).not.toHaveProperty("oauthClientSecret")
-	})
-})
 
 describe("toEditBody", () => {
 	test("trims the name and keeps the revision without touching tools", () => {

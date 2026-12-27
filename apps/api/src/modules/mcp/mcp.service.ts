@@ -115,9 +115,6 @@ function toView(row: McpServerRow): McpServerView {
 		toolCount: row.tools.length,
 		isWorking: row.tools.length > 0 && (row.transport !== "stdio" || env.TALQO_MCP_ALLOW_STDIO),
 		isDisabled: row.isDisabled,
-		hasOAuthClientSecret: row.oauthClientSecret !== null,
-		oauthClientId: row.oauthClientId,
-		oauthIssuer: row.oauthIssuer,
 		oauthStatus: oauthStatusOf(row),
 		revision: row.revision,
 	}
@@ -131,16 +128,6 @@ function assertValidHttpConnection(input: McpHttpInput): void {
 		throw new InvalidMcpServerError("Address must be a valid http or https URL")
 	}
 	if (!URL_SCHEMES.has(url.protocol)) throw new InvalidMcpServerError("Address must use http or https")
-	if (input.authMode === "oauth" && input.oauthIssuer?.trim()) {
-		let issuer: URL
-		try {
-			issuer = new URL(input.oauthIssuer.trim())
-		} catch {
-			throw new InvalidMcpServerError("Authorization service address must be a valid http or https URL")
-		}
-		if (!URL_SCHEMES.has(issuer.protocol) || issuer.username || issuer.password)
-			throw new InvalidMcpServerError("Authorization service address must use http or https")
-	}
 	for (const name of Object.keys(input.headers ?? {})) {
 		const lower = name.toLowerCase()
 		if (lower.startsWith(RESERVED_HEADER_PREFIX)) throw new InvalidMcpServerError(`${name} is reserved by MCP`)
@@ -177,46 +164,6 @@ function mergeSecrets(
 
 type TransportColumns = McpServerPatch & Pick<NewMcpServer, "transport">
 
-type OAuthConfigColumns = Pick<NewMcpServer, "oauthClientId" | "oauthClientSecret" | "oauthIssuer">
-
-function effectiveOAuthClientId(input: McpHttpInput, existing?: McpServerRow): string | null {
-	if (input.oauthClientId !== undefined) return input.oauthClientId.trim() || null
-	return existing?.oauthClientId ?? null
-}
-
-function effectiveOAuthIssuer(input: McpHttpInput, existing?: McpServerRow, clientId?: string | null): string | null {
-	const id = clientId ?? effectiveOAuthClientId(input, existing)
-	if (id === null) return null
-	if (input.oauthIssuer !== undefined) return input.oauthIssuer.trim() || null
-	return existing?.oauthClientId === id ? (existing.oauthIssuer ?? null) : null
-}
-
-function oauthApplicationChanged(existing: McpServerRow, input: McpHttpInput): boolean {
-	if (input.authMode !== "oauth") return existing.authMode === "oauth"
-	const clientId = effectiveOAuthClientId(input, existing)
-	const issuer = effectiveOAuthIssuer(input, existing, clientId)
-	const secretProvided = Boolean(input.oauthClientSecret)
-	return clientId !== existing.oauthClientId || issuer !== existing.oauthIssuer || secretProvided
-}
-
-function oauthConfigColumns(serverId: string, input: McpHttpInput, existing?: McpServerRow): OAuthConfigColumns {
-	if (input.authMode !== "oauth") return { oauthClientId: null, oauthClientSecret: null, oauthIssuer: null }
-	const clientId = effectiveOAuthClientId(input, existing)
-	const issuer = effectiveOAuthIssuer(input, existing, clientId)
-	const providedSecret = input.oauthClientSecret
-	if (providedSecret && clientId === null)
-		throw new InvalidMcpServerError("Application client ID is required with a client secret")
-	let clientSecret: OAuthConfigColumns["oauthClientSecret"] = null
-	if (clientId !== null && providedSecret) {
-		clientSecret = vault.encrypt(providedSecret, { serverId, purpose: "oauth-client-secret" })
-	} else if (clientId !== null && existing?.oauthClientId === clientId) {
-		clientSecret = existing.oauthClientSecret ?? null
-	}
-	if (clientSecret && !issuer)
-		throw new InvalidMcpServerError("Authorization service address is required with a client secret")
-	return { oauthClientId: clientId, oauthClientSecret: clientSecret, oauthIssuer: issuer }
-}
-
 function httpColumns(serverId: string, input: McpHttpInput, existing?: McpServerRow): TransportColumns {
 	return {
 		transport: input.transport,
@@ -229,7 +176,6 @@ function httpColumns(serverId: string, input: McpHttpInput, existing?: McpServer
 		command: null,
 		args: [],
 		env: {},
-		...oauthConfigColumns(serverId, input, existing),
 	}
 }
 
@@ -322,8 +268,7 @@ export async function updateServer(
 	const base =
 		input.transport === "http" ? httpColumns(serverId, input, existing) : stdioColumns(serverId, input, existing.env)
 	// A changed endpoint invalidates the snapshot; otherwise the operator's toggles are applied to it.
-	const changed =
-		endpointChanged(existing, input) || (input.transport === "http" && oauthApplicationChanged(existing, input))
+	const changed = endpointChanged(existing, input)
 	annotate({ "mcp.endpoint_changed": changed })
 	let tools = existing.tools
 	if (changed) {
@@ -338,12 +283,6 @@ export async function updateServer(
 		oauthInvalidation.oauthPending = null
 		oauthInvalidation.oauthServerInfo = null
 		oauthInvalidation.oauthTokens = null
-		// A connection leaving OAuth mode must not keep application credentials.
-		if (!(input.transport === "http" && input.authMode === "oauth")) {
-			oauthInvalidation.oauthClientId = null
-			oauthInvalidation.oauthClientSecret = null
-			oauthInvalidation.oauthIssuer = null
-		}
 	}
 	const saved = await repo.updateAtRevision(
 		serverId,

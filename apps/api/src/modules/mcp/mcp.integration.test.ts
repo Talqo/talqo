@@ -879,38 +879,6 @@ describe("oauth connections", () => {
 		}
 	})
 
-	it("uses a pre-registered client without registering and never returns its secret", async () => {
-		const fixture = createOAuthFixture()
-		try {
-			fixture.state.expectedClientId = "pre-client"
-			fixture.state.expectedSecret = "pre-secret"
-			const agentId = await createAgent()
-			const { cookie } = await oauthSession()
-			const created = await service.createServer(agentId, {
-				authMode: "oauth",
-				name: "Pre tools",
-				oauthClientId: "pre-client",
-				oauthClientSecret: "pre-secret",
-				oauthIssuer: fixture.asOrigin(),
-				transport: "http",
-				url: fixture.mcpUrl(),
-			})
-			expect(created.oauthClientId).toBe("pre-client")
-			expect(created.oauthIssuer).toBe(fixture.asOrigin())
-			expect(created.hasOAuthClientSecret).toBe(true)
-			expect(JSON.stringify(created)).not.toContain("pre-secret")
-
-			const { authorizationUrl } = await authorizeViaHttp(agentId, created.id, cookie)
-			const callbackUrl = await approveAtProvider(authorizationUrl)
-			const callbackResponse = await callbackViaHttp(agentId, created.id, cookie, callbackUrl)
-			expect(callbackResponse.headers.get("location")).toBe(`/dashboard/agent/${agentId}?tab=mcp`)
-			expect(fixture.state.registerCalls).toBe(0)
-			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "connected" })
-		} finally {
-			await fixture.stop()
-		}
-	})
-
 	it("keeps a denied authorization retryable and does not consume an attempt on a wrong state", async () => {
 		const fixture = createOAuthFixture()
 		try {

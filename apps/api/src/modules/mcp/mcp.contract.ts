@@ -12,8 +12,6 @@ const MAX_SECRET_ENTRIES = 50
 const MAX_ARGS = 50
 const ARG_MAX_LENGTH = 1000
 const COMMAND_MAX_LENGTH = 512
-const OAUTH_CLIENT_ID_MAX_LENGTH = 512
-const OAUTH_ISSUER_MAX_LENGTH = 2048
 
 const secretRecordSchema = z
 	.record(z.string().min(1).max(SECRET_NAME_MAX_LENGTH), z.string().min(1).max(SECRET_VALUE_MAX_LENGTH))
@@ -35,9 +33,6 @@ const httpServerSchema = z.strictObject({
 	url: z.url(),
 	authMode: z.enum(["none", "headers", "oauth"]),
 	headers: secretRecordSchema.optional(),
-	oauthClientId: z.string().trim().max(OAUTH_CLIENT_ID_MAX_LENGTH).optional(),
-	oauthClientSecret: z.string().min(1).max(SECRET_VALUE_MAX_LENGTH).optional(),
-	oauthIssuer: z.string().trim().max(OAUTH_ISSUER_MAX_LENGTH).optional(),
 })
 
 const stdioServerSchema = z.strictObject({
@@ -75,9 +70,6 @@ const serverResponseSchema = z
 		url: z.string().nullable(),
 		authMode: z.enum(["none", "headers", "oauth"]).nullable(),
 		oauthStatus: z.enum(["connected", "not_connected", "reconnect_required"]).nullable(),
-		oauthClientId: z.string().nullable(),
-		oauthIssuer: z.string().nullable(),
-		hasOAuthClientSecret: z.boolean(),
 		command: z.string().nullable(),
 		args: z.array(z.string()),
 		headers: z.array(secretNameSchema),

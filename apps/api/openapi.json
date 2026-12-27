@@ -2540,21 +2540,6 @@
               null
             ]
           },
-          "oauthClientId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "oauthIssuer": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "hasOAuthClientSecret": {
-            "type": "boolean"
-          },
           "command": {
             "type": [
               "string",
@@ -2647,9 +2632,6 @@
           "url",
           "authMode",
           "oauthStatus",
-          "oauthClientId",
-          "oauthIssuer",
-          "hasOAuthClientSecret",
           "command",
           "args",
           "headers",
@@ -10295,19 +10277,6 @@
                               "minLength": 1,
                               "maxLength": 4096
                             }
-                          },
-                          "oauthClientId": {
-                            "type": "string",
-                            "maxLength": 512
-                          },
-                          "oauthClientSecret": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 4096
-                          },
-                          "oauthIssuer": {
-                            "type": "string",
-                            "maxLength": 2048
                           }
                         },
                         "required": [
@@ -10638,19 +10607,6 @@
                               "minLength": 1,
                               "maxLength": 4096
                             }
-                          },
-                          "oauthClientId": {
-                            "type": "string",
-                            "maxLength": 512
-                          },
-                          "oauthClientSecret": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 4096
-                          },
-                          "oauthIssuer": {
-                            "type": "string",
-                            "maxLength": 2048
                           },
                           "deleteHeaders": {
                             "type": "array",

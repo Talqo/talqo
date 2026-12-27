@@ -12,13 +12,6 @@ export const updateMcpServerBodyNameMax = 80;
 export const updateMcpServerBodyServerOneHeadersMinOne = 1;
 export const updateMcpServerBodyServerOneHeadersMaxOne = 4096;
 
-export const updateMcpServerBodyServerOneOauthClientIdMax = 512;
-
-export const updateMcpServerBodyServerOneOauthClientSecretMin = 1;
-export const updateMcpServerBodyServerOneOauthClientSecretMax = 4096;
-
-export const updateMcpServerBodyServerOneOauthIssuerMax = 2048;
-
 export const updateMcpServerBodyServerOneDeleteHeadersItemMin = 1;
 export const updateMcpServerBodyServerOneDeleteHeadersItemMax = 256;
 
@@ -49,9 +42,6 @@ export const UpdateMcpServerBody = zod.object({
   "url": zod.url(),
   "authMode": zod.enum(['none', 'headers', 'oauth']),
   "headers": zod.record(zod.string(), zod.string().min(updateMcpServerBodyServerOneHeadersMinOne).max(updateMcpServerBodyServerOneHeadersMaxOne)).optional(),
-  "oauthClientId": zod.string().max(updateMcpServerBodyServerOneOauthClientIdMax).optional(),
-  "oauthClientSecret": zod.string().min(updateMcpServerBodyServerOneOauthClientSecretMin).max(updateMcpServerBodyServerOneOauthClientSecretMax).optional(),
-  "oauthIssuer": zod.string().max(updateMcpServerBodyServerOneOauthIssuerMax).optional(),
   "deleteHeaders": zod.array(zod.string().min(updateMcpServerBodyServerOneDeleteHeadersItemMin).max(updateMcpServerBodyServerOneDeleteHeadersItemMax)).max(updateMcpServerBodyServerOneDeleteHeadersMax).optional()
 }),zod.object({
   "transport": zod.enum(['stdio']),
