@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import type { ClientToolRegistry } from "./client-tools.ts"
-import type { ClientToolManifest } from "./generated/models"
+import type { ClientToolManifest, WebMcpToolManifest } from "./generated/models"
 import type { ChatErrorCode, ChatEvent, ChatTransport } from "./types.ts"
 import type { WebMcpTools } from "./webmcp.ts"
 
@@ -87,6 +87,99 @@ type WebSocketTransportOptions = ChatHttpOptions & {
 	webMcpTools?: WebMcpTools
 }
 
+type SendMessageInput = Parameters<ChatTransport["sendMessage"]>[0]
+type ToolOutcome = { type: "tool-result"; output: unknown } | { type: "tool-error"; error: string }
+
+type WebMcpState = { manifest: WebMcpToolManifest | undefined; names: Set<string> }
+
+function namesOf(manifest: WebMcpToolManifest | undefined): Set<string> {
+	return new Set((manifest ?? []).map((definition) => definition.name))
+}
+
+function isWebMcpActive(input: SendMessageInput, webMcpTools: WebMcpTools | undefined): boolean {
+	return input.webMcpTools !== undefined && webMcpTools !== undefined
+}
+
+function buildStartFrame(
+	input: SendMessageInput,
+	manifest: ClientToolManifest,
+	webMcpManifest: WebMcpToolManifest | undefined,
+): string {
+	return JSON.stringify({
+		version: 1,
+		type: input.resume ? "resume" : "start",
+		credential: input.credential,
+		...(!input.resume && {
+			requestId: input.requestId,
+			text: input.text,
+			tools: manifest,
+		}),
+		...(webMcpManifest && { webMcpTools: webMcpManifest }),
+		...(input.pageSession && { pageSession: input.pageSession }),
+	})
+}
+
+function subscribeWebMcpReplacements(args: {
+	webMcpTools: WebMcpTools | undefined
+	active: boolean
+	state: WebMcpState
+	ws: WebSocket
+	started: () => boolean
+	signal: AbortSignal
+}): (() => void) | undefined {
+	if (!args.active) return undefined
+	return args.webMcpTools?.subscribe((replacement) => {
+		args.state.manifest = replacement
+		args.state.names = namesOf(replacement)
+		if (args.started() && args.ws.readyState === WebSocket.OPEN && !args.signal.aborted)
+			args.ws.send(JSON.stringify({ version: 1, type: "webmcp-tools", tools: replacement }))
+	})
+}
+
+type ToolDispatch = {
+	dispatched: Set<string>
+	fixedNames: Set<string>
+	webMcpState: WebMcpState
+	tools: Pick<ClientToolRegistry, "execute">
+	webMcpTools: WebMcpTools | undefined
+	webMcpActive: boolean
+	signal: AbortSignal
+	pageSession: string | undefined
+	sendOutcome: (toolCallId: string, result: ToolOutcome) => void
+}
+
+function isAdvertisedTool(dispatch: ToolDispatch, name: string): boolean {
+	return dispatch.fixedNames.has(name) || dispatch.webMcpState.names.has(name)
+}
+
+function toolCallLimit(dispatch: ToolDispatch): number {
+	const websiteAction =
+		dispatch.fixedNames.has("talqo_page") || dispatch.webMcpState.names.size > 0 || dispatch.pageSession !== undefined
+	return websiteAction ? PAGE_TOOL_CALL_LIMIT : CLIENT_TOOL_CALL_LIMIT
+}
+
+async function executeDispatchedTool(dispatch: ToolDispatch, frame: ToolCallFrame): Promise<unknown> {
+	const webMcpKnown = dispatch.webMcpTools?.has(frame.toolName) === true
+	if (!webMcpKnown && !isAdvertisedTool(dispatch, frame.toolName)) throw new Error("Unadvertised client tool")
+	if (dispatch.dispatched.size >= toolCallLimit(dispatch)) throw new Error("Client tool call limit reached")
+	dispatch.dispatched.add(frame.toolCallId)
+	if (dispatch.webMcpTools?.has(frame.toolName)) return dispatch.webMcpTools.execute(frame, dispatch.signal)
+	return dispatch.tools.execute(frame, dispatch.signal)
+}
+
+async function settleToolOutcome(dispatch: ToolDispatch, frame: ToolCallFrame, result: ToolOutcome): Promise<void> {
+	if (dispatch.webMcpActive) await dispatch.webMcpTools?.flush()
+	dispatch.sendOutcome(frame.toolCallId, result)
+}
+
+function dispatchToolCall(dispatch: ToolDispatch, frame: ToolCallFrame): void {
+	if (dispatch.signal.aborted || dispatch.dispatched.has(frame.toolCallId)) return
+	void executeDispatchedTool(dispatch, frame).then(
+		(output) => settleToolOutcome(dispatch, frame, { type: "tool-result", output }),
+		() => settleToolOutcome(dispatch, frame, { type: "tool-error", error: "Website tool failed" }),
+	)
+}
+
 export function createWebSocketChatTransport(
 	tools: Pick<ClientToolRegistry, "manifest" | "execute">,
 	options: WebSocketTransportOptions = {},
@@ -133,25 +226,18 @@ export function createWebSocketChatTransport(
 			let accepted = false
 			const dispatched = new Set<string>()
 			const fixedNames = new Set(manifest.map((definition) => definition.name))
-			const webMcpActive = input.webMcpTools !== undefined && webMcpTools !== undefined
-			let currentWebMcpManifest = input.webMcpTools
-			let webMcpNames = new Set((currentWebMcpManifest ?? []).map((definition) => definition.name))
-			let unsubscribeWebMcp: (() => void) | undefined
-			function isAdvertised(name: string): boolean {
-				return fixedNames.has(name) || webMcpNames.has(name)
-			}
-			function subscribeWebMcpReplacements(): void {
-				if (!webMcpActive) return
-				unsubscribeWebMcp = webMcpTools?.subscribe((replacement) => {
-					currentWebMcpManifest = replacement
-					webMcpNames = new Set(replacement.map((definition) => definition.name))
-					if (started && ws.readyState === WebSocket.OPEN && !toolController.signal.aborted)
-						ws.send(JSON.stringify({ version: 1, type: "webmcp-tools", tools: replacement }))
-				})
-			}
-			subscribeWebMcpReplacements()
+			const webMcpActive = isWebMcpActive(input, webMcpTools)
+			const webMcpState: WebMcpState = { manifest: input.webMcpTools, names: namesOf(input.webMcpTools) }
 			const storageKey = pageContinuationKey(input.apiUrl, input.embedToken)
 			const toolController = new AbortController()
+			const unsubscribeWebMcp = subscribeWebMcpReplacements({
+				webMcpTools,
+				active: webMcpActive,
+				state: webMcpState,
+				ws,
+				started: () => started,
+				signal: toolController.signal,
+			})
 			const listeners = new AbortController()
 			const acceptance = Promise.withResolvers<void>()
 			const settled = Promise.withResolvers<void>()
@@ -188,24 +274,10 @@ export function createWebSocketChatTransport(
 				// Surface the specific rejection or transport error; a generic cancel-failed is only the fallback.
 				if (stopRequested && !delivered && failure) throw failure
 			})
-			function startFrame(): string {
-				return JSON.stringify({
-					version: 1,
-					type: input.resume ? "resume" : "start",
-					credential: input.credential,
-					...(!input.resume && {
-						requestId: input.requestId,
-						text: input.text,
-						tools: manifest,
-					}),
-					...(currentWebMcpManifest && { webMcpTools: currentWebMcpManifest }),
-					...(input.pageSession && { pageSession: input.pageSession }),
-				})
-			}
 			ws.addEventListener(
 				"open",
 				() => {
-					ws.send(startFrame())
+					ws.send(buildStartFrame(input, manifest, webMcpState.manifest))
 					started = true
 				},
 				{ signal: listeners.signal },
@@ -256,28 +328,16 @@ export function createWebSocketChatTransport(
 				if (toolController.signal.aborted || ws.readyState !== WebSocket.OPEN) return
 				ws.send(JSON.stringify({ version: 1, toolCallId, ...result }))
 			}
-			function dispatchToolCall(frame: ToolCallFrame): void {
-				if (toolController.signal.aborted || dispatched.has(frame.toolCallId)) return
-				const websiteActionLimit =
-					fixedNames.has("talqo_page") || webMcpNames.size > 0 || input.pageSession !== undefined
-				void (async () => {
-					const webMcpKnown = webMcpTools?.has(frame.toolName) === true
-					if (!webMcpKnown && !isAdvertised(frame.toolName)) throw new Error("Unadvertised client tool")
-					if (dispatched.size >= (websiteActionLimit ? PAGE_TOOL_CALL_LIMIT : CLIENT_TOOL_CALL_LIMIT))
-						throw new Error("Client tool call limit reached")
-					dispatched.add(frame.toolCallId)
-					if (webMcpTools?.has(frame.toolName)) return webMcpTools.execute(frame, toolController.signal)
-					return tools.execute(frame, toolController.signal)
-				})().then(
-					async (output) => {
-						if (webMcpActive) await webMcpTools.flush()
-						sendToolOutcome(frame.toolCallId, { type: "tool-result", output })
-					},
-					async () => {
-						if (webMcpActive) await webMcpTools.flush()
-						sendToolOutcome(frame.toolCallId, { type: "tool-error", error: "Website tool failed" })
-					},
-				)
+			const dispatch: ToolDispatch = {
+				dispatched,
+				fixedNames,
+				webMcpState,
+				tools,
+				webMcpTools,
+				webMcpActive,
+				signal: toolController.signal,
+				pageSession: input.pageSession,
+				sendOutcome: sendToolOutcome,
 			}
 			function enqueue(frame: EventFrame, bytes: number): void {
 				const parsed = parseChatEvent(frame)
@@ -300,7 +360,7 @@ export function createWebSocketChatTransport(
 				if (frame.type === "accepted") acceptFrame(frame)
 				else if (!accepted) throw new Error("Chat frame before acceptance")
 				if (frame.type === "tool-call") {
-					dispatchToolCall(frame)
+					dispatchToolCall(dispatch, frame)
 					return
 				}
 				enqueue(frame, bytes)

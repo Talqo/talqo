@@ -331,13 +331,21 @@ function addClientTool(
 	}
 }
 
+function isStaleClientTool(
+	name: string,
+	identity: aiProvider.ToolIdentity,
+	boundNames: ClientToolChannel["binding"]["names"],
+): boolean {
+	return identity.source === "client" && !boundNames.has(name)
+}
+
 function syncClientTools(
 	tools: aiProvider.ToolBinding,
 	clientTools: ClientToolChannel,
 	publicMessages: Array<ModelMessage>,
 ): void {
 	for (const [name, identity] of tools.names) {
-		if (identity.source !== "client" || clientTools.binding.names.has(name)) continue
+		if (!isStaleClientTool(name, identity, clientTools.binding.names)) continue
 		tools.names.delete(name)
 		delete tools.tools[name]
 	}
