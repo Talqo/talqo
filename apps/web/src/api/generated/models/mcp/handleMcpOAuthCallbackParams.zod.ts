@@ -6,12 +6,12 @@
  */
 import * as zod from 'zod';
 
-export const McpOAuthCallbackParams = zod.object({
+export const HandleMcpOAuthCallbackParams = zod.object({
   "code": zod.string().optional(),
   "error": zod.string().optional(),
   "iss": zod.string().optional(),
   "state": zod.string().optional()
 })
 
-export type McpOAuthCallbackParams = zod.input<typeof McpOAuthCallbackParams>;
-export type McpOAuthCallbackParamsOutput = zod.output<typeof McpOAuthCallbackParams>;
+export type HandleMcpOAuthCallbackParams = zod.input<typeof HandleMcpOAuthCallbackParams>;
+export type HandleMcpOAuthCallbackParamsOutput = zod.output<typeof HandleMcpOAuthCallbackParams>;

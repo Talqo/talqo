@@ -11056,14 +11056,10 @@
                     "authorizationUrl": {
                       "type": "string",
                       "format": "uri"
-                    },
-                    "authorizationServerHost": {
-                      "type": "string"
                     }
                   },
                   "required": [
-                    "authorizationUrl",
-                    "authorizationServerHost"
+                    "authorizationUrl"
                   ]
                 }
               }
@@ -11139,7 +11135,7 @@
             "SessionCookie": []
           }
         ],
-        "operationId": "mcpOAuthCallback",
+        "operationId": "handleMcpOAuthCallback",
         "tags": [
           "MCP"
         ],

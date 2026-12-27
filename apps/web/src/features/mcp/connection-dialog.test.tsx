@@ -299,6 +299,41 @@ describe("ConnectionDialog", () => {
 		expect(requests).toEqual([request, request, request])
 	})
 
+	test("creates an account-authorization connection with a single explanatory note and no headers", async () => {
+		responses = [json({ server: { ...SERVER, authMode: "oauth", headers: [], oauthStatus: "not_connected" } }, 201)]
+		await renderDialog()
+		await click(button(t("mcp.add")))
+		await type(element<HTMLInputElement>("#mcp-name"), "Inventory")
+		await type(element<HTMLInputElement>("#mcp-url"), "https://inventory.test/mcp")
+		await chooseOption(element("#mcp-auth"), t("mcp.authOauth"))
+
+		expect(document.querySelector("#mcp-auth-oauth-note")?.textContent).toBe(t("mcp.oauthDescription"))
+		expect(element("#mcp-auth").getAttribute("aria-describedby")).toBe("mcp-auth-oauth-note")
+		expect(document.querySelector(`[aria-label="${t("mcp.headerName")}"]`)).toBeNull()
+
+		await click(element('form button[type="submit"]'))
+
+		expect(document.querySelector('[role="dialog"]')).toBeNull()
+		expect(requests).toEqual([
+			{
+				url: "/api/agents/agent/mcp-servers",
+				method: "POST",
+				body: {
+					name: "Inventory",
+					server: { transport: "http", url: "https://inventory.test/mcp", authMode: "oauth" },
+				},
+			},
+		])
+	})
+
+	test("shows the account-authorization note when editing an OAuth connection", async () => {
+		await renderDialog({ ...SERVER, authMode: "oauth", headers: [], oauthStatus: "connected" })
+		await click(element(`[aria-label="${t("mcp.edit")}"]`))
+
+		expect(document.querySelector("#mcp-auth-oauth-note")?.textContent).toBe(t("mcp.oauthDescription"))
+		expect(element("#mcp-auth").getAttribute("aria-describedby")).toBe("mcp-auth-oauth-note")
+	})
+
 	test("retries a conflicting edit without losing secrets or bumping the revision", async () => {
 		responses = [problem("configuration-conflict", 409), json({ server: { ...SERVER, revision: 5 } })]
 		await renderDialog(SERVER)

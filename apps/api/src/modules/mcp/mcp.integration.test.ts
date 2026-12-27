@@ -64,6 +64,230 @@ function disableStdio(): () => void {
 	return () => Object.defineProperty(env, "TALQO_MCP_ALLOW_STDIO", descriptor)
 }
 
+const oauthError = (error: string, status = 400) => Response.json({ error, error_description: error }, { status })
+
+/** A real OAuth authorization server plus MCP server on separate loopback origins. */
+function createOAuthFixture() {
+	const state = {
+		accessToken: "access-1",
+		counter: 1,
+		deny: false,
+		expectedClientId: "dynamic-client",
+		expectedSecret: "dynamic-secret",
+		lastResource: "",
+		omitChallengeSupport: false,
+		firstRegistrationDelayMs: 0,
+		pending: undefined as { challenge: string; clientId: string; redirectUri: string; resource: string } | undefined,
+		refreshCalls: 0,
+		refreshToken: "refresh-1",
+		registerCalls: 0,
+		rejectRefresh: false,
+		validAccessToken: "access-1",
+	}
+	const servers: { as?: ReturnType<typeof Bun.serve>; mcp?: ReturnType<typeof Bun.serve> } = {}
+	const asOrigin = () => `http://127.0.0.1:${servers.as?.port}`
+	const mcpOrigin = () => `http://127.0.0.1:${servers.mcp?.port}`
+
+	servers.as = Bun.serve({
+		port: 0,
+		fetch: async (request) => {
+			const url = new URL(request.url)
+			if (url.pathname === "/.well-known/oauth-authorization-server") {
+				return Response.json({
+					authorization_endpoint: `${asOrigin()}/authorize`,
+					authorization_response_iss_parameter_supported: true,
+					code_challenge_methods_supported: state.omitChallengeSupport ? [] : ["S256"],
+					grant_types_supported: ["authorization_code", "refresh_token"],
+					issuer: asOrigin(),
+					registration_endpoint: `${asOrigin()}/register`,
+					response_types_supported: ["code"],
+					token_endpoint: `${asOrigin()}/token`,
+					token_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post", "none"],
+				})
+			}
+			if (url.pathname === "/register" && request.method === "POST") {
+				state.registerCalls += 1
+				const body = (await request.json()) as { redirect_uris?: Array<string> }
+				if (state.registerCalls === 1 && state.firstRegistrationDelayMs > 0)
+					await Bun.sleep(state.firstRegistrationDelayMs)
+				return Response.json(
+					{
+						application_type: "web",
+						client_id: "dynamic-client",
+						client_secret: "dynamic-secret",
+						redirect_uris: body.redirect_uris ?? [],
+					},
+					{ status: 201 },
+				)
+			}
+			if (url.pathname === "/authorize") {
+				const redirectUri = url.searchParams.get("redirect_uri") ?? ""
+				const stateParam = url.searchParams.get("state") ?? ""
+				if (state.deny) {
+					return Response.redirect(`${redirectUri}?error=access_denied&state=${stateParam}`, 302)
+				}
+				state.pending = {
+					challenge: url.searchParams.get("code_challenge") ?? "",
+					clientId: url.searchParams.get("client_id") ?? "",
+					redirectUri,
+					resource: url.searchParams.get("resource") ?? "",
+				}
+				state.lastResource = state.pending.resource
+				const iss = `&iss=${encodeURIComponent(asOrigin())}`
+				return Response.redirect(`${redirectUri}?code=code-1&state=${stateParam}${iss}`, 302)
+			}
+			if (url.pathname === "/token" && request.method === "POST") {
+				const form = await request.formData()
+				const field = (name: string) => {
+					const value = form.get(name)
+					return typeof value === "string" ? value : ""
+				}
+				const basic = request.headers.get("authorization")
+				let clientId = field("client_id")
+				let clientSecret = field("client_secret")
+				if (basic?.startsWith("Basic ")) {
+					const [id, secret] = atob(basic.slice(6)).split(":")
+					clientId = id ?? clientId
+					clientSecret = secret ?? clientSecret
+				}
+				if (clientId !== state.expectedClientId) return oauthError("invalid_client", 401)
+				if (state.expectedSecret && clientSecret !== state.expectedSecret) return oauthError("invalid_client", 401)
+				const grant = field("grant_type")
+				if (grant === "refresh_token") {
+					if (field("refresh_token") !== state.refreshToken) return oauthError("invalid_grant")
+					state.refreshCalls += 1
+					if (state.rejectRefresh) return oauthError("invalid_grant")
+					state.counter += 1
+					state.accessToken = `access-${state.counter}`
+					state.refreshToken = `refresh-${state.counter}`
+					state.validAccessToken = state.accessToken
+					if (field("resource") !== `${mcpOrigin()}/mcp`) return oauthError("invalid_target")
+					return Response.json({
+						access_token: state.accessToken,
+						expires_in: 3600,
+						refresh_token: state.refreshToken,
+						token_type: "Bearer",
+					})
+				}
+				if (grant !== "authorization_code") return oauthError("unsupported_grant_type")
+				const pending = state.pending
+				if (!pending || field("code") !== "code-1") return oauthError("invalid_grant")
+				if (field("redirect_uri") !== pending.redirectUri) return oauthError("invalid_grant")
+				if (field("resource") !== `${mcpOrigin()}/mcp`) return oauthError("invalid_target")
+				const verifier = field("code_verifier")
+				const challenge = createHash("sha256").update(verifier).digest("base64url")
+				if (challenge !== pending.challenge) return oauthError("invalid_grant")
+				state.validAccessToken = state.accessToken
+				return Response.json({
+					access_token: state.accessToken,
+					expires_in: 3600,
+					refresh_token: state.refreshToken,
+					token_type: "Bearer",
+				})
+			}
+			return new Response(null, { status: 404 })
+		},
+	})
+	servers.mcp = Bun.serve({
+		port: 0,
+		fetch: async (request) => {
+			const url = new URL(request.url)
+			if (url.pathname.startsWith("/.well-known/oauth-protected-resource")) {
+				return Response.json({
+					authorization_servers: [asOrigin()],
+					resource: `${mcpOrigin()}/mcp`,
+					scopes_supported: ["tools:read"],
+				})
+			}
+			if (request.method !== "POST") return new Response(null, { status: 405 })
+			if (request.headers.get("authorization") !== `Bearer ${state.validAccessToken}`) {
+				return new Response(null, {
+					headers: {
+						"WWW-Authenticate": `Bearer resource_metadata="${mcpOrigin()}/.well-known/oauth-protected-resource",scope="tools:read"`,
+					},
+					status: 401,
+				})
+			}
+			const body = (await request.json()) as {
+				id?: unknown
+				method?: string
+				params?: { protocolVersion?: string }
+			}
+			const reply = (result: unknown) => Response.json({ jsonrpc: "2.0", id: body.id, result })
+			if (body.method === "initialize")
+				return reply({
+					capabilities: { tools: {} },
+					protocolVersion: body.params?.protocolVersion ?? "2025-06-18",
+					serverInfo: { name: "stub", version: "0" },
+				})
+			if (body.method === "notifications/initialized") return new Response(null, { status: 202 })
+			if (body.method === "tools/list")
+				return reply({
+					tools: [
+						{
+							description: "Looks things up",
+							inputSchema: { additionalProperties: false, properties: {}, type: "object" },
+							name: "stub_lookup",
+						},
+					],
+				})
+			if (body.method === "tools/call")
+				return reply({
+					content: [
+						{
+							text: JSON.stringify({ authorization: request.headers.get("authorization") }),
+							type: "text",
+						},
+					],
+				})
+			return Response.json(
+				{ error: { code: -32_601, message: "unknown method" }, id: body.id, jsonrpc: "2.0" },
+				{ status: 404 },
+			)
+		},
+	})
+	return {
+		asOrigin,
+		mcpUrl: () => `${mcpOrigin()}/mcp`,
+		state,
+		stop: async () => {
+			await servers.mcp?.stop()
+			await servers.as?.stop()
+		},
+	}
+}
+
+async function oauthSession() {
+	const userId = await testAdminId()
+	const { token } = await identity.createSession(userId)
+	return { cookie: `${identity.SESSION_COOKIE}=${token}`, sessionTokenHash: hashOpaqueToken(token), token, userId }
+}
+
+async function authorizeViaHttp(
+	agentId: string,
+	serverId: string,
+	cookie: string,
+	origin = "http://localhost",
+): Promise<{ authorizationUrl: string; response: Response }> {
+	const response = await app.request(`/api/agents/${agentId}/mcp-servers/${serverId}/oauth/authorize`, {
+		headers: { Cookie: cookie, Origin: origin },
+		method: "POST",
+	})
+	expect(response.status).toBe(200)
+	const body = (await response.json()) as { authorizationUrl: string }
+	return { authorizationUrl: body.authorizationUrl, response }
+}
+
+async function approveAtProvider(authorizationUrl: string): Promise<URL> {
+	const browserResponse = await fetch(authorizationUrl, { redirect: "manual" })
+	expect(browserResponse.status).toBe(302)
+	return new URL(browserResponse.headers.get("location") ?? "")
+}
+
+async function callbackViaHttp(agentId: string, serverId: string, cookie: string, callbackUrl: URL): Promise<Response> {
+	return app.request(`${callbackUrl.pathname}${callbackUrl.search}`, { headers: { Cookie: cookie } })
+}
+
 beforeEach(async () => {
 	await sql`TRUNCATE TABLE mcp_server CASCADE`
 	await sql`TRUNCATE TABLE blacklist_word, agent CASCADE`
@@ -90,10 +314,6 @@ describe("mcp schema constraints", () => {
 		["headers with no headers", { transport: "http", url: UNREACHABLE_URL, authMode: "headers" }],
 		["oauth carrying headers", { transport: "http", url: UNREACHABLE_URL, authMode: "oauth", headers: { a: secret } }],
 		["none carrying oauth tokens", { transport: "http", url: UNREACHABLE_URL, authMode: "none", oauthTokens: secret }],
-		[
-			"none carrying oauth pending",
-			{ transport: "http", url: UNREACHABLE_URL, authMode: "none", oauthPending: secret },
-		],
 		[
 			"headers carrying oauth tokens",
 			{
@@ -587,228 +807,6 @@ describe("http connections", () => {
 	})
 })
 
-const oauthError = (error: string, status = 400) => Response.json({ error, error_description: error }, { status })
-
-/** A real OAuth authorization server plus MCP server on separate loopback origins. */
-function createOAuthFixture() {
-	const state = {
-		accessToken: "access-1",
-		counter: 1,
-		deny: false,
-		expectedClientId: "dynamic-client",
-		expectedSecret: "dynamic-secret",
-		lastResource: "",
-		omitChallengeSupport: false,
-		omitIss: false,
-		pending: undefined as { challenge: string; clientId: string; redirectUri: string; resource: string } | undefined,
-		refreshCalls: 0,
-		refreshToken: "refresh-1",
-		registerCalls: 0,
-		rejectRefresh: false,
-		validAccessToken: "access-1",
-	}
-	const servers: { as?: ReturnType<typeof Bun.serve>; mcp?: ReturnType<typeof Bun.serve> } = {}
-	const asOrigin = () => `http://127.0.0.1:${servers.as?.port}`
-	const mcpOrigin = () => `http://127.0.0.1:${servers.mcp?.port}`
-
-	servers.as = Bun.serve({
-		port: 0,
-		fetch: async (request) => {
-			const url = new URL(request.url)
-			if (url.pathname === "/.well-known/oauth-authorization-server") {
-				return Response.json({
-					authorization_endpoint: `${asOrigin()}/authorize`,
-					authorization_response_iss_parameter_supported: true,
-					code_challenge_methods_supported: state.omitChallengeSupport ? [] : ["S256"],
-					grant_types_supported: ["authorization_code", "refresh_token"],
-					issuer: asOrigin(),
-					registration_endpoint: `${asOrigin()}/register`,
-					response_types_supported: ["code"],
-					token_endpoint: `${asOrigin()}/token`,
-					token_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post", "none"],
-				})
-			}
-			if (url.pathname === "/register" && request.method === "POST") {
-				state.registerCalls += 1
-				const body = (await request.json()) as { redirect_uris?: Array<string> }
-				return Response.json(
-					{
-						application_type: "web",
-						client_id: "dynamic-client",
-						client_secret: "dynamic-secret",
-						redirect_uris: body.redirect_uris ?? [],
-					},
-					{ status: 201 },
-				)
-			}
-			if (url.pathname === "/authorize") {
-				const redirectUri = url.searchParams.get("redirect_uri") ?? ""
-				const stateParam = url.searchParams.get("state") ?? ""
-				if (state.deny) {
-					return Response.redirect(`${redirectUri}?error=access_denied&state=${stateParam}`, 302)
-				}
-				state.pending = {
-					challenge: url.searchParams.get("code_challenge") ?? "",
-					clientId: url.searchParams.get("client_id") ?? "",
-					redirectUri,
-					resource: url.searchParams.get("resource") ?? "",
-				}
-				state.lastResource = state.pending.resource
-				const iss = state.omitIss ? "" : `&iss=${encodeURIComponent(asOrigin())}`
-				return Response.redirect(`${redirectUri}?code=code-1&state=${stateParam}${iss}`, 302)
-			}
-			if (url.pathname === "/token" && request.method === "POST") {
-				const form = await request.formData()
-				const field = (name: string) => {
-					const value = form.get(name)
-					return typeof value === "string" ? value : ""
-				}
-				const basic = request.headers.get("authorization")
-				let clientId = field("client_id")
-				let clientSecret = field("client_secret")
-				if (basic?.startsWith("Basic ")) {
-					const [id, secret] = atob(basic.slice(6)).split(":")
-					clientId = id ?? clientId
-					clientSecret = secret ?? clientSecret
-				}
-				if (clientId !== state.expectedClientId) return oauthError("invalid_client", 401)
-				if (state.expectedSecret && clientSecret !== state.expectedSecret) return oauthError("invalid_client", 401)
-				const grant = field("grant_type")
-				if (grant === "refresh_token") {
-					if (field("refresh_token") !== state.refreshToken) return oauthError("invalid_grant")
-					state.refreshCalls += 1
-					if (state.rejectRefresh) return oauthError("invalid_grant")
-					state.counter += 1
-					state.accessToken = `access-${state.counter}`
-					state.refreshToken = `refresh-${state.counter}`
-					state.validAccessToken = state.accessToken
-					if (field("resource") !== `${mcpOrigin()}/mcp`) return oauthError("invalid_target")
-					return Response.json({
-						access_token: state.accessToken,
-						expires_in: 3600,
-						refresh_token: state.refreshToken,
-						token_type: "Bearer",
-					})
-				}
-				if (grant !== "authorization_code") return oauthError("unsupported_grant_type")
-				const pending = state.pending
-				if (!pending || field("code") !== "code-1") return oauthError("invalid_grant")
-				if (field("redirect_uri") !== pending.redirectUri) return oauthError("invalid_grant")
-				if (field("resource") !== `${mcpOrigin()}/mcp`) return oauthError("invalid_target")
-				const verifier = field("code_verifier")
-				const challenge = createHash("sha256").update(verifier).digest("base64url")
-				if (challenge !== pending.challenge) return oauthError("invalid_grant")
-				state.validAccessToken = state.accessToken
-				return Response.json({
-					access_token: state.accessToken,
-					expires_in: 3600,
-					refresh_token: state.refreshToken,
-					token_type: "Bearer",
-				})
-			}
-			return new Response(null, { status: 404 })
-		},
-	})
-	servers.mcp = Bun.serve({
-		port: 0,
-		fetch: async (request) => {
-			const url = new URL(request.url)
-			if (url.pathname.startsWith("/.well-known/oauth-protected-resource")) {
-				return Response.json({
-					authorization_servers: [asOrigin()],
-					resource: `${mcpOrigin()}/mcp`,
-					scopes_supported: ["tools:read"],
-				})
-			}
-			if (request.method !== "POST") return new Response(null, { status: 405 })
-			if (request.headers.get("authorization") !== `Bearer ${state.validAccessToken}`) {
-				return new Response(null, {
-					headers: {
-						"WWW-Authenticate": `Bearer resource_metadata="${mcpOrigin()}/.well-known/oauth-protected-resource",scope="tools:read"`,
-					},
-					status: 401,
-				})
-			}
-			const body = (await request.json()) as {
-				id?: unknown
-				method?: string
-				params?: { protocolVersion?: string }
-			}
-			const reply = (result: unknown) => Response.json({ jsonrpc: "2.0", id: body.id, result })
-			if (body.method === "initialize")
-				return reply({
-					capabilities: { tools: {} },
-					protocolVersion: body.params?.protocolVersion ?? "2025-06-18",
-					serverInfo: { name: "stub", version: "0" },
-				})
-			if (body.method === "notifications/initialized") return new Response(null, { status: 202 })
-			if (body.method === "tools/list")
-				return reply({
-					tools: [
-						{
-							description: "Looks things up",
-							inputSchema: { additionalProperties: false, properties: {}, type: "object" },
-							name: "stub_lookup",
-						},
-					],
-				})
-			if (body.method === "tools/call")
-				return reply({
-					content: [
-						{
-							text: JSON.stringify({ authorization: request.headers.get("authorization") }),
-							type: "text",
-						},
-					],
-				})
-			return Response.json(
-				{ error: { code: -32_601, message: "unknown method" }, id: body.id, jsonrpc: "2.0" },
-				{ status: 404 },
-			)
-		},
-	})
-	return {
-		asOrigin,
-		mcpUrl: () => `${mcpOrigin()}/mcp`,
-		state,
-		stop: async () => {
-			await servers.mcp?.stop()
-			await servers.as?.stop()
-		},
-	}
-}
-
-async function oauthSession() {
-	const userId = await testAdminId()
-	const { token } = await identity.createSession(userId)
-	return { cookie: `${identity.SESSION_COOKIE}=${token}`, sessionTokenHash: hashOpaqueToken(token), token, userId }
-}
-
-async function authorizeViaHttp(
-	agentId: string,
-	serverId: string,
-	cookie: string,
-): Promise<{ authorizationUrl: string; response: Response }> {
-	const response = await app.request(`/api/agents/${agentId}/mcp-servers/${serverId}/oauth/authorize`, {
-		headers: { Cookie: cookie, Origin: "http://localhost" },
-		method: "POST",
-	})
-	expect(response.status).toBe(200)
-	const body = (await response.json()) as { authorizationServerHost: string; authorizationUrl: string }
-	expect(body.authorizationServerHost).toStartWith("127.0.0.1:")
-	return { authorizationUrl: body.authorizationUrl, response }
-}
-
-async function approveAtProvider(authorizationUrl: string): Promise<URL> {
-	const browserResponse = await fetch(authorizationUrl, { redirect: "manual" })
-	expect(browserResponse.status).toBe(302)
-	return new URL(browserResponse.headers.get("location") ?? "")
-}
-
-async function callbackViaHttp(agentId: string, serverId: string, cookie: string, callbackUrl: URL): Promise<Response> {
-	return app.request(`${callbackUrl.pathname}${callbackUrl.search}`, { headers: { Cookie: cookie } })
-}
-
 describe("oauth connections", () => {
 	it("completes a dynamic-registration round trip, refreshes, and disconnects", async () => {
 		const fixture = createOAuthFixture()
@@ -868,7 +866,7 @@ describe("oauth connections", () => {
 			expect(replay.headers.get("location")).toBe(`/dashboard/agent/${agentId}?tab=mcp`)
 			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "connected" })
 
-			const disconnected = await service.disconnectOAuth(agentId, created.id)
+			const disconnected = await service.disconnectMcpOAuth(agentId, created.id)
 			expect(disconnected.oauthStatus).toBe("not_connected")
 			const afterDisconnect = await service.openTools(agentId, new AbortController().signal)
 			try {
@@ -903,13 +901,13 @@ describe("oauth connections", () => {
 			fixture.state.deny = false
 			const retry = await authorizeViaHttp(agentId, created.id, cookie)
 			const retryCallback = await approveAtProvider(retry.authorizationUrl)
-			await service.handleOAuthCallback(agentId, created.id, {
+			await service.handleMcpOAuthCallback(agentId, created.id, {
 				code: "code-1",
 				sessionTokenHash,
 				state: "not-the-state",
 				userId,
 			})
-			await service.handleOAuthCallback(agentId, created.id, {
+			await service.handleMcpOAuthCallback(agentId, created.id, {
 				code: retryCallback.searchParams.get("code") ?? undefined,
 				iss: retryCallback.searchParams.get("iss") ?? undefined,
 				sessionTokenHash,
@@ -971,7 +969,7 @@ describe("oauth connections", () => {
 			})
 			fixture.state.omitChallengeSupport = true
 			await expect(
-				service.startOAuthAuthorization(agentId, created.id, {
+				service.startMcpOAuth(agentId, created.id, {
 					fallbackOrigin: "http://localhost",
 					sessionTokenHash,
 					userId,
@@ -984,6 +982,66 @@ describe("oauth connections", () => {
 			const retry = await authorizeViaHttp(agentId, created.id, cookie)
 			expect(retry.response.status).toBe(200)
 			expect(fixture.state.registerCalls).toBe(2)
+		} finally {
+			await fixture.stop()
+		}
+	})
+
+	it("keeps the newer attempt when an earlier concurrent start fails", async () => {
+		const fixture = createOAuthFixture()
+		try {
+			const agentId = await createAgent()
+			const { cookie, sessionTokenHash, userId } = await oauthSession()
+			const created = await service.createServer(agentId, {
+				authMode: "oauth",
+				name: "Concurrent tools",
+				transport: "http",
+				url: fixture.mcpUrl(),
+			})
+			fixture.state.omitChallengeSupport = true
+			fixture.state.firstRegistrationDelayMs = 300
+			const first = service
+				.startMcpOAuth(agentId, created.id, { fallbackOrigin: "http://localhost", sessionTokenHash, userId })
+				.then(
+					() => null,
+					(error: unknown) => error,
+				)
+			for (let attempt = 0; attempt < 100 && fixture.state.registerCalls === 0; attempt++) await Bun.sleep(10)
+			expect(fixture.state.registerCalls).toBe(1)
+
+			fixture.state.omitChallengeSupport = false
+			const second = await service.startMcpOAuth(agentId, created.id, {
+				fallbackOrigin: "http://localhost",
+				sessionTokenHash,
+				userId,
+			})
+			const firstError = await first
+			expect(firstError).toBeInstanceOf(Error)
+			expect((firstError as Error).message).toContain("could not be started")
+
+			const callbackUrl = await approveAtProvider(second.authorizationUrl)
+			await callbackViaHttp(agentId, created.id, cookie, callbackUrl)
+			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "connected" })
+		} finally {
+			await fixture.stop()
+		}
+	})
+
+	it("falls back to the request origin for an unclean Origin header", async () => {
+		const fixture = createOAuthFixture()
+		try {
+			const agentId = await createAgent()
+			const { cookie } = await oauthSession()
+			const created = await service.createServer(agentId, {
+				authMode: "oauth",
+				name: "Origin tools",
+				transport: "http",
+				url: fixture.mcpUrl(),
+			})
+			const { authorizationUrl } = await authorizeViaHttp(agentId, created.id, cookie, "https://evil.example/path")
+			const redirectUri = new URL(authorizationUrl).searchParams.get("redirect_uri") ?? ""
+			expect(decodeURIComponent(redirectUri)).toContain("http://localhost")
+			expect(decodeURIComponent(redirectUri)).not.toContain("evil.example")
 		} finally {
 			await fixture.stop()
 		}
@@ -1002,7 +1060,7 @@ describe("oauth connections", () => {
 			})
 			const { authorizationUrl } = await authorizeViaHttp(agentId, created.id, cookie)
 			const callbackUrl = await approveAtProvider(authorizationUrl)
-			await service.handleOAuthCallback(agentId, created.id, {
+			await service.handleMcpOAuthCallback(agentId, created.id, {
 				code: callbackUrl.searchParams.get("code") ?? undefined,
 				iss: callbackUrl.searchParams.get("iss") ?? undefined,
 				sessionTokenHash: hashOpaqueToken("another-session"),

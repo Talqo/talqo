@@ -299,7 +299,11 @@ function HttpAuthFields({
 						onChange({ authMode: next })
 					}}
 				>
-					<SelectTrigger id="mcp-auth" className="w-full">
+					<SelectTrigger
+						id="mcp-auth"
+						className="w-full"
+						aria-describedby={draft.authMode === "oauth" ? "mcp-auth-oauth-note" : undefined}
+					>
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
@@ -321,17 +325,12 @@ function HttpAuthFields({
 					{error?.field === "headers" && <FieldError field="headers" message={error.message} />}
 				</>
 			)}
-			{draft.authMode === "oauth" && <OAuthNote />}
+			{draft.authMode === "oauth" && (
+				<p id="mcp-auth-oauth-note" className="text-muted-foreground text-sm">
+					{t("mcp.oauthDescription")}
+				</p>
+			)}
 		</>
-	)
-}
-
-function OAuthNote() {
-	const { t } = useTranslation()
-	return (
-		<p className="text-muted-foreground text-sm">
-			{t("mcp.oauthDescription")} {t("mcp.oauthVisitorsNote")}
-		</p>
 	)
 }
 

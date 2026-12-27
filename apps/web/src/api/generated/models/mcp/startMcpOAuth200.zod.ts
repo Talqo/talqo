@@ -7,8 +7,7 @@
 import * as zod from 'zod';
 
 export const StartMcpOAuth200 = zod.object({
-  "authorizationUrl": zod.url(),
-  "authorizationServerHost": zod.string()
+  "authorizationUrl": zod.url()
 })
 
 export type StartMcpOAuth200 = zod.input<typeof StartMcpOAuth200>;

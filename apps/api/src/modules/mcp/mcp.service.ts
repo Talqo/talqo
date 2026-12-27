@@ -14,7 +14,7 @@ import type { McpOAuthPending, McpServerPatch, McpServerRow, NewMcpServer } from
 import type {
 	McpCreateInput,
 	McpHttpInput,
-	McpOauthStatus,
+	McpOAuthStatus,
 	McpSecretName,
 	McpServerView,
 	McpStdioInput,
@@ -23,12 +23,7 @@ import type {
 } from "./mcp.types.ts"
 
 import { discoverTools, oauthFetch, openTools as openServerTools } from "./mcp.client.ts"
-import {
-	createBackgroundProvider,
-	createOAuthProvider,
-	hasStoredClientInformation,
-	oauthPendingOf,
-} from "./mcp.oauth-provider.ts"
+import { createBackgroundProvider, createOAuthProvider, oauthPendingOf } from "./mcp.oauth-provider.ts"
 import * as repo from "./mcp.repository.ts"
 import { MCP_SERVER_NAME_MAX_LENGTH } from "./mcp.types.ts"
 
@@ -94,13 +89,14 @@ function secretNames(map: Record<string, unknown> | null): Array<McpSecretName> 
 	return Object.keys(map ?? {}).map((name) => ({ name, hasValue: true }))
 }
 
-function oauthStatusOf(row: McpServerRow): McpOauthStatus | null {
+function oauthStatusOf(row: McpServerRow): McpOAuthStatus | null {
 	if (row.authMode !== "oauth") return null
 	if (row.oauthTokens !== null) return "connected"
-	return hasStoredClientInformation(row) ? "reconnect_required" : "not_connected"
+	return row.oauthClientInfo !== null ? "reconnect_required" : "not_connected"
 }
 
 function toView(row: McpServerRow): McpServerView {
+	const oauthStatus = oauthStatusOf(row)
 	return {
 		id: row.id,
 		name: row.name,
@@ -113,9 +109,12 @@ function toView(row: McpServerRow): McpServerView {
 		env: secretNames(row.env),
 		tools: row.tools,
 		toolCount: row.tools.length,
-		isWorking: row.tools.length > 0 && (row.transport !== "stdio" || env.TALQO_MCP_ALLOW_STDIO),
+		isWorking:
+			row.tools.length > 0 &&
+			(row.transport !== "stdio" || env.TALQO_MCP_ALLOW_STDIO) &&
+			(oauthStatus === null || oauthStatus === "connected"),
 		isDisabled: row.isDisabled,
-		oauthStatus: oauthStatusOf(row),
+		oauthStatus,
 		revision: row.revision,
 	}
 }
@@ -164,14 +163,18 @@ function mergeSecrets(
 
 type TransportColumns = McpServerPatch & Pick<NewMcpServer, "transport">
 
-function httpColumns(serverId: string, input: McpHttpInput, existing?: McpServerRow): TransportColumns {
+function httpColumns(
+	serverId: string,
+	input: McpHttpInput,
+	existingHeaders?: CredentialSecretMap | null,
+): TransportColumns {
 	return {
 		transport: input.transport,
 		url: input.url,
 		authMode: input.authMode,
 		headers:
 			input.authMode === "headers"
-				? mergeSecrets(existing?.headers, serverId, input.headers, input.deleteHeaders, "header")
+				? mergeSecrets(existingHeaders, serverId, input.headers, input.deleteHeaders, "header")
 				: null,
 		command: null,
 		args: [],
@@ -215,7 +218,7 @@ function endpointChanged(existing: McpServerRow, input: McpCreateInput): boolean
 function backgroundAuthProviderFor(row: McpServerRow) {
 	if (row.authMode !== "oauth") return undefined
 	// Chat and discovery never register a client or start interactive authorization.
-	if (!hasStoredClientInformation(row) || row.oauthTokens === null) return undefined
+	if (row.oauthClientInfo === null || row.oauthTokens === null) return undefined
 	return createBackgroundProvider(row, vault)
 }
 
@@ -266,7 +269,9 @@ export async function updateServer(
 	const existing = await ownedRow(agentId, serverId)
 	assertValid(input)
 	const base =
-		input.transport === "http" ? httpColumns(serverId, input, existing) : stdioColumns(serverId, input, existing.env)
+		input.transport === "http"
+			? httpColumns(serverId, input, existing.headers)
+			: stdioColumns(serverId, input, existing.env)
 	// A changed endpoint invalidates the snapshot; otherwise the operator's toggles are applied to it.
 	const changed = endpointChanged(existing, input)
 	annotate({ "mcp.endpoint_changed": changed })
@@ -281,7 +286,6 @@ export async function updateServer(
 		oauthInvalidation.oauthClientInfo = null
 		oauthInvalidation.oauthConfigGeneration = existing.oauthConfigGeneration + 1
 		oauthInvalidation.oauthPending = null
-		oauthInvalidation.oauthServerInfo = null
 		oauthInvalidation.oauthTokens = null
 	}
 	const saved = await repo.updateAtRevision(
@@ -328,53 +332,54 @@ function validatedOrigin(originHeader: string | undefined, fallbackOrigin: strin
 	return url.origin
 }
 
-export async function startOAuthAuthorization(
+export async function startMcpOAuth(
 	agentId: string,
 	serverId: string,
 	input: { fallbackOrigin: string; origin?: string; sessionTokenHash: string; userId: string },
-): Promise<{ authorizationServerHost: string; authorizationUrl: string }> {
-	const origin = validatedOrigin(input.origin, input.fallbackOrigin)
+): Promise<{ authorizationUrl: string }> {
 	const existing = await ownedRow(agentId, serverId)
+	const origin = validatedOrigin(input.origin, input.fallbackOrigin)
 	if (existing.authMode !== "oauth" || !existing.url)
 		throw new McpOAuthError("This connection does not use account authorization")
 	const state = generateOpaqueToken()
 	const redirectUri = `${origin}/api/agents/${agentId}/mcp-servers/${serverId}/oauth/callback`
 	const pending: McpOAuthPending = {
 		expiresAt: new Date(Date.now() + OAUTH_ATTEMPT_TTL_MS).toISOString(),
-		origin,
 		redirectUri,
 		sessionTokenHash: input.sessionTokenHash,
 		state,
 		userId: input.userId,
 	}
-	const stored = await repo.updateOAuth(serverId, existing.oauthConfigGeneration, {
-		oauthPending: vault.encrypt(pending, { purpose: "oauth-pending", serverId }),
-	})
+	// Storing the attempt bumps the generation, so a concurrent start invalidates this
+	// attempt's provider writes and failure cleanup instead of being overwritten by them.
+	const stored = await repo.updateOAuth(
+		serverId,
+		{
+			oauthConfigGeneration: existing.oauthConfigGeneration + 1,
+			oauthPending: vault.encrypt(pending, { purpose: "oauth-pending", serverId }),
+		},
+		existing.oauthConfigGeneration,
+	)
 	if (!stored) throw new McpOAuthError("Connection changed; reload and retry")
 	const captured: { authorizationUrl?: URL } = {}
-	const provider = createOAuthProvider({
-		captured,
-		mode: "interactive",
-		pending,
-		redirectUri,
-		row: existing,
-		state,
-		vault,
-	})
+	const provider = createOAuthProvider({ captured, mode: "interactive", pending, redirectUri, row: stored, vault })
 	await discoverTools(existing, { authProviderFor: () => provider, vault })
 	if (!captured.authorizationUrl) {
 		// A start that never reached authorization must not read as reconnect-required;
 		// a connected account keeps its registered client.
+		console.error("mcp.oauth.start_failed", {
+			agentId,
+			operation: "start",
+			serverId,
+			transport: existing.transport,
+		})
 		const fresh = await repo.find(serverId)
 		const patch: Partial<McpServerRow> = { oauthPending: null }
-		if (fresh?.oauthTokens === null) {
-			patch.oauthClientInfo = null
-			patch.oauthServerInfo = null
-		}
-		await repo.updateOAuth(serverId, existing.oauthConfigGeneration, patch)
+		if (fresh?.oauthTokens === null) patch.oauthClientInfo = null
+		await repo.updateOAuth(serverId, patch, stored.oauthConfigGeneration)
 		throw new McpOAuthError("Account connection could not be started. Check the connection and try again")
 	}
-	return { authorizationServerHost: captured.authorizationUrl.host, authorizationUrl: captured.authorizationUrl.href }
+	return { authorizationUrl: captured.authorizationUrl.href }
 }
 
 type OAuthCallbackInput = {
@@ -386,19 +391,6 @@ type OAuthCallbackInput = {
 	userId: string
 }
 
-function attemptMatches(pending: McpOAuthPending, input: OAuthCallbackInput): boolean {
-	return (
-		input.state === pending.state &&
-		pending.userId === input.userId &&
-		pending.sessionTokenHash === input.sessionTokenHash
-	)
-}
-
-/** Claim the attempt by bumping the generation: a concurrent callback then fails its own claim. */
-async function claimOAuthAttempt(serverId: string, generation: number): Promise<McpServerRow | undefined> {
-	return repo.updateOAuth(serverId, generation, { oauthConfigGeneration: generation + 1, oauthPending: null })
-}
-
 /**
  * A consumed attempt that does not connect clears the registered client, so the
  * derived status returns to not_connected; the next attempt registers again.
@@ -406,7 +398,7 @@ async function claimOAuthAttempt(serverId: string, generation: number): Promise<
 async function forgetStoredClient(serverId: string, generation: number): Promise<void> {
 	const fresh = await repo.find(serverId)
 	if (fresh?.oauthConfigGeneration === generation && fresh.oauthTokens === null)
-		await repo.updateOAuth(serverId, generation, { oauthClientInfo: null, oauthServerInfo: null })
+		await repo.updateOAuth(serverId, { oauthClientInfo: null }, generation)
 }
 
 function connectableAttempt(
@@ -414,18 +406,13 @@ function connectableAttempt(
 	pending: McpOAuthPending,
 	input: OAuthCallbackInput,
 ): { code: string; serverUrl: string } | undefined {
-	if (
-		Date.parse(pending.expiresAt) <= Date.now() ||
-		input.error !== undefined ||
-		!input.code ||
-		row.authMode !== "oauth" ||
-		!row.url
-	)
+	if (Date.parse(pending.expiresAt) <= Date.now() || input.error !== undefined || !input.code || !row.url)
 		return undefined
 	return { code: input.code, serverUrl: row.url }
 }
 
 async function exchangeOAuthCode(
+	agentId: string,
 	claimed: McpServerRow,
 	pending: McpOAuthPending,
 	attempt: { code: string; serverUrl: string },
@@ -437,7 +424,6 @@ async function exchangeOAuthCode(
 			pending,
 			redirectUri: pending.redirectUri,
 			row: claimed,
-			state: input.state,
 			vault,
 		})
 		await auth(provider, {
@@ -452,40 +438,60 @@ async function exchangeOAuthCode(
 		await withDiscoveredTools(fresh, () => {})
 	} catch (error) {
 		console.error("mcp.oauth.callback_failed", {
+			agentId,
 			category: error instanceof Error ? error.name : "unknown",
 			operation: "callback",
 			serverId: claimed.id,
+			transport: claimed.transport,
 		})
 		await forgetStoredClient(claimed.id, claimed.oauthConfigGeneration)
 	}
 }
 
-export async function handleOAuthCallback(agentId: string, serverId: string, input: OAuthCallbackInput): Promise<void> {
-	const row = await repo.find(serverId)
-	if (row?.agentId !== agentId) return
+export async function handleMcpOAuthCallback(
+	agentId: string,
+	serverId: string,
+	input: OAuthCallbackInput,
+): Promise<void> {
+	const row = await ownedRow(agentId, serverId)
 	const pending = oauthPendingOf(vault, row)
-	if (!pending || !attemptMatches(pending, input)) return
-	const claimed = await claimOAuthAttempt(serverId, row.oauthConfigGeneration)
+	if (
+		!pending ||
+		input.state !== pending.state ||
+		pending.userId !== input.userId ||
+		pending.sessionTokenHash !== input.sessionTokenHash
+	)
+		return
+	// Claim the attempt by bumping the generation: a concurrent callback then fails its own claim.
+	const claimed = await repo.updateOAuth(
+		serverId,
+		{ oauthConfigGeneration: row.oauthConfigGeneration + 1, oauthPending: null },
+		row.oauthConfigGeneration,
+	)
 	if (!claimed) return
 	const attempt = connectableAttempt(claimed, pending, input)
 	if (!attempt) {
 		await forgetStoredClient(serverId, claimed.oauthConfigGeneration)
 		return
 	}
-	await exchangeOAuthCode(claimed, pending, attempt, input)
+	await exchangeOAuthCode(agentId, claimed, pending, attempt, input)
 }
 
-export async function disconnectOAuth(agentId: string, serverId: string): Promise<McpServerView> {
+export async function disconnectMcpOAuth(agentId: string, serverId: string): Promise<McpServerView> {
 	const existing = await ownedRow(agentId, serverId)
 	if (existing.authMode !== "oauth") throw new McpOAuthError("This connection does not use account authorization")
-	await repo.update(serverId, {
-		oauthClientInfo: null,
-		oauthConfigGeneration: existing.oauthConfigGeneration + 1,
-		oauthPending: null,
-		oauthServerInfo: null,
-		oauthTokens: null,
-	})
-	return toView(await ownedRow(agentId, serverId))
+	const saved = await repo.updateOAuth(
+		serverId,
+		{
+			oauthClientInfo: null,
+			oauthConfigGeneration: existing.oauthConfigGeneration + 1,
+			oauthPending: null,
+			oauthTokens: null,
+		},
+		existing.oauthConfigGeneration,
+	)
+	if (!saved) throw new McpOAuthError("Connection changed; reload and retry")
+	return toView(saved)
 }
 
 /** Called from `conversation.run`, where an abort signal exists. Chat never fails because of MCP. */

@@ -219,12 +219,9 @@ test("operator connects an account over OAuth, retries after denial, and disconn
 
 		// The harness only lets the browser visit the app origin, so it answers the
 		// authorization endpoint itself; discovery, registration, and tokens stay real.
-		await page.route("**/*", async (route) => {
+		const authorizePattern = new RegExp(`^${fixture.asOrigin().replaceAll(".", String.raw`\.`)}/authorize`)
+		await page.route(authorizePattern, async (route) => {
 			const url = new URL(route.request().url())
-			if (url.origin !== fixture.asOrigin() || url.pathname !== "/authorize") {
-				await route.fallback()
-				return
-			}
 			const redirectUri = url.searchParams.get("redirect_uri") ?? ""
 			const stateParam = url.searchParams.get("state") ?? ""
 			const target = fixture.state.deny
@@ -250,7 +247,7 @@ test("operator connects an account over OAuth, retries after denial, and disconn
 
 		await card.getByRole("button", { name: web("mcp.oauthDisconnectAccount") }).click()
 		const disconnectConfirm = page.getByRole("alertdialog")
-		await disconnectConfirm.getByRole("button", { name: web("mcp.oauthDisconnectConfirm") }).click()
+		await disconnectConfirm.getByRole("button", { name: web("mcp.oauthDisconnectAccount") }).click()
 		await expect(card.getByText(web("mcp.oauthNotConnected"))).toBeVisible()
 
 		await removeConnection(page, name)

@@ -17,7 +17,6 @@ Client ID Metadata Documents, device authorization, client credentials grants, c
 ```text
 Existing connection dialog
   Authentication: Connect an account
-  Application credentials, optional
   Save and connect
 External service: approve or deny
 Agent's Tools tab: connection status and discovered tools
@@ -29,15 +28,15 @@ Show "Account not connected", "Connected", or "Reconnect account" separately fro
 
 Disabling retains authorization. Disconnecting forgets authorization and pending attempts but preserves configuration. Confirm the loss of agent access and offer reconnection. Local disconnection does not promise external grant revocation.
 
-Deleting the connection or agent removes credentials and attempts. Changing endpoint, authentication mode, or application credentials invalidates authorization; renaming or selecting tools does not.
+Deleting the connection or agent removes credentials and attempts. Changing endpoint or authentication mode invalidates authorization; renaming or selecting tools does not.
 
 ## Integration and persistence
 
 Discovery and chat share the stored OAuth provider through `mcp.openTools`. Refresh existing authorization when possible. Chat never starts interactive authorization or client registration. If consent is required, omit the connection's tools and show reconnect status to the operator. Transient failures retain credentials and do not fail the whole reply.
 
-Use the credential vault with separate purposes bound to the connection ID. Persist tokens, authorization-server binding, client information, and registration provenance. OAuth credentials cannot coexist with header authentication or stdio configuration. Never return secrets.
+Use the credential vault with separate purposes bound to the connection ID. Persist tokens and client information. OAuth credentials cannot coexist with header authentication or stdio configuration. Never return secrets.
 
-Store the pending attempt as one encrypted `oauth_pending` value on the connection row. It holds the random state, PKCE verifier, initiating operator, browser session hash, redirect URI, origin, and expiry, and is bound to the configuration generation. Expire it after ten minutes.
+Store the pending attempt as one encrypted `oauth_pending` value on the connection row. It holds the random state, PKCE verifier, initiating operator, browser session hash, redirect URI, and expiry, and is bound to the configuration generation. Expire it after ten minutes.
 
 OAuth writes do not increment the operator-edit revision. Require a matching authorization configuration generation so late callbacks or refreshes cannot restore disconnected or replaced credentials.
 
@@ -51,7 +50,7 @@ Add these routes beneath `/api/agents/{agentId}/mcp-servers/{serverId}`:
 | `GET /oauth/callback` | Consume the attempt, exchange the code, discover tools; redirect to Tools |
 | `POST /oauth/disconnect` | Forget authorization and pending attempts |
 
-Extend MCP contracts with optional application credentials and non-secret authorization status. Regenerate both clients. Refresh list and detail queries after authorization or disconnection. No public chat contract change.
+Extend MCP contracts with non-secret authorization status. Regenerate both clients. Refresh list and detail queries after authorization or disconnection. No public chat contract change.
 
 ## Security
 

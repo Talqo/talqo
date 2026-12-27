@@ -98,8 +98,7 @@ const forbidden = problemResponse([PROBLEM_CODES.PERMISSION_DENIED, PROBLEM_CODE
 const notFound = problemResponse([PROBLEM_CODES.AGENT_NOT_FOUND, PROBLEM_CODES.MCP_SERVER_NOT_FOUND])
 const serverError = problemResponse([PROBLEM_CODES.INTERNAL_SERVER_ERROR])
 const oauthAuthorizeResponseSchema = z.object({
-	authorizationUrl: z.string().url(),
-	authorizationServerHost: z.string(),
+	authorizationUrl: z.url(),
 })
 
 const domain = {
@@ -206,11 +205,11 @@ export const startMcpOAuthRoute = createRoute({
 	},
 })
 
-export const mcpOAuthCallbackRoute = createRoute({
+export const handleMcpOAuthCallbackRoute = createRoute({
 	...access.agent(roles.AgentPermission.AgentManage),
 	method: "get",
 	path: "/{serverId}/oauth/callback",
-	operationId: "mcpOAuthCallback",
+	operationId: "handleMcpOAuthCallback",
 	tags: ["MCP"],
 	request: {
 		params: serverParamsSchema,

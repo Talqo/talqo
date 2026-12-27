@@ -11,8 +11,8 @@ import {
 	deleteMcpServerRoute,
 	disconnectMcpOAuthRoute,
 	getMcpServerRoute,
+	handleMcpOAuthCallbackRoute,
 	listMcpServersRoute,
-	mcpOAuthCallbackRoute,
 	serverDetailSchema,
 	serverListSchema,
 	setMcpServerDisabledRoute,
@@ -67,7 +67,7 @@ const serversRoutes = new OpenAPIHono()
 	.openapi(startMcpOAuthRoute, async (c) => {
 		const { agentId, serverId } = c.req.valid("param")
 		const token = getCookie(c, identity.SESSION_COOKIE) ?? ""
-		const started = await service.startOAuthAuthorization(agentId, serverId, {
+		const started = await service.startMcpOAuth(agentId, serverId, {
 			fallbackOrigin: new URL(c.req.url).origin,
 			origin: c.req.header("origin"),
 			sessionTokenHash: hashOpaqueToken(token),
@@ -76,11 +76,11 @@ const serversRoutes = new OpenAPIHono()
 		annotate(c, { "mcp.server.id": serverId })
 		return c.json(started, HTTP_STATUS.OK)
 	})
-	.openapi(mcpOAuthCallbackRoute, async (c) => {
+	.openapi(handleMcpOAuthCallbackRoute, async (c) => {
 		const { agentId, serverId } = c.req.valid("param")
 		const query = c.req.valid("query")
 		const token = getCookie(c, identity.SESSION_COOKIE) ?? ""
-		await service.handleOAuthCallback(agentId, serverId, {
+		await service.handleMcpOAuthCallback(agentId, serverId, {
 			code: query.code,
 			error: query.error,
 			iss: query.iss,
@@ -95,7 +95,7 @@ const serversRoutes = new OpenAPIHono()
 	})
 	.openapi(disconnectMcpOAuthRoute, async (c) => {
 		const { agentId, serverId } = c.req.valid("param")
-		const server = await service.disconnectOAuth(agentId, serverId)
+		const server = await service.disconnectMcpOAuth(agentId, serverId)
 		return c.json(serverDetailSchema.parse({ server }), HTTP_STATUS.OK)
 	})
 

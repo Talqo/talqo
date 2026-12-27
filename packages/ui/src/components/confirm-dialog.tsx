@@ -18,6 +18,7 @@ type ConfirmDialogProps = {
 	description?: ReactNode
 	children?: ReactNode
 	confirmLabel: string
+	confirmVariant?: "default" | "destructive"
 	pendingLabel?: string
 	cancelLabel: string
 	onConfirm: () => void
@@ -82,6 +83,7 @@ function ConfirmDialogBody({
 	description,
 	children,
 	confirmLabel,
+	confirmVariant = "destructive",
 	pendingLabel,
 	cancelLabel,
 	onConfirm,
@@ -114,7 +116,7 @@ function ConfirmDialogBody({
 				<Button variant="outline" disabled={pending} onClick={onCancel}>
 					{cancelLabel}
 				</Button>
-				<Button variant="destructive" disabled={confirmDisabled} onClick={onConfirm}>
+				<Button variant={confirmVariant} disabled={confirmDisabled} onClick={onConfirm}>
 					{confirmText}
 				</Button>
 			</DialogFooter>

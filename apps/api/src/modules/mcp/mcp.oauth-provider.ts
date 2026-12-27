@@ -1,22 +1,15 @@
-import type { CredentialEnvelope } from "@/lib/credential-vault.ts"
+import type { createCredentialVault, CredentialEnvelope } from "@/lib/credential-vault.ts"
 import type { OAuthClientInformation, OAuthClientProvider, OAuthTokens } from "@ai-sdk/mcp"
 
 import type { McpOAuthPending, McpServerRow } from "./mcp.schema.ts"
 
 import * as repo from "./mcp.repository.ts"
 
-type Vault = {
-	decrypt: <T>(envelope: CredentialEnvelope, context: Record<string, unknown>) => T
-	encrypt: (payload: unknown, context: Record<string, unknown>) => CredentialEnvelope
-}
-
+type Vault = ReturnType<typeof createCredentialVault>
 type Mode = "background" | "callback" | "interactive"
+type McpOAuthPurpose = "oauth-client-info" | "oauth-pending" | "oauth-tokens"
 
 const PLACEHOLDER_REDIRECT = "http://localhost/oauth/callback"
-
-export function hasStoredClientInformation(row: McpServerRow): boolean {
-	return row.oauthClientInfo !== null
-}
 
 export function oauthPendingOf(vault: Vault, row: McpServerRow): McpOAuthPending | undefined {
 	return decryptFrom<McpOAuthPending>(vault, row, row.oauthPending, "oauth-pending")
@@ -26,7 +19,7 @@ function decryptFrom<T>(
 	vault: Vault,
 	row: McpServerRow,
 	envelope: CredentialEnvelope | null | undefined,
-	purpose: string,
+	purpose: McpOAuthPurpose,
 ): T | undefined {
 	if (!envelope) return undefined
 	try {
@@ -36,16 +29,8 @@ function decryptFrom<T>(
 	}
 }
 
-function clientInformationOf(vault: Vault, row: McpServerRow): OAuthClientInformation | undefined {
-	return decryptFrom<OAuthClientInformation>(vault, row, row.oauthClientInfo, "oauth-client-info")
-}
-
-async function clearStoredClient(row: McpServerRow, generation: number, scope: string): Promise<void> {
-	await repo.updateOAuth(row.id, generation, {
-		oauthClientInfo: null,
-		oauthServerInfo: scope === "all" ? null : row.oauthServerInfo,
-		oauthTokens: null,
-	})
+async function clearStoredClient(row: McpServerRow, generation: number): Promise<void> {
+	await repo.updateOAuth(row.id, { oauthClientInfo: null, oauthTokens: null }, generation)
 }
 
 /** A racing refresh already rotated the tokens; keep the newer ones. */
@@ -60,7 +45,7 @@ async function clearStoredTokens(
 		stored &&
 		failedTokens &&
 		(stored.access_token !== failedTokens.access_token || stored.refresh_token !== failedTokens.refresh_token)
-	if (!rotated) await repo.updateOAuth(row.id, generation, { oauthTokens: null })
+	if (!rotated) await repo.updateOAuth(row.id, { oauthTokens: null }, generation)
 }
 
 /**
@@ -73,20 +58,17 @@ export function createOAuthProvider(context: {
 	pending?: McpOAuthPending
 	redirectUri: string
 	row: McpServerRow
-	state?: string
 	vault: Vault
 }): OAuthClientProvider {
 	const { pending, row, vault } = context
 	const generation = row.oauthConfigGeneration
-	const encrypt = (value: unknown, purpose: string) => vault.encrypt(value, { purpose, serverId: row.id })
+	const encrypt = (value: unknown, purpose: McpOAuthPurpose) => vault.encrypt(value, { purpose, serverId: row.id })
 
 	async function updatePending(patch: Partial<McpOAuthPending>): Promise<void> {
 		const fresh = await repo.find(row.id)
 		const current = fresh ? oauthPendingOf(vault, fresh) : undefined
 		if (!current) return
-		await repo.updateOAuth(row.id, generation, {
-			oauthPending: encrypt({ ...current, ...patch }, "oauth-pending"),
-		})
+		await repo.updateOAuth(row.id, { oauthPending: encrypt({ ...current, ...patch }, "oauth-pending") }, generation)
 	}
 
 	return {
@@ -101,10 +83,11 @@ export function createOAuthProvider(context: {
 		get redirectUrl() {
 			return context.redirectUri
 		},
-		authorizationServerInformation: () => pending?.serverInfo ?? row.oauthServerInfo ?? undefined,
 		async clientInformation() {
 			const fresh = await repo.find(row.id)
-			return fresh ? clientInformationOf(vault, fresh) : undefined
+			return fresh
+				? decryptFrom<OAuthClientInformation>(vault, fresh, fresh.oauthClientInfo, "oauth-client-info")
+				: undefined
 		},
 		async codeVerifier() {
 			if (!pending?.verifier) throw new Error("OAuth code verifier is unavailable")
@@ -118,9 +101,9 @@ export function createOAuthProvider(context: {
 				await clearStoredTokens(vault, fresh, generation, invalidateContext?.tokens)
 				return
 			}
-			await clearStoredClient(fresh, generation, scope)
+			await clearStoredClient(fresh, generation)
 		},
-		isClientInformationDynamicallyRegistered: () => hasStoredClientInformation(row),
+		isClientInformationDynamicallyRegistered: () => row.oauthClientInfo !== null,
 		async redirectToAuthorization(authorizationUrl: URL) {
 			if (context.mode === "interactive" && context.captured) {
 				context.captured.authorizationUrl = authorizationUrl
@@ -128,52 +111,23 @@ export function createOAuthProvider(context: {
 			}
 			throw new Error("OAuth authorization requires operator interaction")
 		},
-		async saveAuthorizationServerInformation(info) {
-			if (context.mode !== "interactive") return
-			await updatePending({
-				serverInfo: {
-					authorizationServerUrl: info.authorizationServerUrl,
-					issuer: info.issuer,
-					tokenEndpoint: info.tokenEndpoint,
-				},
-			})
-		},
 		async saveClientInformation(info) {
 			if (context.mode !== "interactive") throw new Error("OAuth client registration requires operator interaction")
-			const patch: Partial<McpServerRow> = {
-				oauthClientInfo: encrypt(info, "oauth-client-info"),
-			}
-			if (info.authorization_server && info.token_endpoint) {
-				patch.oauthServerInfo = {
-					authorizationServerUrl: info.authorization_server,
-					issuer: info.issuer,
-					tokenEndpoint: info.token_endpoint,
-				}
-			}
-			await repo.updateOAuth(row.id, generation, patch)
+			await repo.updateOAuth(row.id, { oauthClientInfo: encrypt(info, "oauth-client-info") }, generation)
 		},
 		async saveCodeVerifier(codeVerifier: string) {
 			if (context.mode !== "interactive") return
 			await updatePending({ verifier: codeVerifier })
 		},
-		async saveState() {},
 		async saveTokens(tokens: OAuthTokens) {
-			const patch: Partial<McpServerRow> = {
-				oauthTokens: encrypt(tokens, "oauth-tokens"),
-			}
-			if (tokens.authorization_server && tokens.token_endpoint) {
-				patch.oauthServerInfo = {
-					authorizationServerUrl: tokens.authorization_server,
-					issuer: tokens.issuer,
-					tokenEndpoint: tokens.token_endpoint,
-				}
-			}
-			await repo.updateOAuth(row.id, generation, patch)
+			await repo.updateOAuth(row.id, { oauthTokens: encrypt(tokens, "oauth-tokens") }, generation)
 		},
-		async state() {
-			return context.state ?? ""
+		state() {
+			return pending?.state ?? ""
 		},
-		storedState: () => context.state,
+		storedState() {
+			return pending?.state
+		},
 		async tokens() {
 			const fresh = await repo.find(row.id)
 			return fresh ? decryptFrom<OAuthTokens>(vault, fresh, fresh.oauthTokens, "oauth-tokens") : undefined

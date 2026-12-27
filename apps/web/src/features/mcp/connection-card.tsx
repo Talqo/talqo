@@ -119,11 +119,21 @@ function ConnectionHeader({ server }: { server: McpServer }) {
 						{server.isWorking ? t("mcp.statusConnected") : t("mcp.statusUnreachable")}
 					</span>
 					{server.authMode === "oauth" && (
-						<span className="block">
+						<span className="flex items-center gap-1.5">
+							<span
+								aria-hidden="true"
+								className={`size-2 shrink-0 rounded-full ${
+									server.oauthStatus === "connected"
+										? "bg-success"
+										: server.oauthStatus === "reconnect_required"
+											? "bg-destructive"
+											: "bg-muted-foreground"
+								}`}
+							/>
 							{server.oauthStatus === "connected"
 								? t("mcp.oauthConnected")
 								: server.oauthStatus === "reconnect_required"
-									? t("mcp.oauthReconnectAccount")
+									? t("mcp.oauthReconnectRequired")
 									: t("mcp.oauthNotConnected")}
 						</span>
 					)}
@@ -234,11 +244,7 @@ function RemoveConnection({ agentId, server }: { agentId: string; server: McpSer
 function OAuthAccountActions({ agentId, server }: { agentId: string; server: McpServer }) {
 	const { t } = useTranslation()
 	const queryClient = useQueryClient()
-	const [error, setError] = useState<string | null>(null)
-	const [pendingRedirect, setPendingRedirect] = useState<{
-		authorizationServerHost: string
-		authorizationUrl: string
-	} | null>(null)
+	const [pendingRedirect, setPendingRedirect] = useState<string | null>(null)
 	const [disconnectOpen, setDisconnectOpen] = useState(false)
 	const start = useStartMcpOAuth()
 	const disconnect = useDisconnectMcpOAuth({
@@ -247,18 +253,11 @@ function OAuthAccountActions({ agentId, server }: { agentId: string; server: Mcp
 		},
 	})
 	const needsReconnect = server.oauthStatus === "reconnect_required"
+	const busy = start.isPending || disconnect.isPending
 
 	async function connect(): Promise<void> {
-		setError(null)
-		try {
-			const started = await start.mutateAsync({ agentId, serverId: server.id })
-			setPendingRedirect({
-				authorizationServerHost: started.data.authorizationServerHost,
-				authorizationUrl: started.data.authorizationUrl,
-			})
-		} catch {
-			setError(t("mcp.oauthStartFailed"))
-		}
+		const started = await start.mutateAsync({ agentId, serverId: server.id }).catch(() => undefined)
+		if (started) setPendingRedirect(started.data.authorizationUrl)
 	}
 
 	async function disconnectAccount(): Promise<void> {
@@ -271,35 +270,38 @@ function OAuthAccountActions({ agentId, server }: { agentId: string; server: Mcp
 	}
 
 	return (
-		<div className="space-y-2">
-			<div className="flex flex-wrap items-center gap-2">
-				{server.oauthStatus !== "connected" && (
-					<Button type="button" variant="outline" size="sm" disabled={start.isPending} onClick={() => void connect()}>
-						{needsReconnect ? t("mcp.oauthReconnectAccount") : t("mcp.oauthConnectAccount")}
-					</Button>
-				)}
-				{server.oauthStatus !== "not_connected" && (
-					<Button type="button" variant="outline" size="sm" onClick={() => setDisconnectOpen(true)}>
-						{t("mcp.oauthDisconnectAccount")}
-					</Button>
-				)}
-			</div>
-			{error && (
-				<p role="alert" className="text-destructive text-xs">
-					{error}
+		<>
+			{server.oauthStatus !== "connected" && (
+				<Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void connect()}>
+					{start.isPending
+						? t("mcp.oauthConnecting")
+						: needsReconnect
+							? t("mcp.oauthReconnectAccount")
+							: t("mcp.oauthConnectAccount")}
+				</Button>
+			)}
+			{server.oauthStatus !== "not_connected" && (
+				<Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setDisconnectOpen(true)}>
+					{t("mcp.oauthDisconnectAccount")}
+				</Button>
+			)}
+			{start.error && (
+				<p role="alert" className="text-destructive basis-full text-xs">
+					{getProblemMessage(start.error, t, t("mcp.oauthStartFailed"))}
 				</p>
 			)}
 			<ConfirmDialog
 				open={pendingRedirect !== null}
 				onOpenChange={(next) => !next && setPendingRedirect(null)}
 				title={t("mcp.oauthContinueTitle")}
-				description={t("mcp.oauthContinuePrompt", { host: pendingRedirect?.authorizationServerHost ?? "" })}
+				description={t("mcp.oauthContinuePrompt", {
+					host: pendingRedirect ? new URL(pendingRedirect).host : "",
+				})}
 				cancelLabel={t("common.cancel")}
 				confirmLabel={t("mcp.oauthContinue")}
-				pendingLabel={t("mcp.oauthContinue")}
-				pending={false}
+				confirmVariant="default"
 				onConfirm={() => {
-					if (pendingRedirect) window.location.assign(pendingRedirect.authorizationUrl)
+					if (pendingRedirect) window.location.assign(pendingRedirect)
 				}}
 			/>
 			<ConfirmDialog
@@ -311,13 +313,13 @@ function OAuthAccountActions({ agentId, server }: { agentId: string; server: Mcp
 				title={t("mcp.oauthDisconnectTitle")}
 				description={t("mcp.oauthDisconnectPrompt", { name: server.name })}
 				cancelLabel={t("common.cancel")}
-				confirmLabel={t("mcp.oauthDisconnectConfirm")}
+				confirmLabel={t("mcp.oauthDisconnectAccount")}
 				pendingLabel={t("mcp.oauthDisconnecting")}
 				pending={disconnect.isPending}
 				error={disconnect.error ? getProblemMessage(disconnect.error, t, t("mcp.actionFailed")) : undefined}
 				onConfirm={() => void disconnectAccount()}
 			/>
-		</div>
+		</>
 	)
 }
 
@@ -339,8 +341,7 @@ function ConnectionManagement({
 	const { t } = useTranslation()
 	return (
 		<div className="space-y-3">
-			{server.authMode === "oauth" && <OAuthAccountActions agentId={agentId} server={server} />}
-			<div className="flex items-center justify-between gap-2">
+			<div className="flex flex-wrap items-center justify-between gap-2">
 				<div className="flex items-center gap-2">
 					<Switch
 						checked={!server.isDisabled}
@@ -350,7 +351,8 @@ function ConnectionManagement({
 					/>
 					<span className="text-muted-foreground text-sm">{t("mcp.enabled")}</span>
 				</div>
-				<div className="flex items-center gap-1">
+				<div className="flex flex-wrap items-center justify-end gap-1">
+					{server.authMode === "oauth" && <OAuthAccountActions agentId={agentId} server={server} />}
 					<ConnectionDialog key={server.id} agentId={agentId} server={server} stdioAllowed={stdioAllowed} />
 					<RemoveConnection agentId={agentId} server={server} />
 				</div>

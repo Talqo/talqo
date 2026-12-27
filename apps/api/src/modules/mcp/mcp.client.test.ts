@@ -82,7 +82,6 @@ function serverRow(overrides: Partial<McpServerRow> & { name: string }): McpServ
 		tools: [],
 		oauthClientInfo: null,
 		oauthTokens: null,
-		oauthServerInfo: null,
 		oauthConfigGeneration: 1,
 		oauthPending: null,
 		isDisabled: false,

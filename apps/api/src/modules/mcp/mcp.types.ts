@@ -21,7 +21,7 @@ export type McpHttpInput = {
 	url: string
 }
 
-export type McpOauthStatus = "connected" | "not_connected" | "reconnect_required"
+export type McpOAuthStatus = "connected" | "not_connected" | "reconnect_required"
 
 export type McpStdioInput = {
 	args?: Array<string>
@@ -53,7 +53,7 @@ export type McpServerView = {
 	id: string
 	isDisabled: boolean
 	name: string
-	oauthStatus: McpOauthStatus | null
+	oauthStatus: McpOAuthStatus | null
 	revision: number
 	toolCount: number
 	tools: Array<McpToolSnapshot>
