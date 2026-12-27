@@ -104,6 +104,7 @@ export const embedConfigResponseSchema = z
 		// Requires an enabled embed and a usable text provider.
 		isAvailable: z.boolean(),
 		pageControl: z.object({ enabled: z.boolean() }),
+		webmcp: z.object({ enabled: z.boolean() }),
 	})
 	.openapi("EmbedConfig")
 

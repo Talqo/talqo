@@ -144,17 +144,23 @@ function validateMessage(input: SendInput): void {
 	requireUuid(input.requestId, new InvalidChatInputError("Request ID is invalid"))
 }
 
-function pageApprovalInstructions(
+function websiteActionInstructions(
 	clientTools: SendInput["clientTools"],
 	pageControl: { enabled: boolean; approvalInstructions: string },
 ): string | undefined {
 	if (!clientTools) return undefined
-	for (const [name, identity] of clientTools.binding.names) {
-		if (identity.toolName !== PAGE_TOOL_NAME) continue
-		if (pageControl.enabled) return pageControl.approvalInstructions
-		clientTools.binding.names.delete(name)
-		delete clientTools.binding.tools[name]
+	if (!pageControl.enabled) {
+		clientTools.clearWebMcp()
+		for (const [name, identity] of clientTools.binding.names) {
+			if (identity.toolName !== PAGE_TOOL_NAME) continue
+			clientTools.binding.names.delete(name)
+			delete clientTools.binding.tools[name]
+		}
+		return undefined
 	}
+	clientTools.setWebMcpEnabled(true)
+	for (const identity of clientTools.binding.names.values())
+		if (identity.toolName === PAGE_TOOL_NAME) return pageControl.approvalInstructions
 	return undefined
 }
 
@@ -303,13 +309,18 @@ function completedToolPart(
 			}
 }
 
-function mergeClientTools(
+function syncClientTools(
 	tools: aiProvider.ToolBinding,
 	clientTools: ClientToolChannel,
 	publicMessages: Array<ModelMessage>,
 ): void {
+	for (const [name, identity] of tools.names) {
+		if (identity.source !== "client" || clientTools.binding.names.has(name)) continue
+		tools.names.delete(name)
+		delete tools.tools[name]
+	}
 	for (const [name, identity] of clientTools.binding.names) {
-		if (tools.names.has(name)) throw new InvalidChatInputError("Tool name collision")
+		if (tools.names.get(name)?.source === "mcp") continue
 		tools.names.set(name, identity)
 		const definition = clientTools.binding.tools[name]
 		if (!definition?.execute) throw new Error("Client tool definition missing")
@@ -333,7 +344,11 @@ async function createGenerationTools(input: {
 	const tools: aiProvider.ToolBinding = input.connection
 		? { names: new Map(input.connection.names), tools: { ...input.connection.tools } }
 		: { names: new Map(), tools: {} }
-	if (input.clientTools) mergeClientTools(tools, input.clientTools, input.publicMessages)
+	const clientTools = input.clientTools
+	if (clientTools) {
+		syncClientTools(tools, clientTools, input.publicMessages)
+		tools.refresh = () => syncClientTools(tools, clientTools, input.publicMessages)
+	}
 	if (Object.keys(tools.tools).length === 0) return { tools, toolDefinitions: "" }
 	const toolDefinitions = JSON.stringify(
 		await Promise.all(
@@ -547,7 +562,7 @@ async function streamGeneration(input: {
 			state: "input-available",
 			toolMetadata: {
 				source: toolEvent.identity.source ?? "mcp",
-				displayName: toolEvent.identity.toolName,
+				displayName: toolEvent.identity.displayName ?? toolEvent.identity.toolName,
 				serverName: toolEvent.identity.serverName,
 			},
 		})
@@ -960,7 +975,7 @@ export function createConversationService(dependencies: Dependencies) {
 			const currentEmbed = await embedService.getEmbedByToken(input.embedToken)
 			if (currentEmbed.isDisabled) throw new EmbedDisabledError()
 			const agent = await agentService.getAgent(currentEmbed.agentId)
-			const approvalInstructions = pageApprovalInstructions(input.clientTools, agent.pageControl)
+			const approvalInstructions = websiteActionInstructions(input.clientTools, agent.pageControl)
 			if (Array.from(input.text).length > dependencies.maxInputCharacters) throw new ConversationTooLongError()
 			const conversationId = requireUuid(
 				input.credential,

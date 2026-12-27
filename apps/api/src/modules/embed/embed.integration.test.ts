@@ -311,6 +311,7 @@ describe("public config lookup", () => {
 			appearance: DEFAULT_WIDGET_APPEARANCE,
 			isAvailable: false,
 			pageControl: { enabled: true },
+			webmcp: { enabled: true },
 		})
 	})
 

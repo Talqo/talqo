@@ -14,6 +14,9 @@ export const EmbedConfig = zod.object({
   "isAvailable": zod.boolean(),
   "pageControl": zod.object({
   "enabled": zod.boolean()
+}),
+  "webmcp": zod.object({
+  "enabled": zod.boolean()
 })
 });
 

@@ -33,7 +33,13 @@ import { createProviderModel } from "./ai-provider.models.ts"
 import { getProviderDefinition, PROVIDER_DEFINITIONS } from "./ai-provider.registry.ts"
 
 export type { AiProviderId } from "./ai-provider.registry.ts"
-type ToolIdentity = { serverName: string; toolName: string; source?: "client" | "mcp" }
+type ToolIdentity = {
+	serverName: string
+	toolName: string
+	source?: "client" | "mcp"
+	websiteAction?: boolean
+	displayName?: string
+}
 export type ToolEvent =
 	| { identity: ToolIdentity; toolCallId: string; toolName: string; input: unknown; type: "tool-start" }
 	| {
@@ -44,7 +50,7 @@ export type ToolEvent =
 			errorText?: string
 			type: "tool-end"
 	  }
-export type ToolBinding = { names: Map<string, ToolIdentity>; tools: ToolSet }
+export type ToolBinding = { names: Map<string, ToolIdentity>; tools: ToolSet; refresh?: () => void }
 type PrepareTextOperationInput = {
 	maxOutputTokens: number
 	messages: Array<ModelMessage>
@@ -314,16 +320,23 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 				streamRetries: 0,
 				abortSignal: signal,
 				stopWhen: ({ steps }) => {
-					const usedPage = steps.some((step) =>
+					const usedWebsiteAction = steps.some((step) =>
 						step.toolCalls.some((call) => {
 							const entry = tools?.names.get(call.toolName)
-							return entry?.source === "client" && entry.toolName === "talqo_page"
+							return entry?.source === "client" && (entry.websiteAction === true || entry.toolName === "talqo_page")
 						}),
 					)
-					return steps.length >= (usedPage ? MAX_PAGE_TOOL_STEPS : MAX_TOOL_STEPS)
+					return steps.length >= (usedWebsiteAction ? MAX_PAGE_TOOL_STEPS : MAX_TOOL_STEPS)
 				},
 				onError: () => undefined,
 				...(tools && { tools: tools.tools }),
+				...(tools?.refresh && {
+					// The SDK re-reads the tools object after this hook. Keep a regression test for replacements.
+					prepareStep: () => {
+						tools.refresh?.()
+						return { activeTools: Object.keys(tools.tools) }
+					},
+				}),
 				onAbort: abort,
 				onToolExecutionStart: async ({ toolCall }) => {
 					// Execution can run ahead of fullStream; wait for the ordered call to become durable.

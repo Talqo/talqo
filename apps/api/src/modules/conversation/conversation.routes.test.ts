@@ -333,7 +333,6 @@ describe("public conversation routes", () => {
 
 	it.each([
 		{ version: 1, type: "cancel" },
-		{ ...START, pageSession: crypto.randomUUID() },
 		{ ...START, credential: undefined },
 		{ ...START, requestId: "11111111-1111-1111-8111-111111111111" },
 		{ ...START, tools: Array.from({ length: 9 }, (_, index) => ({ name: `tool${index}`, inputSchema: {} })) },
@@ -344,6 +343,46 @@ describe("public conversation routes", () => {
 			expect(await connect(server.url.origin, frame).closed).toBe(1008)
 			expect(calls).toBeEmpty()
 		} finally {
+			await server.stop(true)
+		}
+	})
+
+	it("accepts a resumable WebMCP start and applies mid-turn replacements", async () => {
+		const { app, calls, release } = routes("late-error")
+		const server = serve(app)
+		type SentFragment = {
+			binding: { names: Map<string, { displayName?: string; toolName: string }> }
+			setWebMcpEnabled(enabled: boolean): void
+		}
+		type SentInput = { clientTools?: SentFragment }
+		try {
+			const turn = connect(server.url.origin, {
+				...START,
+				pageSession: crypto.randomUUID(),
+				webMcpTools: [{ name: "webmcp_1_search", displayName: "search_products", inputSchema: { type: "object" } }],
+			})
+			await turn.accepted
+			const channel = (calls[0] as SentInput).clientTools
+			if (!channel) throw new Error("Expected a client tool channel")
+			expect([...channel.binding.names.values()].map((identity) => identity.toolName)).toEqual(["webmcp_1_search"])
+			expect([...channel.binding.names.values()][0]).toMatchObject({
+				displayName: "search_products",
+				websiteAction: true,
+			})
+			channel.setWebMcpEnabled(true)
+			turn.socket.send(
+				JSON.stringify({
+					version: 1,
+					type: "webmcp-tools",
+					tools: [{ name: "webmcp_2_checkout", inputSchema: { type: "object" } }],
+				}),
+			)
+			await Bun.sleep(10)
+			expect([...channel.binding.names.values()].map((identity) => identity.toolName)).toEqual(["webmcp_2_checkout"])
+			release()
+			expect(await turn.closed).toBe(1000)
+		} finally {
+			release()
 			await server.stop(true)
 		}
 	})

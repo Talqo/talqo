@@ -20,6 +20,7 @@ import {
 	createResilientStorage,
 	readChatStorageRecord,
 } from "./storage.ts"
+import { createWebMcpTools } from "./webmcp.ts"
 import {
 	canStorePageContinuation,
 	createWebSocketChatTransport,
@@ -251,13 +252,18 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	let tools = captureClientTools(customTools)
 	let pageTool: ReturnType<typeof createPageTool> | undefined
 	let pageStorageUnavailable = false
+	let webMcpActive = false
+	const webMcp = createWebMcpTools({ reservedNames: [...Object.keys(customTools), PAGE_TOOL_NAME] })
 	if (options.transport && tools.size) throw new Error("Client tools require the WebSocket transport")
 	const transport =
 		options.transport ??
-		createWebSocketChatTransport({
-			manifest: () => tools.manifest(),
-			execute: (request, signal) => tools.execute(request, signal),
-		})
+		createWebSocketChatTransport(
+			{
+				manifest: () => tools.manifest(),
+				execute: (request, signal) => tools.execute(request, signal),
+			},
+			{ webMcpTools: webMcp },
+		)
 
 	const storage = createResilientStorage(
 		options.storage ?? {
@@ -607,7 +613,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	}
 
 	function readPageTurn(): PageContinuation | undefined {
-		return pageTool ? readPageContinuation(options.apiUrl, options.embedToken) : undefined
+		return pageTool || webMcpActive ? readPageContinuation(options.apiUrl, options.embedToken) : undefined
 	}
 
 	function matchesCurrentSession(continuation: PageContinuation | undefined): continuation is PageContinuation {
@@ -636,6 +642,8 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		pageStorageUnavailable = wantsPageTool && !canStorePageContinuation()
 		if (loadedConfiguration.isAvailable) await restoreStoredSession(serialized, controller.signal)
 		if (wantsPageTool) installPageTool(loadedConfiguration)
+		if (wantsPageTool && !pageStorageUnavailable && loadedConfiguration.webmcp?.enabled === true)
+			webMcpActive = webMcp.activate()
 		initialization = "ready"
 		publish()
 		if (resumePageTurn()) return
@@ -692,7 +700,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	}
 
 	function newPageSession(): string | undefined {
-		return pageTool ? randomUUID() : undefined
+		return pageTool || webMcpActive ? randomUUID() : undefined
 	}
 
 	function pageSessionFor(continuation: PageContinuation | undefined): string | undefined {
@@ -706,7 +714,12 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		const requestId = continuation?.requestId ?? randomUUID()
 		const pageSession = pageSessionFor(continuation)
 		const controller = new AbortController()
-		if (!continuation) pendingMessage = { requestId, text, ...(tools.size && { clientTools: true }) }
+		if (!continuation)
+			pendingMessage = {
+				requestId,
+				text,
+				...((tools.size > 0 || webMcpActive) && { clientTools: true }),
+			}
 		generation = "sending"
 		const record: ChatStorageRecord = {
 			version: CHAT_STORAGE_VERSION,
@@ -887,6 +900,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		try {
 			await state.send.persisted
 			const manifest = await tools.manifest()
+			const webMcpManifest = webMcpActive ? await webMcp.manifest() : undefined
 			state.send.controller.signal.throwIfAborted()
 			if (!continuation)
 				messages = [
@@ -909,6 +923,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 				requestId: state.requestId,
 				credential: state.credential,
 				tools: manifest,
+				webMcpTools: webMcpManifest,
 				pageSession: state.pageSession,
 				resume: continuation !== undefined,
 			})
@@ -1127,6 +1142,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		dispose() {
 			if (disposed) return
 			disposed = true
+			webMcp.dispose()
 			pageTool?.dispose()
 			initializationController?.abort(new Error("Chat client disposed"))
 			activeSend?.controller.abort(new Error("Chat client disposed"))

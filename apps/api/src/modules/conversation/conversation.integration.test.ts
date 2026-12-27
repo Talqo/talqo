@@ -213,6 +213,7 @@ describe("structured tool history", () => {
 			],
 			() => {},
 			400_000,
+			[{ name: "webmcp_1_search", displayName: "search_products", inputSchema: {} }],
 		)
 		const instance = service()
 		const turn = await instance.service.send({
@@ -225,7 +226,7 @@ describe("structured tool history", () => {
 		})
 		await turn.done
 		expect([...channel.binding.names.values()].map((tool) => tool.toolName)).toEqual(
-			enabled ? ["talqo_page", "custom_lookup"] : ["custom_lookup"],
+			enabled ? ["talqo_page", "custom_lookup", "webmcp_1_search"] : ["custom_lookup"],
 		)
 		const instructions = instance.prompts[0]?.find((message) => message.role === "system")?.content
 		expect(instructions).toBeDefined()

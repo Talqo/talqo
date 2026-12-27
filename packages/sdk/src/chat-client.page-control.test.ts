@@ -147,6 +147,106 @@ test("keeps chat and custom tools available without tab storage", async () => {
 	await expectAdvertisedTools({ enabled: true, blocked: true }, ["lookup"])
 })
 
+test("executes WebMCP tools and flushes a mid-task replacement before the result", async () => {
+	type SiteTool = { name: string; description: string; inputSchema: Record<string, unknown>; origin: string }
+	let siteTools: Array<SiteTool> = [
+		{
+			name: "find_product",
+			description: "Find a product",
+			inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+			origin: "http://localhost",
+		},
+	]
+	const listeners = new Set<() => void>()
+	const executed: Array<{ name: string; input: Record<string, unknown> }> = []
+	Object.defineProperty(document, "modelContext", {
+		configurable: true,
+		value: {
+			getTools: async () => siteTools,
+			executeTool: async (siteTool: SiteTool, input: Record<string, unknown>) => {
+				executed.push({ name: siteTool.name, input })
+				return JSON.stringify({ found: input })
+			},
+			addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+			removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+		},
+	})
+	globalThis.fetch = (async () =>
+		Response.json({ ...configuration, webmcp: { enabled: true } })) as unknown as typeof fetch
+	const order: Array<string> = []
+	const results: Array<unknown> = []
+	let startedName = ""
+	let replacementName = ""
+	const createdAt = "2026-11-20T00:00:00.000Z"
+	const server = chatServer((frame, send) => {
+		order.push(frame.type)
+		if (frame.type === "start") {
+			startedName = frame.webMcpTools?.[0]?.name ?? ""
+			send({
+				type: "accepted",
+				requestId: frame.requestId,
+				generationId: "generation",
+				userMessage: { id: "user", createdAt },
+				assistantMessage: { id: "assistant", createdAt },
+			})
+			siteTools = [
+				{
+					name: "checkout_summary",
+					description: "Summarize checkout",
+					inputSchema: { type: "object", properties: {} },
+					origin: "http://localhost",
+				},
+			]
+			for (const listener of listeners) listener()
+			send({
+				type: "tool-call",
+				toolCallId: "first",
+				toolName: startedName,
+				input: { query: "tea" },
+				messages: [{ role: "user", content: "Find tea" }],
+			})
+		} else if (frame.type === "webmcp-tools") {
+			replacementName = frame.tools[0]?.name ?? ""
+		} else if (frame.type === "tool-result") {
+			results.push(frame.output)
+			if (results.length === 1)
+				send({
+					type: "tool-call",
+					toolCallId: "second",
+					toolName: replacementName,
+					input: {},
+					messages: [{ role: "user", content: "Find tea" }],
+				})
+			else send({ type: "terminal", outcome: "completed" })
+		}
+	})
+	const root = document.createElement("main")
+	document.body.replaceChildren(root)
+	const client = createChatClient({
+		apiUrl: server.url.origin,
+		embedToken: "embed",
+		storage: createMemoryStorage(),
+		pageControl: { exclude: [root] },
+	})
+	try {
+		await client.initialize()
+		await client.sendMessage("Find tea")
+		expect(startedName).toMatch(/^webmcp_\d+_find_product$/)
+		expect(replacementName).toMatch(/^webmcp_\d+_checkout_summary$/)
+		expect(executed).toEqual([
+			{ name: "find_product", input: { query: "tea" } },
+			{ name: "checkout_summary", input: {} },
+		])
+		expect(order.indexOf("webmcp-tools")).toBeLessThan(order.indexOf("tool-result"))
+		expect(results).toEqual([{ found: { query: "tea" } }, { found: {} }])
+		expect(client.getSnapshot().messages.at(-1)?.outcome).toBe("completed")
+	} finally {
+		client.dispose()
+		Object.defineProperty(document, "modelContext", { configurable: true, value: undefined })
+		await server.stop(true)
+	}
+})
+
 test("reports blocked tab storage even when restoring the chat fails", async () => {
 	globalThis.fetch = (async (input: string) => {
 		if (input.endsWith("/session")) throw new Error("Session temporarily unavailable")

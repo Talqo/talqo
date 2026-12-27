@@ -180,7 +180,10 @@ export function createConversationRoutes(
 		function frameLimit(): number {
 			return started
 				? TOOL_PAYLOAD_BYTES + FRAME_ENVELOPE_BYTES
-				: env.TALQO_CHAT_MAX_INPUT_CHARACTERS * MAX_JSON_BYTES_PER_CODE_POINT + MANIFEST_BYTES + FRAME_ENVELOPE_BYTES
+				: env.TALQO_CHAT_MAX_INPUT_CHARACTERS * MAX_JSON_BYTES_PER_CODE_POINT +
+						MANIFEST_BYTES +
+						MANIFEST_BYTES +
+						FRAME_ENVELOPE_BYTES
 		}
 
 		function sendTurnFrame(ws: ChatSocket, message: unknown): void {
@@ -200,9 +203,12 @@ export function createConversationRoutes(
 						networkHash,
 						clientTools: channel,
 						cancellationSignal: cancellation.signal,
-						clientManifestFingerprint: frame.tools.length
-							? new Bun.CryptoHasher("sha256").update(JSON.stringify(frame.tools)).digest("hex")
-							: undefined,
+						clientManifestFingerprint:
+							frame.tools.length || frame.webMcpTools?.length
+								? new Bun.CryptoHasher("sha256")
+										.update(JSON.stringify({ tools: frame.tools, webMcpTools: frame.webMcpTools }))
+										.digest("hex")
+								: undefined,
 					},
 					(message) => {
 						if (message.type === "terminal" || message.type === "error") terminal = true
@@ -223,10 +229,10 @@ export function createConversationRoutes(
 			}
 		}
 
-		function isPageStartRejected(frame: StartFrame): boolean {
+		function isStartRejected(frame: StartFrame): boolean {
 			if (started) return true
 			if (!frame.pageSession) return false
-			return pageConnections.has(frame.pageSession) || !frame.tools.some((tool) => tool.name === "talqo_page")
+			return pageConnections.has(frame.pageSession)
 		}
 
 		function registerPageSession(frame: StartFrame, ws: ChatSocket): void {
@@ -245,17 +251,18 @@ export function createConversationRoutes(
 		}
 
 		function createTurnChannel(frame: StartFrame, ws: ChatSocket): void {
-			if (!frame.tools.length) return
+			if (!frame.tools.length && !frame.webMcpTools?.length && !frame.pageSession) return
 			channel = createClientToolChannel(
 				frame.tools,
 				(message) => sendTurnFrame(ws, message),
 				env.TALQO_CHAT_MAX_INPUT_CHARACTERS,
+				frame.webMcpTools ?? [],
 			)
 			pageConnection?.setChannel(channel)
 		}
 
 		function startTurn(frame: StartFrame, ws: ChatSocket): void {
-			if (isPageStartRejected(frame)) {
+			if (isStartRejected(frame)) {
 				failFrame(ws)
 				return
 			}
@@ -301,6 +308,7 @@ export function createConversationRoutes(
 			void (async () => {
 				try {
 					await activeService().authorizePageResume(frame.credential, embedToken)
+					if (frame.webMcpTools) connection.channel?.replaceWebMcp(frame.webMcpTools)
 					if (resumeCancellationRequested) connection.cancel()
 					if (closed || terminal) return
 					const attached = connection.attach(
@@ -325,6 +333,16 @@ export function createConversationRoutes(
 					if (!pageConnection) completion.resolve()
 				}
 			})()
+		}
+
+		function replaceWebMcpTools(frame: Extract<ClientFrame, { type: "webmcp-tools" }>, ws: ChatSocket): void {
+			if (cancellation.signal.aborted) return
+			try {
+				if (!channel) throw new Error("No client tools")
+				channel.replaceWebMcp(frame.tools)
+			} catch {
+				failFrame(ws)
+			}
 		}
 
 		function acceptToolFrame(
@@ -366,6 +384,7 @@ export function createConversationRoutes(
 			else if (!started) failFrame(ws)
 			else if (isStalePageFrame()) return
 			else if (frame.type === "cancel") cancelTurn()
+			else if (frame.type === "webmcp-tools") replaceWebMcpTools(frame, ws)
 			else acceptToolFrame(frame, ws)
 		}
 
