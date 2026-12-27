@@ -14,7 +14,7 @@
 
 ## Demo
 
-<!-- Any UI change requires labeled before/after screenshots for static changes, or a video of the "How to test" flow (visible actions, readable pacing) for interactive or advanced features. Delete this section if there is no UI change. -->
+<!-- Any UI change requires both labeled before and after screenshots for static changes, or a video of the "How to test" flow (visible actions, readable pacing) for interactive or advanced features. Delete if no UI change. -->
 
 ## Risks
 
