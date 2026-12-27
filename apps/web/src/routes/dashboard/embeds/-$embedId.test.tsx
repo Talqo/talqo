@@ -817,6 +817,7 @@ describe("embed launcher icon", () => {
 		expect(host.querySelector("input[type=file]")).toBeNull()
 		expect(host.textContent).not.toContain(t("embedSetup.iconUpload"))
 		expect(host.textContent).not.toContain(t("embedSetup.iconHelp", { maxKB: 64 }))
+		expect(host.textContent).not.toContain(t("embedSetup.iconReset"))
 	})
 })
 
