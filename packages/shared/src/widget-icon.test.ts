@@ -8,6 +8,7 @@ describe("isSvgDocument", () => {
 		'<?xml version="1.0"?>\n<!-- logo -->\n<svg viewBox="0 0 1 1"></svg>\n',
 		'<svg viewBox="0 0 1 1"></svg><!-- trailing comment -->',
 		'<svg xmlns="http://www.w3.org/2000/svg"/>',
+		'\uFEFF<?xml version="1.0"?><svg viewBox="0 0 1 1"></svg>',
 	])("accepts %p", (markup) => {
 		expect(isSvgDocument(markup)).toBe(true)
 	})
@@ -18,8 +19,19 @@ describe("isSvgDocument", () => {
 		"<svgx></svgx>",
 		'<!DOCTYPE svg [<!ENTITY a "a">]><svg></svg>',
 		"not an image",
+		"<!-- unterminated <svg></svg>",
 	])("rejects %p", (markup) => {
 		expect(isSvgDocument(markup)).toBe(false)
+	})
+
+	// The previous all-regex check backtracked exponentially on the first and quadratically on the second.
+	test.each([
+		["leading whitespace", " ".repeat(65_000) + "x"],
+		["trailing comments that each contain a root end", "<svg/>" + "<!-- /> <!---->".repeat(4_000) + "x"],
+	])("rejects hostile %s in linear time", (_, markup) => {
+		const started = performance.now()
+		expect(isSvgDocument(markup)).toBe(false)
+		expect(performance.now() - started).toBeLessThan(1_000)
 	})
 })
 
