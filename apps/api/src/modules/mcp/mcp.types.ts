@@ -17,9 +17,14 @@ export type McpHttpInput = {
 	authMode: McpAuthMode
 	deleteHeaders?: Array<string>
 	headers?: Record<string, string>
+	oauthClientId?: string
+	oauthClientSecret?: string
+	oauthIssuer?: string
 	transport: "http"
 	url: string
 }
+
+export type McpOauthStatus = "connected" | "not_connected" | "reconnect_required"
 
 export type McpStdioInput = {
 	args?: Array<string>
@@ -39,7 +44,7 @@ export type McpUpdateInput = McpCreateInput & {
 export type McpSecretName = { hasValue: boolean; name: string }
 
 type McpTransport = "http" | "stdio"
-type McpAuthMode = "none" | "headers"
+type McpAuthMode = "none" | "headers" | "oauth"
 
 export type McpServerView = {
 	args: Array<string>
@@ -47,10 +52,14 @@ export type McpServerView = {
 	command: string | null
 	env: Array<McpSecretName>
 	headers: Array<McpSecretName>
+	hasOAuthClientSecret: boolean
 	isWorking: boolean
 	id: string
 	isDisabled: boolean
 	name: string
+	oauthClientId: string | null
+	oauthIssuer: string | null
+	oauthStatus: McpOauthStatus | null
 	revision: number
 	toolCount: number
 	tools: Array<McpToolSnapshot>

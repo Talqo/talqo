@@ -1,16 +1,22 @@
 import { env } from "@/config/env.ts"
 import { HTTP_STATUS } from "@/http/status.ts"
 import { annotate, annotator } from "@/http/wide-event.ts"
+import { hashOpaqueToken } from "@/lib/opaque-token.ts"
+import * as identity from "@/modules/identity/identity.service.ts"
 import { OpenAPIHono } from "@hono/zod-openapi"
+import { getCookie } from "hono/cookie"
 
 import {
 	createMcpServerRoute,
 	deleteMcpServerRoute,
+	disconnectMcpOAuthRoute,
 	getMcpServerRoute,
 	listMcpServersRoute,
+	mcpOAuthCallbackRoute,
 	serverDetailSchema,
 	serverListSchema,
 	setMcpServerDisabledRoute,
+	startMcpOAuthRoute,
 	updateMcpServerRoute,
 } from "./mcp.contract.ts"
 import * as service from "./mcp.service.ts"
@@ -56,6 +62,40 @@ const serversRoutes = new OpenAPIHono()
 	.openapi(setMcpServerDisabledRoute, async (c) => {
 		const { agentId, serverId, action } = c.req.valid("param")
 		const server = await service.setServerDisabled(agentId, serverId, action === "disable")
+		return c.json(serverDetailSchema.parse({ server }), HTTP_STATUS.OK)
+	})
+	.openapi(startMcpOAuthRoute, async (c) => {
+		const { agentId, serverId } = c.req.valid("param")
+		const token = getCookie(c, identity.SESSION_COOKIE) ?? ""
+		const started = await service.startOAuthAuthorization(agentId, serverId, {
+			fallbackOrigin: new URL(c.req.url).origin,
+			origin: c.req.header("origin"),
+			sessionTokenHash: hashOpaqueToken(token),
+			userId: c.get("user").id,
+		})
+		annotate(c, { "mcp.server.id": serverId })
+		return c.json(started, HTTP_STATUS.OK)
+	})
+	.openapi(mcpOAuthCallbackRoute, async (c) => {
+		const { agentId, serverId } = c.req.valid("param")
+		const query = c.req.valid("query")
+		const token = getCookie(c, identity.SESSION_COOKIE) ?? ""
+		await service.handleOAuthCallback(agentId, serverId, {
+			code: query.code,
+			error: query.error,
+			iss: query.iss,
+			sessionTokenHash: hashOpaqueToken(token),
+			state: query.state,
+			userId: c.get("user").id,
+		})
+		const target = `/dashboard/agent/${agentId}?tab=mcp`
+		c.header("Cache-Control", "no-store")
+		c.header("Referrer-Policy", "no-referrer")
+		return c.redirect(target, HTTP_STATUS.FOUND)
+	})
+	.openapi(disconnectMcpOAuthRoute, async (c) => {
+		const { agentId, serverId } = c.req.valid("param")
+		const server = await service.disconnectOAuth(agentId, serverId)
 		return c.json(serverDetailSchema.parse({ server }), HTTP_STATUS.OK)
 	})
 

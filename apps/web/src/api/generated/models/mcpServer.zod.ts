@@ -17,7 +17,11 @@ export const McpServer = zod.object({
   "name": zod.string(),
   "transport": zod.enum(['http', 'stdio']),
   "url": zod.string().nullable(),
-  "authMode": zod.union([zod.literal('none'),zod.literal('headers'),zod.literal(null)]).nullable(),
+  "authMode": zod.union([zod.literal('none'),zod.literal('headers'),zod.literal('oauth'),zod.literal(null)]).nullable(),
+  "oauthStatus": zod.union([zod.literal('connected'),zod.literal('not_connected'),zod.literal('reconnect_required'),zod.literal(null)]).nullable(),
+  "oauthClientId": zod.string().nullable(),
+  "oauthIssuer": zod.string().nullable(),
+  "hasOAuthClientSecret": zod.boolean(),
   "command": zod.string().nullable(),
   "args": zod.array(zod.string()),
   "headers": zod.array(zod.object({

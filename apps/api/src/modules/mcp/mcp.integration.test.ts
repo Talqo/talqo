@@ -3,11 +3,13 @@ import type { Annotation } from "@/http/wide-event.ts"
 import { app } from "@/app.ts"
 import { env } from "@/config/env.ts"
 import { db, sql } from "@/db/client.ts"
+import { hashOpaqueToken } from "@/lib/opaque-token.ts"
 import * as agent from "@/modules/agent/agent.service.ts"
 import * as identity from "@/modules/identity/identity.service.ts"
-import { DEFAULT_PASSWORD, giveRole, login, uniqueUsername } from "@/test-helpers.ts"
+import { DEFAULT_PASSWORD, giveRole, login, testAdminId, uniqueUsername } from "@/test-helpers.ts"
 import { beforeEach, describe, expect, it, spyOn } from "bun:test"
 import { eq } from "drizzle-orm"
+import { createHash } from "node:crypto"
 
 import { mcpServer } from "./mcp.schema.ts"
 import * as service from "./mcp.service.ts"
@@ -86,6 +88,22 @@ describe("mcp schema constraints", () => {
 		["stdio with no command", { transport: "stdio" }],
 		["none carrying headers", { transport: "http", url: UNREACHABLE_URL, authMode: "none", headers: { a: secret } }],
 		["headers with no headers", { transport: "http", url: UNREACHABLE_URL, authMode: "headers" }],
+		["oauth carrying headers", { transport: "http", url: UNREACHABLE_URL, authMode: "oauth", headers: { a: secret } }],
+		["none carrying oauth tokens", { transport: "http", url: UNREACHABLE_URL, authMode: "none", oauthTokens: secret }],
+		[
+			"none carrying oauth pending",
+			{ transport: "http", url: UNREACHABLE_URL, authMode: "none", oauthPending: secret },
+		],
+		[
+			"headers carrying oauth tokens",
+			{
+				transport: "http",
+				url: UNREACHABLE_URL,
+				authMode: "headers",
+				headers: { a: secret },
+				oauthTokens: secret,
+			},
+		],
 	]
 
 	for (const [label, columns] of rejected) {
@@ -99,6 +117,8 @@ describe("mcp schema constraints", () => {
 
 	const accepted: Array<[string, Columns]> = [
 		["http with no headers", { transport: "http", url: UNREACHABLE_URL, authMode: "none" }],
+		["oauth with no stored authorization", { transport: "http", url: UNREACHABLE_URL, authMode: "oauth" }],
+		["oauth with stored tokens", { transport: "http", url: UNREACHABLE_URL, authMode: "oauth", oauthTokens: secret }],
 		["stdio with a command and arguments", { transport: "stdio", command: "npx", args: ["-y", "srv"] }],
 	]
 
@@ -504,6 +524,8 @@ describe("mcp server lifecycle", () => {
 			["DELETE", `/api/agents/${agentId}/mcp-servers/any`],
 			["POST", `/api/agents/${agentId}/mcp-servers/any/probe`],
 			["POST", `/api/agents/${agentId}/mcp-servers/any/disable`],
+			["POST", `/api/agents/${agentId}/mcp-servers/any/oauth/authorize`],
+			["POST", `/api/agents/${agentId}/mcp-servers/any/oauth/disconnect`],
 		] as const) {
 			const response = await app.request(path, {
 				method,
@@ -561,6 +583,406 @@ describe("http connections", () => {
 			expect(created.tools).toEqual([{ name: "stub_lookup", description: "Looks things up", enabled: true }])
 		} finally {
 			await stub.stop()
+		}
+	})
+})
+
+const oauthError = (error: string, status = 400) => Response.json({ error, error_description: error }, { status })
+
+/** A real OAuth authorization server plus MCP server on separate loopback origins. */
+function createOAuthFixture() {
+	const state = {
+		accessToken: "access-1",
+		counter: 1,
+		deny: false,
+		expectedClientId: "dynamic-client",
+		expectedSecret: "dynamic-secret",
+		lastResource: "",
+		omitIss: false,
+		pending: undefined as { challenge: string; clientId: string; redirectUri: string; resource: string } | undefined,
+		refreshCalls: 0,
+		refreshToken: "refresh-1",
+		registerCalls: 0,
+		validAccessToken: "access-1",
+	}
+	const servers: { as?: ReturnType<typeof Bun.serve>; mcp?: ReturnType<typeof Bun.serve> } = {}
+	const asOrigin = () => `http://127.0.0.1:${servers.as?.port}`
+	const mcpOrigin = () => `http://127.0.0.1:${servers.mcp?.port}`
+
+	servers.as = Bun.serve({
+		port: 0,
+		fetch: async (request) => {
+			const url = new URL(request.url)
+			if (url.pathname === "/.well-known/oauth-authorization-server") {
+				return Response.json({
+					authorization_endpoint: `${asOrigin()}/authorize`,
+					authorization_response_iss_parameter_supported: true,
+					code_challenge_methods_supported: ["S256"],
+					grant_types_supported: ["authorization_code", "refresh_token"],
+					issuer: asOrigin(),
+					registration_endpoint: `${asOrigin()}/register`,
+					response_types_supported: ["code"],
+					token_endpoint: `${asOrigin()}/token`,
+					token_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post", "none"],
+				})
+			}
+			if (url.pathname === "/register" && request.method === "POST") {
+				state.registerCalls += 1
+				const body = (await request.json()) as { redirect_uris?: Array<string> }
+				return Response.json(
+					{
+						application_type: "web",
+						client_id: "dynamic-client",
+						client_secret: "dynamic-secret",
+						redirect_uris: body.redirect_uris ?? [],
+					},
+					{ status: 201 },
+				)
+			}
+			if (url.pathname === "/authorize") {
+				const redirectUri = url.searchParams.get("redirect_uri") ?? ""
+				const stateParam = url.searchParams.get("state") ?? ""
+				if (state.deny) {
+					return Response.redirect(`${redirectUri}?error=access_denied&state=${stateParam}`, 302)
+				}
+				state.pending = {
+					challenge: url.searchParams.get("code_challenge") ?? "",
+					clientId: url.searchParams.get("client_id") ?? "",
+					redirectUri,
+					resource: url.searchParams.get("resource") ?? "",
+				}
+				state.lastResource = state.pending.resource
+				const iss = state.omitIss ? "" : `&iss=${encodeURIComponent(asOrigin())}`
+				return Response.redirect(`${redirectUri}?code=code-1&state=${stateParam}${iss}`, 302)
+			}
+			if (url.pathname === "/token" && request.method === "POST") {
+				const form = await request.formData()
+				const field = (name: string) => {
+					const value = form.get(name)
+					return typeof value === "string" ? value : ""
+				}
+				const basic = request.headers.get("authorization")
+				let clientId = field("client_id")
+				let clientSecret = field("client_secret")
+				if (basic?.startsWith("Basic ")) {
+					const [id, secret] = atob(basic.slice(6)).split(":")
+					clientId = id ?? clientId
+					clientSecret = secret ?? clientSecret
+				}
+				if (clientId !== state.expectedClientId) return oauthError("invalid_client", 401)
+				if (state.expectedSecret && clientSecret !== state.expectedSecret) return oauthError("invalid_client", 401)
+				const grant = field("grant_type")
+				if (grant === "refresh_token") {
+					if (field("refresh_token") !== state.refreshToken) return oauthError("invalid_grant")
+					state.refreshCalls += 1
+					state.counter += 1
+					state.accessToken = `access-${state.counter}`
+					state.refreshToken = `refresh-${state.counter}`
+					state.validAccessToken = state.accessToken
+					if (field("resource") !== `${mcpOrigin()}/mcp`) return oauthError("invalid_target")
+					return Response.json({
+						access_token: state.accessToken,
+						expires_in: 3600,
+						refresh_token: state.refreshToken,
+						token_type: "Bearer",
+					})
+				}
+				if (grant !== "authorization_code") return oauthError("unsupported_grant_type")
+				const pending = state.pending
+				if (!pending || field("code") !== "code-1") return oauthError("invalid_grant")
+				if (field("redirect_uri") !== pending.redirectUri) return oauthError("invalid_grant")
+				if (field("resource") !== `${mcpOrigin()}/mcp`) return oauthError("invalid_target")
+				const verifier = field("code_verifier")
+				const challenge = createHash("sha256").update(verifier).digest("base64url")
+				if (challenge !== pending.challenge) return oauthError("invalid_grant")
+				state.validAccessToken = state.accessToken
+				return Response.json({
+					access_token: state.accessToken,
+					expires_in: 3600,
+					refresh_token: state.refreshToken,
+					token_type: "Bearer",
+				})
+			}
+			return new Response(null, { status: 404 })
+		},
+	})
+	servers.mcp = Bun.serve({
+		port: 0,
+		fetch: async (request) => {
+			const url = new URL(request.url)
+			if (url.pathname.startsWith("/.well-known/oauth-protected-resource")) {
+				return Response.json({
+					authorization_servers: [asOrigin()],
+					resource: `${mcpOrigin()}/mcp`,
+					scopes_supported: ["tools:read"],
+				})
+			}
+			if (request.method !== "POST") return new Response(null, { status: 405 })
+			if (request.headers.get("authorization") !== `Bearer ${state.validAccessToken}`) {
+				return new Response(null, {
+					headers: {
+						"WWW-Authenticate": `Bearer resource_metadata="${mcpOrigin()}/.well-known/oauth-protected-resource",scope="tools:read"`,
+					},
+					status: 401,
+				})
+			}
+			const body = (await request.json()) as {
+				id?: unknown
+				method?: string
+				params?: { protocolVersion?: string }
+			}
+			const reply = (result: unknown) => Response.json({ jsonrpc: "2.0", id: body.id, result })
+			if (body.method === "initialize")
+				return reply({
+					capabilities: { tools: {} },
+					protocolVersion: body.params?.protocolVersion ?? "2025-06-18",
+					serverInfo: { name: "stub", version: "0" },
+				})
+			if (body.method === "notifications/initialized") return new Response(null, { status: 202 })
+			if (body.method === "tools/list")
+				return reply({
+					tools: [
+						{
+							description: "Looks things up",
+							inputSchema: { additionalProperties: false, properties: {}, type: "object" },
+							name: "stub_lookup",
+						},
+					],
+				})
+			if (body.method === "tools/call")
+				return reply({
+					content: [
+						{
+							text: JSON.stringify({ authorization: request.headers.get("authorization") }),
+							type: "text",
+						},
+					],
+				})
+			return Response.json(
+				{ error: { code: -32_601, message: "unknown method" }, id: body.id, jsonrpc: "2.0" },
+				{ status: 404 },
+			)
+		},
+	})
+	return {
+		asOrigin,
+		mcpUrl: () => `${mcpOrigin()}/mcp`,
+		state,
+		stop: async () => {
+			await servers.mcp?.stop()
+			await servers.as?.stop()
+		},
+	}
+}
+
+async function oauthSession() {
+	const userId = await testAdminId()
+	const { token } = await identity.createSession(userId)
+	return { cookie: `${identity.SESSION_COOKIE}=${token}`, sessionTokenHash: hashOpaqueToken(token), token, userId }
+}
+
+async function authorizeViaHttp(
+	agentId: string,
+	serverId: string,
+	cookie: string,
+): Promise<{ authorizationUrl: string; response: Response }> {
+	const response = await app.request(`/api/agents/${agentId}/mcp-servers/${serverId}/oauth/authorize`, {
+		headers: { Cookie: cookie, Origin: "http://localhost" },
+		method: "POST",
+	})
+	expect(response.status).toBe(200)
+	const body = (await response.json()) as { authorizationServerHost: string; authorizationUrl: string }
+	expect(body.authorizationServerHost).toStartWith("127.0.0.1:")
+	return { authorizationUrl: body.authorizationUrl, response }
+}
+
+async function approveAtProvider(authorizationUrl: string): Promise<URL> {
+	const browserResponse = await fetch(authorizationUrl, { redirect: "manual" })
+	expect(browserResponse.status).toBe(302)
+	return new URL(browserResponse.headers.get("location") ?? "")
+}
+
+async function callbackViaHttp(agentId: string, serverId: string, cookie: string, callbackUrl: URL): Promise<Response> {
+	return app.request(`${callbackUrl.pathname}${callbackUrl.search}`, { headers: { Cookie: cookie } })
+}
+
+describe("oauth connections", () => {
+	it("completes a dynamic-registration round trip, refreshes, and disconnects", async () => {
+		const fixture = createOAuthFixture()
+		try {
+			const agentId = await createAgent()
+			const { cookie } = await oauthSession()
+			const created = await service.createServer(agentId, {
+				authMode: "oauth",
+				name: "Account tools",
+				transport: "http",
+				url: fixture.mcpUrl(),
+			})
+			expect(created.oauthStatus).toBe("not_connected")
+			expect(created.tools).toEqual([])
+			expect(fixture.state.registerCalls).toBe(0)
+
+			const { authorizationUrl } = await authorizeViaHttp(agentId, created.id, cookie)
+			const callbackUrl = await approveAtProvider(authorizationUrl)
+			expect(fixture.state.lastResource).toBe(fixture.mcpUrl().replace(/\/$/, ""))
+
+			const callbackResponse = await callbackViaHttp(agentId, created.id, cookie, callbackUrl)
+			expect(callbackResponse.status).toBe(302)
+			expect(callbackResponse.headers.get("cache-control")).toBe("no-store")
+			expect(callbackResponse.headers.get("referrer-policy")).toBe("no-referrer")
+			const location = callbackResponse.headers.get("location") ?? ""
+			expect(location).toBe(`/dashboard/agent/${agentId}?tab=mcp`)
+			expect(location).not.toContain("code-1")
+			expect(location).not.toContain("access-1")
+
+			const connected = await service.getServer(agentId, created.id)
+			expect(connected.oauthStatus).toBe("connected")
+			expect(connected.revision).toBe(created.revision)
+			expect(connected.tools).toEqual([{ description: "Looks things up", enabled: true, name: "stub_lookup" }])
+			expect(JSON.stringify(connected)).not.toContain("dynamic-secret")
+			expect(JSON.stringify(connected)).not.toContain("access-1")
+			expect(fixture.state.registerCalls).toBe(1)
+
+			const opened = await service.openTools(agentId, new AbortController().signal)
+			try {
+				expect(Object.keys(opened.tools)).toEqual(["Account_tools__stub_lookup"])
+				expect(await runOnlyTool(opened)).toEqual({ authorization: "Bearer access-1" })
+			} finally {
+				await opened.close()
+			}
+
+			fixture.state.validAccessToken = "revoked"
+			const refreshed = await service.openTools(agentId, new AbortController().signal)
+			try {
+				expect(await runOnlyTool(refreshed)).toEqual({ authorization: "Bearer access-2" })
+			} finally {
+				await refreshed.close()
+			}
+			expect(fixture.state.refreshCalls).toBe(1)
+			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "connected" })
+
+			const replay = await callbackViaHttp(agentId, created.id, cookie, callbackUrl)
+			expect(replay.headers.get("location")).toBe(`/dashboard/agent/${agentId}?tab=mcp`)
+			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "connected" })
+
+			const disconnected = await service.disconnectOAuth(agentId, created.id)
+			expect(disconnected.oauthStatus).toBe("not_connected")
+			const afterDisconnect = await service.openTools(agentId, new AbortController().signal)
+			try {
+				expect(afterDisconnect.tools).toEqual({})
+				expect(afterDisconnect.degradedServers).toBe(1)
+			} finally {
+				await afterDisconnect.close()
+			}
+		} finally {
+			await fixture.stop()
+		}
+	})
+
+	it("uses a pre-registered client without registering and never returns its secret", async () => {
+		const fixture = createOAuthFixture()
+		try {
+			fixture.state.expectedClientId = "pre-client"
+			fixture.state.expectedSecret = "pre-secret"
+			const agentId = await createAgent()
+			const { cookie } = await oauthSession()
+			const created = await service.createServer(agentId, {
+				authMode: "oauth",
+				name: "Pre tools",
+				oauthClientId: "pre-client",
+				oauthClientSecret: "pre-secret",
+				oauthIssuer: fixture.asOrigin(),
+				transport: "http",
+				url: fixture.mcpUrl(),
+			})
+			expect(created.oauthClientId).toBe("pre-client")
+			expect(created.oauthIssuer).toBe(fixture.asOrigin())
+			expect(created.hasOAuthClientSecret).toBe(true)
+			expect(JSON.stringify(created)).not.toContain("pre-secret")
+
+			const { authorizationUrl } = await authorizeViaHttp(agentId, created.id, cookie)
+			const callbackUrl = await approveAtProvider(authorizationUrl)
+			const callbackResponse = await callbackViaHttp(agentId, created.id, cookie, callbackUrl)
+			expect(callbackResponse.headers.get("location")).toBe(`/dashboard/agent/${agentId}?tab=mcp`)
+			expect(fixture.state.registerCalls).toBe(0)
+			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "connected" })
+		} finally {
+			await fixture.stop()
+		}
+	})
+
+	it("keeps a denied authorization retryable and does not consume an attempt on a wrong state", async () => {
+		const fixture = createOAuthFixture()
+		try {
+			const agentId = await createAgent()
+			const { cookie, sessionTokenHash, userId } = await oauthSession()
+			const created = await service.createServer(agentId, {
+				authMode: "oauth",
+				name: "Retry tools",
+				transport: "http",
+				url: fixture.mcpUrl(),
+			})
+			fixture.state.deny = true
+			const denied = await authorizeViaHttp(agentId, created.id, cookie)
+			const deniedCallback = await approveAtProvider(denied.authorizationUrl)
+			const deniedResponse = await callbackViaHttp(agentId, created.id, cookie, deniedCallback)
+			expect(deniedResponse.headers.get("location")).toBe(`/dashboard/agent/${agentId}?tab=mcp`)
+			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "not_connected" })
+
+			fixture.state.deny = false
+			const retry = await authorizeViaHttp(agentId, created.id, cookie)
+			const retryCallback = await approveAtProvider(retry.authorizationUrl)
+			await service.handleOAuthCallback(agentId, created.id, {
+				code: "code-1",
+				sessionTokenHash,
+				state: "not-the-state",
+				userId,
+			})
+			await service.handleOAuthCallback(agentId, created.id, {
+				code: retryCallback.searchParams.get("code") ?? undefined,
+				iss: retryCallback.searchParams.get("iss") ?? undefined,
+				sessionTokenHash,
+				state: retryCallback.searchParams.get("state") ?? undefined,
+				userId,
+			})
+			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "connected" })
+			const [after] = await db
+				.select({ pending: mcpServer.oauthPending })
+				.from(mcpServer)
+				.where(eq(mcpServer.id, created.id))
+			expect(after?.pending).toBeNull()
+		} finally {
+			await fixture.stop()
+		}
+	})
+
+	it("rejects a callback from another browser session without consuming the attempt", async () => {
+		const fixture = createOAuthFixture()
+		try {
+			const agentId = await createAgent()
+			const { cookie, userId } = await oauthSession()
+			const created = await service.createServer(agentId, {
+				authMode: "oauth",
+				name: "Session tools",
+				transport: "http",
+				url: fixture.mcpUrl(),
+			})
+			const { authorizationUrl } = await authorizeViaHttp(agentId, created.id, cookie)
+			const callbackUrl = await approveAtProvider(authorizationUrl)
+			await service.handleOAuthCallback(agentId, created.id, {
+				code: callbackUrl.searchParams.get("code") ?? undefined,
+				iss: callbackUrl.searchParams.get("iss") ?? undefined,
+				sessionTokenHash: hashOpaqueToken("another-session"),
+				state: callbackUrl.searchParams.get("state") ?? undefined,
+				userId,
+			})
+			const [pending] = await db
+				.select({ pending: mcpServer.oauthPending })
+				.from(mcpServer)
+				.where(eq(mcpServer.id, created.id))
+			expect(pending?.pending).not.toBeNull()
+		} finally {
+			await fixture.stop()
 		}
 	})
 })

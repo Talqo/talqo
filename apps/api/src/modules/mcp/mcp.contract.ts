@@ -12,6 +12,8 @@ const MAX_SECRET_ENTRIES = 50
 const MAX_ARGS = 50
 const ARG_MAX_LENGTH = 1000
 const COMMAND_MAX_LENGTH = 512
+const OAUTH_CLIENT_ID_MAX_LENGTH = 512
+const OAUTH_ISSUER_MAX_LENGTH = 2048
 
 const secretRecordSchema = z
 	.record(z.string().min(1).max(SECRET_NAME_MAX_LENGTH), z.string().min(1).max(SECRET_VALUE_MAX_LENGTH))
@@ -31,8 +33,11 @@ const secretNameSchema = z.object({ name: z.string(), hasValue: z.boolean() })
 const httpServerSchema = z.strictObject({
 	transport: z.literal("http"),
 	url: z.url(),
-	authMode: z.enum(["none", "headers"]),
+	authMode: z.enum(["none", "headers", "oauth"]),
 	headers: secretRecordSchema.optional(),
+	oauthClientId: z.string().trim().max(OAUTH_CLIENT_ID_MAX_LENGTH).optional(),
+	oauthClientSecret: z.string().min(1).max(SECRET_VALUE_MAX_LENGTH).optional(),
+	oauthIssuer: z.string().trim().max(OAUTH_ISSUER_MAX_LENGTH).optional(),
 })
 
 const stdioServerSchema = z.strictObject({
@@ -68,7 +73,11 @@ const serverResponseSchema = z
 		name: z.string(),
 		transport: z.enum(["http", "stdio"]),
 		url: z.string().nullable(),
-		authMode: z.enum(["none", "headers"]).nullable(),
+		authMode: z.enum(["none", "headers", "oauth"]).nullable(),
+		oauthStatus: z.enum(["connected", "not_connected", "reconnect_required"]).nullable(),
+		oauthClientId: z.string().nullable(),
+		oauthIssuer: z.string().nullable(),
+		hasOAuthClientSecret: z.boolean(),
 		command: z.string().nullable(),
 		args: z.array(z.string()),
 		headers: z.array(secretNameSchema),
@@ -96,12 +105,18 @@ const authRequired = problemResponse([PROBLEM_CODES.AUTHENTICATION_REQUIRED])
 const forbidden = problemResponse([PROBLEM_CODES.PERMISSION_DENIED, PROBLEM_CODES.MCP_STDIO_DISABLED])
 const notFound = problemResponse([PROBLEM_CODES.AGENT_NOT_FOUND, PROBLEM_CODES.MCP_SERVER_NOT_FOUND])
 const serverError = problemResponse([PROBLEM_CODES.INTERNAL_SERVER_ERROR])
+const oauthAuthorizeResponseSchema = z.object({
+	authorizationUrl: z.string().url(),
+	authorizationServerHost: z.string(),
+})
+
 const domain = {
 	400: problemResponse([
 		PROBLEM_CODES.INVALID_REQUEST,
 		PROBLEM_CODES.MALFORMED_JSON,
 		PROBLEM_CODES.INVALID_MCP_SERVER_URL,
 		PROBLEM_CODES.INVALID_MCP_SERVER_NAME,
+		PROBLEM_CODES.MCP_OAUTH_FAILED,
 	]),
 	401: authRequired,
 	403: forbidden,
@@ -179,6 +194,59 @@ export const deleteMcpServerRoute = createRoute({
 	request: { params: serverParamsSchema },
 	responses: {
 		204: noContentResponse,
+		...domain,
+	},
+})
+
+export const startMcpOAuthRoute = createRoute({
+	...access.agent(roles.AgentPermission.AgentManage),
+	method: "post",
+	path: "/{serverId}/oauth/authorize",
+	operationId: "startMcpOAuth",
+	tags: ["MCP"],
+	request: { params: serverParamsSchema },
+	responses: {
+		200: {
+			content: { "application/json": { schema: oauthAuthorizeResponseSchema } },
+			description: "Authorization started",
+		},
+		...domain,
+	},
+})
+
+export const mcpOAuthCallbackRoute = createRoute({
+	...access.agent(roles.AgentPermission.AgentManage),
+	method: "get",
+	path: "/{serverId}/oauth/callback",
+	operationId: "mcpOAuthCallback",
+	tags: ["MCP"],
+	request: {
+		params: serverParamsSchema,
+		query: z.object({
+			code: z.string().optional(),
+			error: z.string().optional(),
+			iss: z.string().optional(),
+			state: z.string().optional(),
+		}),
+	},
+	responses: {
+		302: { description: "Redirected to the agent dashboard" },
+		400: problemResponse([PROBLEM_CODES.INVALID_REQUEST]),
+		401: authRequired,
+		403: forbidden,
+		404: notFound,
+	},
+})
+
+export const disconnectMcpOAuthRoute = createRoute({
+	...access.agent(roles.AgentPermission.AgentManage),
+	method: "post",
+	path: "/{serverId}/oauth/disconnect",
+	operationId: "disconnectMcpOAuth",
+	tags: ["MCP"],
+	request: { params: serverParamsSchema },
+	responses: {
+		200: { content: { "application/json": { schema: serverDetailSchema } }, description: "Account disconnected" },
 		...domain,
 	},
 })

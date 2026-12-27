@@ -53,7 +53,7 @@ function apiError(caught: unknown, t: TFunction): string {
 	}
 }
 
-type DraftField = "name" | "url" | "command" | "headers" | "env"
+type DraftField = "name" | "url" | "command" | "headers" | "env" | "oauthClientId" | "oauthIssuer"
 
 type DraftError = {
 	field?: DraftField
@@ -80,6 +80,10 @@ function draftFailure(
 			return { field: "url", focusId: "mcp-url", message: t("mcp.errorAddress") }
 		case "commandRequired":
 			return { field: "command", focusId: "mcp-command", message: t("mcp.errorCommand") }
+		case "oauthSecretNeedsClient":
+			return { field: "oauthClientId", focusId: "mcp-oauth-client-id", message: t("mcp.errorOauthSecretClient") }
+		case "oauthSecretNeedsIssuer":
+			return { field: "oauthIssuer", focusId: "mcp-oauth-issuer", message: t("mcp.errorOauthSecretIssuer") }
 		case "secretRequired": {
 			const field = draft.transport === "http" ? "headers" : "env"
 			const rows = draft.transport === "http" ? draft.headers : draft.env
@@ -124,6 +128,8 @@ function draftFor(server?: McpServer): ConnectionDraft {
 		args: server.args.map((value) => ({ id: crypto.randomUUID(), value })),
 		headers: server.headers.map(({ name }) => ({ id: crypto.randomUUID(), name, value: "" })),
 		env: server.env.map(({ name }) => ({ id: crypto.randomUUID(), name, value: "" })),
+		oauthClientId: server.oauthClientId ?? "",
+		oauthIssuer: server.oauthIssuer ?? "",
 	}
 }
 
@@ -291,6 +297,7 @@ function HttpAuthFields({
 					items={{
 						none: t("mcp.authNone"),
 						headers: t("mcp.authHeaders"),
+						oauth: t("mcp.authOauth"),
 					}}
 					onValueChange={(next) => {
 						if (next === null) return
@@ -304,6 +311,7 @@ function HttpAuthFields({
 					<SelectContent>
 						<SelectItem value="none">{t("mcp.authNone")}</SelectItem>
 						<SelectItem value="headers">{t("mcp.authHeaders")}</SelectItem>
+						<SelectItem value="oauth">{t("mcp.authOauth")}</SelectItem>
 					</SelectContent>
 				</Select>
 			</div>
@@ -319,7 +327,84 @@ function HttpAuthFields({
 					{error?.field === "headers" && <FieldError field="headers" message={error.message} />}
 				</>
 			)}
+			{draft.authMode === "oauth" && <OAuthApplicationFields draft={draft} error={error} onChange={onChange} />}
 		</>
+	)
+}
+
+function OAuthTextField({
+	error,
+	id,
+	label,
+	onChange,
+	type,
+	value,
+}: {
+	error?: string
+	id: string
+	label: string
+	onChange: (value: string) => void
+	type?: string
+	value: string
+}) {
+	return (
+		<div className="space-y-2">
+			<Label htmlFor={id}>{label}</Label>
+			<Input
+				id={id}
+				type={type}
+				value={value}
+				onChange={(event) => onChange(event.target.value)}
+				autoComplete="off"
+				aria-invalid={error !== undefined}
+				aria-describedby={error !== undefined ? `${id}-error` : undefined}
+			/>
+			{error !== undefined && (
+				<p id={`${id}-error`} role="alert" className="text-destructive text-xs">
+					{error}
+				</p>
+			)}
+		</div>
+	)
+}
+
+function OAuthApplicationFields({
+	draft,
+	error,
+	onChange,
+}: {
+	draft: ConnectionDraft
+	error: DraftError | null
+	onChange: (patch: Partial<ConnectionDraft>) => void
+}) {
+	const { t } = useTranslation()
+	const fieldError = (field: DraftField) => (error?.field === field ? error.message : undefined)
+	return (
+		<div className="space-y-3">
+			<p className="text-muted-foreground text-sm">{t("mcp.oauthDescription")}</p>
+			<p className="text-muted-foreground text-sm">{t("mcp.oauthVisitorsNote")}</p>
+			<OAuthTextField
+				id="mcp-oauth-client-id"
+				label={t("mcp.oauthClientId")}
+				value={draft.oauthClientId}
+				error={fieldError("oauthClientId")}
+				onChange={(oauthClientId) => onChange({ oauthClientId })}
+			/>
+			<OAuthTextField
+				id="mcp-oauth-client-secret"
+				label={t("mcp.oauthClientSecret")}
+				type="password"
+				value={draft.oauthClientSecret}
+				onChange={(oauthClientSecret) => onChange({ oauthClientSecret })}
+			/>
+			<OAuthTextField
+				id="mcp-oauth-issuer"
+				label={t("mcp.oauthIssuer")}
+				value={draft.oauthIssuer}
+				error={fieldError("oauthIssuer")}
+				onChange={(oauthIssuer) => onChange({ oauthIssuer })}
+			/>
+		</div>
 	)
 }
 

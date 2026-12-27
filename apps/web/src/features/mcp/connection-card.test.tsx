@@ -32,6 +32,10 @@ function server(overrides: Partial<McpServer> = {}): McpServer {
 		toolCount: 0,
 		isWorking: true,
 		isDisabled: false,
+		oauthStatus: null,
+		oauthClientId: null,
+		oauthIssuer: null,
+		hasOAuthClientSecret: false,
 		revision: 1,
 		...overrides,
 	}

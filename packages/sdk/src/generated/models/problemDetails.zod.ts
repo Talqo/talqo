@@ -127,6 +127,9 @@ export const ProblemDetails = zod.union([zod.object({
   "code": zod.enum(['malformed-json']),
   "type": zod.enum(['https://docs.talqo.chat/problems#malformed-json'])
 }),zod.object({
+  "code": zod.enum(['mcp-oauth-failed']),
+  "type": zod.enum(['https://docs.talqo.chat/problems#mcp-oauth-failed'])
+}),zod.object({
   "code": zod.enum(['mcp-server-not-found']),
   "type": zod.enum(['https://docs.talqo.chat/problems#mcp-server-not-found'])
 }),zod.object({

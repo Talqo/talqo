@@ -906,6 +906,28 @@
               "code": {
                 "type": "string",
                 "enum": [
+                  "mcp-oauth-failed"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "https://docs.talqo.chat/problems#mcp-oauth-failed"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
                   "mcp-server-not-found"
                 ]
               },
@@ -2502,8 +2524,36 @@
             "enum": [
               "none",
               "headers",
+              "oauth",
               null
             ]
+          },
+          "oauthStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "connected",
+              "not_connected",
+              "reconnect_required",
+              null
+            ]
+          },
+          "oauthClientId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "oauthIssuer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasOAuthClientSecret": {
+            "type": "boolean"
           },
           "command": {
             "type": [
@@ -2596,6 +2646,10 @@
           "transport",
           "url",
           "authMode",
+          "oauthStatus",
+          "oauthClientId",
+          "oauthIssuer",
+          "hasOAuthClientSecret",
           "command",
           "args",
           "headers",
@@ -10118,7 +10172,7 @@
             }
           },
           "400": {
-            "description": "Problem response. Codes: invalid-request, malformed-json, invalid-mcp-server-url, invalid-mcp-server-name.",
+            "description": "Problem response. Codes: invalid-request, malformed-json, invalid-mcp-server-url, invalid-mcp-server-name, mcp-oauth-failed.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10230,7 +10284,8 @@
                             "type": "string",
                             "enum": [
                               "none",
-                              "headers"
+                              "headers",
+                              "oauth"
                             ]
                           },
                           "headers": {
@@ -10240,6 +10295,19 @@
                               "minLength": 1,
                               "maxLength": 4096
                             }
+                          },
+                          "oauthClientId": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "oauthClientSecret": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4096
+                          },
+                          "oauthIssuer": {
+                            "type": "string",
+                            "maxLength": 2048
                           }
                         },
                         "required": [
@@ -10318,7 +10386,7 @@
             }
           },
           "400": {
-            "description": "Problem response. Codes: invalid-request, malformed-json, invalid-mcp-server-url, invalid-mcp-server-name.",
+            "description": "Problem response. Codes: invalid-request, malformed-json, invalid-mcp-server-url, invalid-mcp-server-name, mcp-oauth-failed.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10439,7 +10507,7 @@
             }
           },
           "400": {
-            "description": "Problem response. Codes: invalid-request, malformed-json, invalid-mcp-server-url, invalid-mcp-server-name.",
+            "description": "Problem response. Codes: invalid-request, malformed-json, invalid-mcp-server-url, invalid-mcp-server-name, mcp-oauth-failed.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10559,7 +10627,8 @@
                             "type": "string",
                             "enum": [
                               "none",
-                              "headers"
+                              "headers",
+                              "oauth"
                             ]
                           },
                           "headers": {
@@ -10569,6 +10638,19 @@
                               "minLength": 1,
                               "maxLength": 4096
                             }
+                          },
+                          "oauthClientId": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "oauthClientSecret": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4096
+                          },
+                          "oauthIssuer": {
+                            "type": "string",
+                            "maxLength": 2048
                           },
                           "deleteHeaders": {
                             "type": "array",
@@ -10689,7 +10771,7 @@
             }
           },
           "400": {
-            "description": "Problem response. Codes: invalid-request, malformed-json, invalid-mcp-server-url, invalid-mcp-server-name.",
+            "description": "Problem response. Codes: invalid-request, malformed-json, invalid-mcp-server-url, invalid-mcp-server-name, mcp-oauth-failed.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10793,7 +10875,7 @@
             "description": "No content"
           },
           "400": {
-            "description": "Problem response. Codes: invalid-request, malformed-json, invalid-mcp-server-url, invalid-mcp-server-name.",
+            "description": "Problem response. Codes: invalid-request, malformed-json, invalid-mcp-server-url, invalid-mcp-server-name, mcp-oauth-failed.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10916,7 +10998,342 @@
             }
           },
           "400": {
-            "description": "Problem response. Codes: invalid-request, malformed-json, invalid-mcp-server-url, invalid-mcp-server-name.",
+            "description": "Problem response. Codes: invalid-request, malformed-json, invalid-mcp-server-url, invalid-mcp-server-name, mcp-oauth-failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem response. Codes: authentication-required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem response. Codes: permission-denied, mcp-stdio-disabled.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Problem response. Codes: agent-not-found, mcp-server-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem response. Codes: duplicate-mcp-server-name, configuration-conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem response. Codes: internal-server-error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{agentId}/mcp-servers/{serverId}/oauth/authorize": {
+      "post": {
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "operationId": "startMcpOAuth",
+        "tags": [
+          "MCP"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "agentId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "serverId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorization started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "authorizationUrl": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "authorizationServerHost": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "authorizationUrl",
+                    "authorizationServerHost"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Problem response. Codes: invalid-request, malformed-json, invalid-mcp-server-url, invalid-mcp-server-name, mcp-oauth-failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem response. Codes: authentication-required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem response. Codes: permission-denied, mcp-stdio-disabled.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Problem response. Codes: agent-not-found, mcp-server-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem response. Codes: duplicate-mcp-server-name, configuration-conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem response. Codes: internal-server-error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{agentId}/mcp-servers/{serverId}/oauth/callback": {
+      "get": {
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "operationId": "mcpOAuthCallback",
+        "tags": [
+          "MCP"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "agentId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "serverId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "code",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "error",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "iss",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "state",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirected to the agent dashboard"
+          },
+          "400": {
+            "description": "Problem response. Codes: invalid-request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem response. Codes: authentication-required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem response. Codes: permission-denied, mcp-stdio-disabled.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Problem response. Codes: agent-not-found, mcp-server-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{agentId}/mcp-servers/{serverId}/oauth/disconnect": {
+      "post": {
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "operationId": "disconnectMcpOAuth",
+        "tags": [
+          "MCP"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "agentId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "serverId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "server": {
+                      "$ref": "#/components/schemas/McpServer"
+                    }
+                  },
+                  "required": [
+                    "server"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Problem response. Codes: invalid-request, malformed-json, invalid-mcp-server-url, invalid-mcp-server-name, mcp-oauth-failed.",
             "content": {
               "application/problem+json": {
                 "schema": {

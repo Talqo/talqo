@@ -18,7 +18,24 @@ import {
 import type { McpToolSnapshot } from "./mcp.types.ts"
 
 export const mcpTransportEnum = pgEnum("mcp_transport", ["http", "stdio"])
-export const mcpAuthModeEnum = pgEnum("mcp_auth_mode", ["none", "headers"])
+export const mcpAuthModeEnum = pgEnum("mcp_auth_mode", ["none", "headers", "oauth"])
+
+export type McpStoredOauthServerInfo = {
+	authorizationServerUrl: string
+	issuer?: string
+	tokenEndpoint: string
+}
+
+export type McpOAuthPending = {
+	expiresAt: string
+	origin: string
+	redirectUri: string
+	serverInfo?: McpStoredOauthServerInfo
+	sessionTokenHash: string
+	state: string
+	userId: string
+	verifier?: string
+}
 
 export const mcpServer = pgTable(
 	"mcp_server",
@@ -45,6 +62,14 @@ export const mcpServer = pgTable(
 			.$type<Array<McpToolSnapshot>>()
 			.notNull()
 			.default(sql`'[]'::jsonb`),
+		oauthClientId: text("oauth_client_id"),
+		oauthClientSecret: jsonb("oauth_client_secret").$type<CredentialSecretMap[keyof CredentialSecretMap]>(),
+		oauthIssuer: text("oauth_issuer"),
+		oauthClientInfo: jsonb("oauth_client_info").$type<CredentialSecretMap[keyof CredentialSecretMap]>(),
+		oauthTokens: jsonb("oauth_tokens").$type<CredentialSecretMap[keyof CredentialSecretMap]>(),
+		oauthServerInfo: jsonb("oauth_server_info").$type<McpStoredOauthServerInfo>(),
+		oauthConfigGeneration: integer("oauth_config_generation").notNull().default(1),
+		oauthPending: jsonb("oauth_pending").$type<CredentialSecretMap[keyof CredentialSecretMap]>(),
 		isDisabled: boolean("is_disabled").notNull().default(false),
 		revision: integer("revision").notNull().default(1),
 		createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
@@ -69,10 +94,22 @@ export const mcpServer = pgTable(
 		check(
 			"mcp_server_auth_fields_check",
 			sql`(
-				(${table.authMode} IS NULL OR ${table.authMode} = 'none')
-					AND ${table.headers} IS NULL
-			) OR (
-				${table.authMode} IS NOT DISTINCT FROM 'headers' AND ${table.headers} IS NOT NULL
+				(
+					(${table.authMode} IS NULL OR ${table.authMode} = 'none')
+						AND ${table.headers} IS NULL
+				) OR (
+					${table.authMode} IS NOT DISTINCT FROM 'headers' AND ${table.headers} IS NOT NULL
+				) OR (
+					${table.authMode} IS NOT DISTINCT FROM 'oauth' AND ${table.headers} IS NULL
+				)
+			) AND (
+				${table.authMode} IS NOT DISTINCT FROM 'oauth'
+				OR (
+					${table.oauthClientId} IS NULL AND ${table.oauthClientSecret} IS NULL
+					AND ${table.oauthIssuer} IS NULL AND ${table.oauthClientInfo} IS NULL
+					AND ${table.oauthTokens} IS NULL AND ${table.oauthServerInfo} IS NULL
+					AND ${table.oauthPending} IS NULL
+				)
 			)`,
 		),
 	],

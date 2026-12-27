@@ -46,3 +46,16 @@ export async function updateAtRevision(
 export async function remove(id: string): Promise<void> {
 	await db.delete(mcpServer).where(eq(mcpServer.id, id))
 }
+
+export async function updateOAuth(
+	serverId: string,
+	generation: number,
+	patch: Partial<McpServerRow>,
+): Promise<McpServerRow | undefined> {
+	const [row] = await db
+		.update(mcpServer)
+		.set({ ...patch, updatedAt: new Date() })
+		.where(and(eq(mcpServer.id, serverId), eq(mcpServer.oauthConfigGeneration, generation)))
+		.returning()
+	return row
+}

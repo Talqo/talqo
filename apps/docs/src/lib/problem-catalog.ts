@@ -262,6 +262,13 @@ export const PROBLEMS = [
 		guidance: "Check the address starts with http or https, and that no reserved header is used.",
 	},
 	{
+		code: "mcp-oauth-failed",
+		title: "Account connection could not be started",
+		status: "400",
+		meaning: "The authorization service could not be reached, or its details do not match the connection.",
+		guidance: "Check the server address and application credentials, then try connecting again.",
+	},
+	{
 		code: "mcp-server-not-found",
 		title: "Connection not found",
 		status: "404",
