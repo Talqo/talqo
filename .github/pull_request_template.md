@@ -1,8 +1,8 @@
-<!-- Bullets, not paragraphs. Only what the diff and links don't say. Delete empty sections. -->
+<!-- Bullets, not paragraphs. Only what the diff doesn't say. Delete empty sections. -->
 
 ## What
 
-<!-- One bullet per change. Link tickets. Large PRs: where to start. -->
+<!-- One bullet per change. Large PRs: where to start. -->
 
 ## Why
 
