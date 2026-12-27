@@ -50,6 +50,13 @@ describe("built embed bundle", () => {
 		expect(fetchSpy).not.toHaveBeenCalled()
 	})
 
+	test("ships px sizing so a host root font-size cannot shrink the widget", () => {
+		for (const file of ["widget.js", "widget-chat.js"]) {
+			const code = readFileSync(new URL(`../dist/${file}`, import.meta.url), "utf8")
+			expect(code).not.toMatch(/[0-9.]+rem\b/)
+		}
+	})
+
 	test("ships a preview page backed by the production bundle", () => {
 		const html = readFileSync(new URL("../dist/preview.html", import.meta.url), "utf8")
 

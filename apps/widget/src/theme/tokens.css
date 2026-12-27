@@ -29,10 +29,10 @@
 
 	--talqo-radius-item: 9999px;
 	--talqo-radius-control: 9999px;
-	--talqo-radius-surface: 0.75rem;
-	--talqo-radius-overlay: 0.75rem;
-	--talqo-spacing-control: 2.5rem;
-	--talqo-spacing-control-padding: 1rem;
+	--talqo-radius-surface: 12px;
+	--talqo-radius-overlay: 12px;
+	--talqo-spacing-control: 40px;
+	--talqo-spacing-control-padding: 16px;
 }
 
 .talqo-widget[data-scheme="dark"] {

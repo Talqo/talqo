@@ -98,16 +98,16 @@ describe("appearance resolution", () => {
 
 	test("applies the configured launcher size, defaulting to medium", () => {
 		const large = widgetRoot(render(<EmbeddedWidget appearance={{ launcherSize: "large" }} />))
-		expect(large.style.getPropertyValue("--talqo-launcher-size")).toBe("3.5rem")
-		expect(large.style.getPropertyValue("--talqo-launcher-mark-size")).toBe("2rem")
-		expect(large.style.getPropertyValue("--talqo-panel-bottom")).toBe("5.25rem")
+		expect(large.style.getPropertyValue("--talqo-launcher-size")).toBe("56px")
+		expect(large.style.getPropertyValue("--talqo-launcher-mark-size")).toBe("32px")
+		expect(large.style.getPropertyValue("--talqo-panel-bottom")).toBe("84px")
 
 		const small = widgetRoot(render(<EmbeddedWidget appearance={{ launcherSize: "small" }} />))
-		expect(small.style.getPropertyValue("--talqo-launcher-size")).toBe("2.25rem")
-		expect(small.style.getPropertyValue("--talqo-panel-bottom")).toBe("4rem")
+		expect(small.style.getPropertyValue("--talqo-launcher-size")).toBe("36px")
+		expect(small.style.getPropertyValue("--talqo-panel-bottom")).toBe("64px")
 
 		const invalid = widgetRoot(render(<EmbeddedWidget appearance={{ launcherSize: "huge" }} />))
-		expect(invalid.style.getPropertyValue("--talqo-launcher-size")).toBe("2.75rem")
+		expect(invalid.style.getPropertyValue("--talqo-launcher-size")).toBe("44px")
 	})
 })
 

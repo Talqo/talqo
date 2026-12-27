@@ -1,6 +1,6 @@
 .talqo-widget-loader {
 	position: fixed;
-	bottom: 1rem;
+	bottom: 16px;
 	z-index: 2147483000;
 	display: flex;
 	align-items: center;

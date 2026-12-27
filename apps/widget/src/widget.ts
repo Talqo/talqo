@@ -29,8 +29,8 @@ const MAX_PAGE_PATH_LENGTH = 2048
 const UNSAFE_PAGE_PATH_CHARACTERS = /[\s\p{Cc}\p{Cf}?#]/u
 
 const LAUNCHER_OFFSETS: Record<WidgetPosition, { right: string; left: string }> = {
-	"bottom-right": { right: "1rem", left: "auto" },
-	"bottom-left": { right: "auto", left: "1rem" },
+	"bottom-right": { right: "16px", left: "auto" },
+	"bottom-left": { right: "auto", left: "16px" },
 }
 
 /** Captured at module scope: `document.currentScript` is null once `mount()` runs. */
