@@ -43,6 +43,7 @@
 	"recovering": "Recovering response…",
 	"recoveryUnavailable": "Response recovery is unavailable. Partial content is shown.",
 	"resetChatSize": "Reset chat size",
+	"resizeChat": "Resize chat",
 	"responseComplete": "Response complete.",
 	"retry": "Retry",
 	"retryAfter": "Try again after {{reset}}.",

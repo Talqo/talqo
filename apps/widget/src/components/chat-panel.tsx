@@ -14,7 +14,6 @@ type ColorScheme = "light" | "dark"
 type PanelControls = {
 	expanded: boolean
 	resizable: boolean
-	resizing: boolean
 	startResize: (event: ReactPointerEvent<HTMLElement>) => void
 	resizeBy: (widthDelta: number, heightDelta: number) => void
 	toggleExpanded: () => void
@@ -68,8 +67,6 @@ export function ChatPanelContent({
 			{panel.resizable && (
 				<ResizeHandle
 					position={appearance.position}
-					expanded={panel.expanded}
-					resizing={panel.resizing}
 					onPointerDown={panel.startResize}
 					onResizeBy={panel.resizeBy}
 					onToggleExpanded={panel.toggleExpanded}
@@ -82,9 +79,11 @@ export function ChatPanelContent({
 					hasMessages={chat.messages.length > 0}
 					canStartNewChat={chat.canStartNewChat}
 					showThemeToggle={appearance.themeToggle}
+					expanded={panel.expanded}
 					onClose={actions.onClose}
 					onNewChat={actions.onNewChat}
 					onToggleScheme={actions.onToggleScheme}
+					onToggleExpanded={panel.toggleExpanded}
 				/>
 				<ChatTranscript
 					view={chat}

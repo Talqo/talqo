@@ -1,6 +1,8 @@
 import CloseIcon from "@/assets/icons/close.svg?react"
 import MoonIcon from "@/assets/icons/moon.svg?react"
 import NewChatIcon from "@/assets/icons/new-chat.svg?react"
+import ResizeArrowsIcon from "@/assets/icons/resize-arrows.svg?react"
+import ShrinkArrowsIcon from "@/assets/icons/shrink-arrows.svg?react"
 import SunIcon from "@/assets/icons/sun.svg?react"
 import { useTranslation } from "react-i18next"
 
@@ -13,9 +15,11 @@ type ChatHeaderProps = {
 	hasMessages: boolean
 	canStartNewChat: boolean
 	showThemeToggle: boolean
+	expanded: boolean
 	onClose: () => void
 	onNewChat: () => void
 	onToggleScheme: () => void
+	onToggleExpanded: () => void
 }
 
 export function ChatHeader({
@@ -24,9 +28,11 @@ export function ChatHeader({
 	hasMessages,
 	canStartNewChat,
 	showThemeToggle,
+	expanded,
 	onClose,
 	onNewChat,
 	onToggleScheme,
+	onToggleExpanded,
 }: ChatHeaderProps) {
 	const { t } = useTranslation()
 	const isDark = scheme === "dark"
@@ -48,6 +54,15 @@ export function ChatHeader({
 						<NewChatIcon aria-hidden="true" />
 					</button>
 				)}
+				<button
+					type="button"
+					onClick={onToggleExpanded}
+					aria-label={expanded ? t("resetChatSize") : t("expandChat")}
+					title={expanded ? t("resetChatSize") : t("expandChat")}
+					className={headerControlClasses}
+				>
+					{expanded ? <ShrinkArrowsIcon aria-hidden="true" /> : <ResizeArrowsIcon aria-hidden="true" />}
+				</button>
 				{showThemeToggle && (
 					<button
 						type="button"

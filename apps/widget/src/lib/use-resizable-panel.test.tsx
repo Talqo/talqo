@@ -113,7 +113,7 @@ afterEach(async () => {
 })
 
 describe("useResizablePanel", () => {
-	test("applies a custom size only while the fine-pointer media query matches", async () => {
+	test("gates only the grip on the fine-pointer query, keeping the applied size", async () => {
 		stubMatchMedia(true)
 		await render()
 
@@ -127,7 +127,28 @@ describe("useResizablePanel", () => {
 
 		await changeMedia(false)
 		expect(api().resizable).toBe(false)
-		expect(api().size).toBeNull()
+		expect(api().size).toEqual({ width: 350, height: 424 })
+	})
+
+	test("applies the expanded size on coarse pointers, clamped to a phone viewport", async () => {
+		stubMatchMedia(false)
+		const widthDescriptor = Object.getOwnPropertyDescriptor(window, "innerWidth")
+		const heightDescriptor = Object.getOwnPropertyDescriptor(window, "innerHeight")
+		Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 })
+		Object.defineProperty(window, "innerHeight", { configurable: true, value: 844 })
+		try {
+			await render()
+			expect(api().resizable).toBe(false)
+
+			await act(async () => api().toggleExpanded())
+			expect(api().size).toEqual({ width: 358, height: 640 })
+
+			await act(async () => api().toggleExpanded())
+			expect(api().size).toBeNull()
+		} finally {
+			if (widthDescriptor) Object.defineProperty(window, "innerWidth", widthDescriptor)
+			if (heightDescriptor) Object.defineProperty(window, "innerHeight", heightDescriptor)
+		}
 	})
 
 	test("restores a finished drag on the next page and clears it when reset", async () => {
@@ -140,7 +161,7 @@ describe("useResizablePanel", () => {
 
 		stubMatchMedia(false)
 		await render("bottom-right", OPEN_STATE_KEY)
-		expect(api().size).toBeNull()
+		expect(api().size).toEqual({ width: 420, height: 440 })
 		await changeMedia(true)
 		expect(api().size).toEqual({ width: 420, height: 440 })
 
@@ -163,7 +184,7 @@ describe("useResizablePanel", () => {
 			Object.defineProperty(window, "innerHeight", { configurable: true, value: originalHeight })
 		}
 		await render("bottom-right", OPEN_STATE_KEY)
-		expect(api().size).toEqual({ width: 448, height: 560 })
+		expect(api().size).toEqual({ width: 448, height: 640 })
 	})
 
 	test("unsubscribes from the media query on unmount", async () => {

@@ -472,22 +472,55 @@ describe("EmbeddedWidget resize", () => {
 		expect(host.querySelector('[data-testid="resize-corner"]')).toBeNull()
 
 		await openChat()
-		expect(host.querySelector('[data-testid="resize-corner"]')).not.toBeNull()
+		const grip = host.querySelector('[data-testid="resize-corner"]')
+		expect(grip).not.toBeNull()
+		expect(grip?.tagName).toBe("BUTTON")
+		expect(grip?.getAttribute("aria-label")).toBe("Resize chat")
+		expect(grip?.getAttribute("aria-keyshortcuts")).toBe("ArrowLeft ArrowRight ArrowUp ArrowDown")
+		// The grip stays visible while pressed, even if the pointer leaves the panel mid-drag.
+		expect(grip?.className).toContain("tw:active:opacity-100")
+		expect(grip?.querySelector("svg")).not.toBeNull()
 	})
 
 	test("uses the diagonal resize cursor for either panel position", async () => {
 		await openChat()
 		const handle = host.querySelector('[data-testid="resize-corner"]')
 		expect(handle?.className).toContain("tw:cursor-nwse-resize!")
+		expect(handle?.className).toContain("tw:-left-1.5")
+		expect(handle?.getAttribute("aria-label")).toBe("Resize chat")
 
 		await act(async () => root.render(<EmbeddedWidget appearance={{ position: "bottom-left" }} />))
 		expect(handle?.className).toContain("tw:cursor-nesw-resize!")
+		expect(handle?.getAttribute("aria-label")).toBe("Resize chat")
 		// Mirrored anchor keeps the arc on the corner instead of over the close button.
-		expect(handle?.querySelector("span")?.className).toContain("tw:-right-1.5")
-		expect(handle?.querySelector("span")?.className).toContain("tw:-scale-x-100")
+		expect(handle?.className).toContain("tw:-right-1.5")
 	})
 
-	test("hides resize handles when the pointer is coarse", async () => {
+	test("toggles the expanded size from the header button", async () => {
+		await openChat()
+		const toggle = host.querySelector<HTMLButtonElement>("dialog header button[aria-label='Expand chat']")
+		expect(toggle).not.toBeNull()
+		expect(toggle?.getAttribute("title")).toBe("Expand chat")
+		expect(host.querySelector("[data-testid='resize-corner']")?.getAttribute("aria-label")).not.toBe(
+			toggle?.getAttribute("aria-label"),
+		)
+
+		await act(async () => {
+			toggle?.click()
+		})
+		expect(panel()?.style.width).toBe("448px")
+		expect(panel()?.style.height).toBe("640px")
+		expect(host.querySelector("dialog header button[aria-label='Reset chat size']")).not.toBeNull()
+
+		const reset = host.querySelector<HTMLButtonElement>("dialog header button[aria-label='Reset chat size']")
+		expect(reset?.getAttribute("title")).toBe("Reset chat size")
+		await act(async () => {
+			reset?.click()
+		})
+		expect(panel()?.style.width).toBe("")
+	})
+
+	test("hides the corner grip but keeps the header toggle when the pointer is coarse", async () => {
 		stubMatchMedia(false)
 
 		// Remount so the resize effect picks up the coarse pointer.
@@ -505,7 +538,23 @@ describe("EmbeddedWidget resize", () => {
 
 		await openChat()
 		expect(panel()).not.toBeNull()
+		expect(panel()?.className).toContain("tw:max-sm:w-[calc(100vw-32px)]!")
+		expect(panel()?.className).toContain("tw:[@media(pointer:coarse)]:w-[calc(100vw-32px)]!")
 		expect(host.querySelector('[data-testid="resize-corner"]')).toBeNull()
+
+		const toggle = host.querySelector<HTMLButtonElement>("dialog header button[aria-label='Expand chat']")
+		expect(toggle).not.toBeNull()
+		await act(async () => {
+			toggle?.click()
+		})
+		expect(panel()?.style.width).toBe("448px")
+		expect(panel()?.style.height).toBe("640px")
+
+		const reset = host.querySelector<HTMLButtonElement>("dialog header button[aria-label='Reset chat size']")
+		await act(async () => {
+			reset?.click()
+		})
+		expect(panel()?.style.width).toBe("")
 	})
 
 	test("dragging the corner resizes the panel", async () => {
@@ -605,14 +654,14 @@ describe("EmbeddedWidget resize", () => {
 	test("expands and resets the panel from the resize button", async () => {
 		await openChat()
 		const handle = host.querySelector<HTMLButtonElement>("[data-testid='resize-corner']")
-		expect(handle?.getAttribute("aria-label")).toBe("Expand chat")
+		expect(handle?.getAttribute("aria-label")).toBe("Resize chat")
 
 		await act(async () => {
 			handle?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }))
 		})
 		expect(panel()?.style.width).toBe("448px")
-		expect(panel()?.style.height).toBe("560px")
-		expect(handle?.getAttribute("aria-label")).toBe("Reset chat size")
+		expect(panel()?.style.height).toBe("640px")
+		expect(handle?.getAttribute("aria-label")).toBe("Resize chat")
 
 		await act(async () => {
 			handle?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }))
@@ -624,7 +673,7 @@ describe("EmbeddedWidget resize", () => {
 		})
 		expect(panel()?.style.width).toBe("")
 		expect(panel()?.style.height).toBe("")
-		expect(handle?.getAttribute("aria-label")).toBe("Expand chat")
+		expect(handle?.getAttribute("aria-label")).toBe("Resize chat")
 	})
 
 	test("closing and reopening keeps the custom size", async () => {
