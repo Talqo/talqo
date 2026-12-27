@@ -1,12 +1,12 @@
-<!-- Keep it short: bullets, not paragraphs. Write only what the diff and linked tickets don't say. Delete empty sections. -->
+<!-- Bullets, not paragraphs. Only what the diff and links don't say. Delete empty sections. -->
 
 ## What
 
-<!-- One bullet per change. Link tickets. Flag the riskiest part / feedback wanted; large PRs: where to start. -->
+<!-- One bullet per change. Link tickets. Large PRs: where to start. -->
 
 ## Why
 
-<!-- Problem, who it affects, why now. Decisions, alternatives, shortcomings the diff doesn't show. -->
+<!-- Problem, who it affects, why now. -->
 
 ## How to test
 
