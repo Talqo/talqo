@@ -153,6 +153,38 @@ describe("WebMCP adapter", () => {
 		}
 	})
 
+	test("trims an oversized manifest instead of dropping every tool", async () => {
+		const fake = fakeModelContext(
+			Array.from({ length: 32 }, (_unused, index) => ({
+				name: `tool_${index}`,
+				description: "Oversized schema",
+				inputSchema: {
+					type: "object",
+					properties: { query: { type: "string", description: "x".repeat(6000) } },
+				},
+				origin: "http://localhost",
+			})),
+		)
+		install(fake.context)
+		const webMcp = createWebMcpTools()
+		try {
+			webMcp.activate()
+			const manifest = await webMcp.manifest()
+			expect(manifest.length).toBeGreaterThan(0)
+			expect(manifest.length).toBeLessThan(32)
+			expect(new TextEncoder().encode(JSON.stringify(manifest)).length).toBeLessThanOrEqual(131_072)
+			const first = manifest[0]
+			if (!first) throw new Error("Missing manifest entry")
+			await expect(
+				webMcp.execute(request(first.name, { query: "tea" }), new AbortController().signal),
+			).resolves.toEqual({
+				echoed: { query: "tea" },
+			})
+		} finally {
+			webMcp.dispose()
+		}
+	})
+
 	test("skips unsupported schemas and reports discovery failure as an empty list", async () => {
 		const warn = spyOn(console, "warn").mockImplementation(() => undefined)
 		const fake = fakeModelContext([

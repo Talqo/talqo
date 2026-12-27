@@ -10,13 +10,12 @@ export const ClientToolManifestMax = 8;
 
 export const clientToolManifestItemNameRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const clientToolManifestItemDisplayNameMin = 1;
-export const clientToolManifestItemDisplayNameMax = 128;
 
 
 
 export const ClientToolManifest = zod.array(zod.object({
   "name": zod.string().regex(clientToolManifestItemNameRegExp),
-  "displayName": zod.string().min(clientToolManifestItemDisplayNameMin).max(clientToolManifestItemDisplayNameMax).optional(),
+  "displayName": zod.string().min(clientToolManifestItemDisplayNameMin).optional(),
   "description": zod.string().optional(),
   "inputSchema": zod.record(zod.string(), zod.unknown()),
   "outputSchema": zod.record(zod.string(), zod.unknown()).optional(),

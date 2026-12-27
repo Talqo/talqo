@@ -287,6 +287,20 @@ describe("public conversation routes", () => {
 		}
 	})
 
+	it("counts displayName characters by code point, like the SDK truncation", () => {
+		const frame = {
+			version: 1,
+			type: "webmcp-tools",
+			tools: [{ name: "webmcp_1_search", displayName: "🔍".repeat(128), inputSchema: { type: "object" } }],
+		}
+		// 128 astral code points are 256 UTF-16 units but valid after code-point truncation.
+		expect(chatClientFrameSchema.safeParse(frame).success).toBe(true)
+		expect(
+			chatClientFrameSchema.safeParse({ ...frame, tools: [{ ...frame.tools[0], displayName: "🔍".repeat(129) }] })
+				.success,
+		).toBe(false)
+	})
+
 	it("requires a JSON tool output within the payload limit", () => {
 		const frame = { version: 1, type: "tool-result", toolCallId: "call" }
 		expect(chatClientFrameSchema.safeParse({ ...frame, output: null }).success).toBe(true)

@@ -66,6 +66,7 @@ export function createClientToolChannel(
 	let calls = 0
 	let customCalls = 0
 	let webMcpEnabled = false
+	let pendingWebMcp: Array<ClientToolDefinition> | undefined
 	const webMcpModelNames = new Set<string>()
 	const controller = new AbortController()
 	function interrupt() {
@@ -131,7 +132,15 @@ export function createClientToolChannel(
 		})
 		return name
 	}
+	function applyWebMcp(replacements: Array<ClientToolDefinition>) {
+		clearWebMcp()
+		for (const definition of replacements) {
+			const name = register(definition, true)
+			if (name) webMcpModelNames.add(name)
+		}
+	}
 	function clearWebMcp() {
+		pendingWebMcp = undefined
 		for (const name of webMcpModelNames) {
 			binding.names.delete(name)
 			delete binding.tools[name]
@@ -154,15 +163,16 @@ export function createClientToolChannel(
 		},
 		interrupt,
 		replaceWebMcp(replacements: Array<ClientToolDefinition>) {
-			if (!webMcpEnabled) return
-			clearWebMcp()
-			for (const definition of replacements) {
-				const name = register(definition, true)
-				if (name) webMcpModelNames.add(name)
+			// A replacement can arrive before the service enables WebMCP for this agent; apply the latest one on enable.
+			if (!webMcpEnabled) {
+				pendingWebMcp = replacements
+				return
 			}
+			applyWebMcp(replacements)
 		},
 		setWebMcpEnabled(enabled: boolean) {
 			webMcpEnabled = enabled
+			if (enabled && pendingWebMcp) applyWebMcp(pendingWebMcp)
 		},
 		clearWebMcp,
 		resumePage() {

@@ -149,6 +149,21 @@ function parseResult(result: unknown): unknown {
 	}
 }
 
+async function manifestWithinLimit(definitions: ToolSet) {
+	let registry = captureClientTools(definitions, WEBMCP_TOOL_LIMIT)
+	for (;;) {
+		try {
+			return { registry, entries: await registry.manifest() }
+		} catch (error) {
+			const names = Object.keys(definitions)
+			const lastName = names.at(-1)
+			if (lastName === undefined || !(error instanceof Error) || !error.message.includes("128 KiB")) throw error
+			delete definitions[lastName]
+			registry = captureClientTools(definitions, WEBMCP_TOOL_LIMIT)
+		}
+	}
+}
+
 export function createWebMcpTools(options: { reservedNames?: Iterable<string> } = {}): WebMcpTools {
 	const context = modelContext()
 	const reserved = new Set(options.reservedNames)
@@ -206,8 +221,8 @@ export function createWebMcpTools(options: { reservedNames?: Iterable<string> } 
 		return { ...adapted, name }
 	}
 	async function publishSnapshot(definitions: ToolSet, originals: Map<string, AdaptedTool>): Promise<void> {
-		const registry = captureClientTools(definitions, WEBMCP_TOOL_LIMIT)
-		const manifest: WebMcpToolManifest = (await registry.manifest()).map((definition) => {
+		const { registry, entries } = await manifestWithinLimit(definitions)
+		const manifest: WebMcpToolManifest = entries.map((definition) => {
 			const original = originals.get(definition.name)
 			if (!original) return definition
 			return Object.assign(definition, {
@@ -222,20 +237,20 @@ export function createWebMcpTools(options: { reservedNames?: Iterable<string> } 
 		snapshot = { manifest, registry, previous: { manifest: snapshot.manifest, registry: snapshot.registry } }
 		for (const listener of listeners) listener(manifest)
 	}
-	async function discoverOnce(): Promise<void> {
-		if (!context) return
+	async function discoverOnce(ctx: WebMcpModelContext): Promise<void> {
 		const tools = await within(
-			Promise.resolve().then(() => context.getTools()),
+			Promise.resolve().then(() => ctx.getTools()),
 			DISCOVERY_TIMEOUT_MS,
 		)
 		if (disposed || !active) return
 		const origin = typeof location !== "undefined" ? location.origin : undefined
-		const { definitions, originals, skipped } = collectTools(context, Array.isArray(tools) ? tools : [], origin)
+		const { definitions, originals, skipped } = collectTools(ctx, Array.isArray(tools) ? tools : [], origin)
 		if (skipped) console.warn(`TalqoSDK: ignored ${skipped} unsupported WebMCP tool(s)`)
 		await publishSnapshot(definitions, originals)
 	}
 	function refresh(): Promise<void> {
 		if (!active || disposed || !context) return Promise.resolve()
+		const ctx = context
 		if (refreshPromise) {
 			dirty = true
 			return refreshPromise
@@ -244,7 +259,7 @@ export function createWebMcpTools(options: { reservedNames?: Iterable<string> } 
 			do {
 				dirty = false
 				try {
-					await discoverOnce()
+					await discoverOnce(ctx)
 				} catch {
 					console.warn("TalqoSDK: WebMCP tool discovery failed")
 				}
@@ -258,7 +273,6 @@ export function createWebMcpTools(options: { reservedNames?: Iterable<string> } 
 		const pending = refreshPromise
 		if (!pending) return
 		await pending.catch(() => undefined)
-		await flush()
 	}
 	return {
 		get supported() {

@@ -126,6 +126,11 @@ describe("browser tool channel", () => {
 		channel.replaceWebMcp([{ name: "webmcp_2_checkout", inputSchema: { type: "object" } }])
 		expect([...channel.binding.names.values()].map((identity) => identity.toolName)).toContain("webmcp_1_search")
 		channel.setWebMcpEnabled(true)
+		// The replacement buffered before enablement is applied on enable.
+		expect([...channel.binding.names.values()].map((identity) => identity.toolName)).toEqual([
+			"lookup",
+			"webmcp_2_checkout",
+		])
 		channel.replaceWebMcp([{ name: "webmcp_2_checkout", displayName: "checkout", inputSchema: { type: "object" } }])
 		expect([...channel.binding.names.values()].map((identity) => identity.toolName)).toEqual([
 			"lookup",
@@ -139,6 +144,16 @@ describe("browser tool channel", () => {
 		await execute({}, { toolCallId: "checkout-call", messages: [], context: undefined })
 		expect(requests.map((request) => request.toolName)).toEqual(["webmcp_2_checkout"])
 		channel.clearWebMcp()
+		expect([...channel.binding.names.values()].map((identity) => identity.toolName)).toEqual(["lookup"])
+	})
+
+	test("clearing WebMCP before enablement discards a buffered replacement", () => {
+		const channel = createClientToolChannel([{ name: "lookup", inputSchema: { type: "object" } }], () => {}, 400_000, [
+			{ name: "webmcp_1_search", inputSchema: { type: "object" } },
+		])
+		channel.replaceWebMcp([{ name: "webmcp_2_checkout", inputSchema: { type: "object" } }])
+		channel.clearWebMcp()
+		channel.setWebMcpEnabled(true)
 		expect([...channel.binding.names.values()].map((identity) => identity.toolName)).toEqual(["lookup"])
 	})
 

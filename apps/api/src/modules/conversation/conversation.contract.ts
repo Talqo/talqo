@@ -115,7 +115,11 @@ const cancelBody = z.object({ generationId: z.uuid({ version: "v4" }).optional()
 const embedParams = z.object({ embedToken: z.string().openapi({ param: { name: "embedToken", in: "path" } }) })
 const clientToolItemSchema = z.strictObject({
 	name: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
-	displayName: z.string().min(1).max(DISPLAY_NAME_CHARACTERS).optional(),
+	displayName: z
+		.string()
+		.min(1)
+		.refine((value) => Array.from(value).length <= DISPLAY_NAME_CHARACTERS)
+		.optional(),
 	description: z
 		.string()
 		.refine((value) => Array.from(value).length <= TOOL_DESCRIPTION_CHARACTERS)

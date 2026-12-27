@@ -10,13 +10,12 @@ export const WebMcpToolManifestMax = 32;
 
 export const webMcpToolManifestItemNameRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const webMcpToolManifestItemDisplayNameMin = 1;
-export const webMcpToolManifestItemDisplayNameMax = 128;
 
 
 
 export const WebMcpToolManifest = zod.array(zod.object({
   "name": zod.string().regex(webMcpToolManifestItemNameRegExp),
-  "displayName": zod.string().min(webMcpToolManifestItemDisplayNameMin).max(webMcpToolManifestItemDisplayNameMax).optional(),
+  "displayName": zod.string().min(webMcpToolManifestItemDisplayNameMin).optional(),
   "description": zod.string().optional(),
   "inputSchema": zod.record(zod.string(), zod.unknown()),
   "outputSchema": zod.record(zod.string(), zod.unknown()).optional(),
