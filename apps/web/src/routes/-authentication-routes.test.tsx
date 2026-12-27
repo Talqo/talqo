@@ -144,7 +144,11 @@ function makeGuardRouter(initialPath: string) {
 		path: "/force-password-change",
 		beforeLoad: ForcePasswordChangeRoute.options.beforeLoad,
 	})
-	const login = createRoute({ getParentRoute: () => rootRoute, path: "/login" })
+	const login = createRoute({
+		getParentRoute: () => rootRoute,
+		path: "/login",
+		beforeLoad: LoginRoute.options.beforeLoad,
+	})
 	const setup = createRoute({ getParentRoute: () => rootRoute, path: "/setup" })
 	return createRouter({
 		routeTree: rootRoute.addChildren([index, dashboard, forcePasswordChange, login, setup]),
@@ -247,11 +251,15 @@ describe("route guards", () => {
 	] as const) {
 		test(`sends the root route to ${destination} when needsSetup is ${needsSetup}`, async () => {
 			setupNeeded = needsSetup
+			sessionUser = null
 			const router = makeGuardRouter("/")
 			await router.load()
 
 			expect(router.state.location.pathname).toBe(destination)
-			expect(requests).toEqual([{ url: "/api/setup", method: "GET", body: undefined }])
+			expect(requests).toEqual([
+				{ url: "/api/setup", method: "GET", body: undefined },
+				...(needsSetup ? [] : [{ url: "/api/auth/session", method: "GET", body: undefined }]),
+			])
 		})
 	}
 
@@ -277,6 +285,24 @@ describe("route guards", () => {
 		test(`authentication guard: ${scenario.name}`, async () => {
 			sessionUser = scenario.user
 			const router = makeGuardRouter("/force-password-change")
+			await router.load()
+
+			expect(router.state.location.pathname).toBe(scenario.destination)
+		})
+	}
+
+	for (const scenario of [
+		{ name: "keeps a missing session on the login form", user: null, destination: "/login" },
+		{ name: "redirects a regular session to the dashboard", user: REGULAR_USER, destination: "/dashboard" },
+		{
+			name: "redirects a forced session to the password form",
+			user: FORCED_USER,
+			destination: "/force-password-change",
+		},
+	]) {
+		test(`login guard: ${scenario.name}`, async () => {
+			sessionUser = scenario.user
+			const router = makeGuardRouter("/login")
 			await router.load()
 
 			expect(router.state.location.pathname).toBe(scenario.destination)
