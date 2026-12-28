@@ -56,14 +56,14 @@
 		"@playwright/cli": "^0.1.27",
 		"@shadcn/lint": "0.2.5",
 		"@stryker-mutator/core": "10.2.0",
-		"@tanstack/eslint-plugin-router": "1.163.0",
+		"@tanstack/eslint-plugin-router": "1.163.1",
 		"@types/bun": "1.5.0",
 		"eslint-plugin-no-only-tests": "^3.4.0",
 		"eslint-plugin-playwright": "2.12.3",
 		"fallow": "3.59.1",
 		"husky": "^9.1.7",
-		"orval": "8.54.0",
-		"supercov": "5.2.6",
+		"orval": "8.56.0",
+		"supercov": "5.2.14",
 		"turbo": "2.11.17"
 	},
 	"packageManager": "bun@1.5.0"
