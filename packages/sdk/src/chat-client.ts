@@ -714,6 +714,10 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		return continuation?.pageSession ?? newPageSession()
 	}
 
+	function freshPending(text: string, requestId: string): ChatStorageRecord["pending"] {
+		return { requestId, text, ...((tools.size > 0 || webMcpActive) && { clientTools: true }) }
+	}
+
 	function beginSend(text: string, continuation?: PageContinuation): SendState {
 		const newSession = credential === undefined
 		credential ??= randomUUID()
@@ -722,12 +726,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		const pageSession = pageSessionFor(continuation)
 		const controller = new AbortController()
 		// A continuation replays the pending record created by the original send.
-		if (!continuation)
-			pendingMessage = {
-				requestId,
-				text,
-				...((tools.size > 0 || webMcpActive) && { clientTools: true }),
-			}
+		if (!continuation) pendingMessage = freshPending(text, requestId)
 		generation = "sending"
 		const record: ChatStorageRecord = {
 			version: CHAT_STORAGE_VERSION,
