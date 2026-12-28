@@ -102,7 +102,7 @@ function createOAuthFixture() {
 					registration_endpoint: `${asOrigin()}/register`,
 					response_types_supported: ["code"],
 					token_endpoint: `${asOrigin()}/token`,
-					token_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post", "none"],
+					token_endpoint_auth_methods_supported: ["none"],
 				})
 			}
 			if (url.pathname === "/register" && request.method === "POST") {

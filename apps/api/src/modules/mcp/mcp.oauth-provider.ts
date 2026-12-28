@@ -64,6 +64,13 @@ export function createOAuthProvider(context: {
 	const generation = row.oauthConfigGeneration
 	const encrypt = (value: unknown, purpose: McpOAuthPurpose) => vault.encrypt(value, { purpose, serverId: row.id })
 
+	async function storedClientInformation(): Promise<OAuthClientInformation | undefined> {
+		const fresh = await repo.find(row.id)
+		return fresh
+			? decryptFrom<OAuthClientInformation>(vault, fresh, fresh.oauthClientInfo, "oauth-client-info")
+			: undefined
+	}
+
 	async function updatePending(patch: Partial<McpOAuthPending>): Promise<void> {
 		const fresh = await repo.find(row.id)
 		const current = fresh ? oauthPendingOf(vault, fresh) : undefined
@@ -83,11 +90,13 @@ export function createOAuthProvider(context: {
 		get redirectUrl() {
 			return context.redirectUri
 		},
-		async clientInformation() {
-			const fresh = await repo.find(row.id)
-			return fresh
-				? decryptFrom<OAuthClientInformation>(vault, fresh, fresh.oauthClientInfo, "oauth-client-info")
-				: undefined
+		clientInformation: storedClientInformation,
+		// An AS may advertise only "none" yet issue a secret at registration and require it here.
+		async addClientAuthentication(_headers, params) {
+			const info = await storedClientInformation()
+			if (!info) return
+			params.set("client_id", info.client_id)
+			if (info.client_secret) params.set("client_secret", info.client_secret)
 		},
 		async codeVerifier() {
 			if (!pending?.verifier) throw new Error("OAuth code verifier is unavailable")
