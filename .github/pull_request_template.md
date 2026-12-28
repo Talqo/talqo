@@ -10,7 +10,7 @@
 
 ## How to test
 
-<!-- Zero effort for the human reviewer: you provide fixtures/accounts; steps walk the changes, expected result. No CI commands. -->
+<!-- Steps for a human reviewer to repeat, zero effort: you provide fixtures/accounts; walk the changes, expected result. No CI commands. -->
 
 ## Demo
 
