@@ -286,13 +286,16 @@ describe("structured tool history", () => {
 			{ name: "webmcp_1_search", inputSchema: { type: "object" } },
 		])
 		const seen: Array<Array<string>> = []
+		const advertised: Array<Array<string>> = []
 		const events: Array<ChatEvent> = []
 		const instance = customService(
 			async function* ({ tools }) {
 				if (!tools?.refresh) throw new Error("Expected a tool refresh hook")
+				const advertisedTools = tools.tools
 				channel.replaceWebMcp([{ name: "webmcp_2_checkout", inputSchema: { type: "object" } }])
 				await tools.refresh()
 				seen.push([...tools.names.values()].map((bound) => bound.toolName))
+				advertised.push(Object.keys(advertisedTools))
 				channel.replaceWebMcp([
 					{
 						name: "webmcp_3_huge",
@@ -304,6 +307,7 @@ describe("structured tool history", () => {
 				])
 				await tools.refresh()
 				seen.push([...tools.names.values()].map((bound) => bound.toolName))
+				advertised.push(Object.keys(advertisedTools))
 				yield { type: "text", text: "answer" } as const
 				yield {
 					type: "finish",
@@ -331,6 +335,8 @@ describe("structured tool history", () => {
 			["lookup", "webmcp_2_checkout"],
 			["lookup", "webmcp_2_checkout"],
 		])
+		expect(advertised[0]).toHaveLength(2)
+		expect(advertised[1]).toEqual(advertised[0])
 		expect(events).toContainEqual({ version: 1, type: "terminal", outcome: "completed" })
 	})
 	it("migrates existing text without changing message identity or losing empty messages", async () => {

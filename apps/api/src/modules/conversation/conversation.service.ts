@@ -371,8 +371,11 @@ function snapshotTools(tools: aiProvider.ToolBinding) {
 }
 
 function restoreTools(tools: aiProvider.ToolBinding, snapshot: ReturnType<typeof snapshotTools>): void {
-	tools.names = new Map(snapshot.names)
-	tools.tools = { ...snapshot.tools }
+	// generateText holds the original tools object; restore it in place so the advertised set stays in sync.
+	tools.names.clear()
+	for (const [name, identity] of snapshot.names) tools.names.set(name, identity)
+	for (const name of Object.keys(tools.tools)) delete tools.tools[name]
+	Object.assign(tools.tools, snapshot.tools)
 }
 
 async function createGenerationTools(input: {
