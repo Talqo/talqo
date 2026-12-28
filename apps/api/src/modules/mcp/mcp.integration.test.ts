@@ -74,7 +74,9 @@ function createOAuthFixture() {
 		deny: false,
 		expectedClientId: "dynamic-client",
 		expectedSecret: "dynamic-secret",
+		lastClientAuth: "",
 		lastResource: "",
+		requireBasicAuth: false,
 		omitChallengeSupport: false,
 		firstRegistrationDelayMs: 0,
 		pending: undefined as { challenge: string; clientId: string; redirectUri: string; resource: string } | undefined,
@@ -102,7 +104,7 @@ function createOAuthFixture() {
 					registration_endpoint: `${asOrigin()}/register`,
 					response_types_supported: ["code"],
 					token_endpoint: `${asOrigin()}/token`,
-					token_endpoint_auth_methods_supported: ["none"],
+					token_endpoint_auth_methods_supported: state.requireBasicAuth ? ["client_secret_basic"] : ["none"],
 				})
 			}
 			if (url.pathname === "/register" && request.method === "POST") {
@@ -116,6 +118,7 @@ function createOAuthFixture() {
 						client_id: "dynamic-client",
 						client_secret: "dynamic-secret",
 						redirect_uris: body.redirect_uris ?? [],
+						token_endpoint_auth_method: state.requireBasicAuth ? "client_secret_basic" : "client_secret_post",
 					},
 					{ status: 201 },
 				)
@@ -145,11 +148,15 @@ function createOAuthFixture() {
 				const basic = request.headers.get("authorization")
 				let clientId = field("client_id")
 				let clientSecret = field("client_secret")
-				if (basic?.startsWith("Basic ")) {
+				const viaBasic = basic?.startsWith("Basic ") ?? false
+				if (viaBasic) state.lastClientAuth = "basic"
+				else state.lastClientAuth = clientSecret ? "post" : "none"
+				if (viaBasic && basic) {
 					const [id, secret] = atob(basic.slice(6)).split(":")
 					clientId = id ?? clientId
 					clientSecret = secret ?? clientSecret
 				}
+				if (state.requireBasicAuth && !viaBasic) return oauthError("invalid_client", 401)
 				if (clientId !== state.expectedClientId) return oauthError("invalid_client", 401)
 				if (state.expectedSecret && clientSecret !== state.expectedSecret) return oauthError("invalid_client", 401)
 				const grant = field("grant_type")
@@ -852,13 +859,7 @@ describe("oauth connections", () => {
 				await opened.close()
 			}
 
-			fixture.state.validAccessToken = "revoked"
-			const refreshed = await service.openTools(agentId, new AbortController().signal)
-			try {
-				expect(await runOnlyTool(refreshed)).toEqual({ authorization: "Bearer access-2" })
-			} finally {
-				await refreshed.close()
-			}
+			await refreshAfterRevocation(agentId, fixture.state)
 			expect(fixture.state.refreshCalls).toBe(1)
 			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "connected" })
 
@@ -878,6 +879,44 @@ describe("oauth connections", () => {
 		} finally {
 			await fixture.stop()
 		}
+	})
+
+	it("authenticates with client_secret_basic when the authorization server requires it", async () => {
+		const fixture = createOAuthFixture()
+		try {
+			fixture.state.requireBasicAuth = true
+			const agentId = await createAgent()
+			const { cookie } = await oauthSession()
+			const created = await service.createServer(agentId, {
+				authMode: "oauth",
+				name: "Basic auth tools",
+				transport: "http",
+				url: fixture.mcpUrl(),
+			})
+			const { authorizationUrl } = await authorizeViaHttp(agentId, created.id, cookie)
+			const callbackUrl = await approveAtProvider(authorizationUrl)
+			const callbackResponse = await callbackViaHttp(agentId, created.id, cookie, callbackUrl)
+			expect(callbackResponse.status).toBe(302)
+			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "connected" })
+			expect(fixture.state.lastClientAuth).toBe("basic")
+
+			await refreshAfterRevocation(agentId, fixture.state)
+			expect(fixture.state.refreshCalls).toBe(1)
+			expect(fixture.state.lastClientAuth).toBe("basic")
+		} finally {
+			await fixture.stop()
+		}
+	})
+
+	it("redirects to the dashboard when the callback names a missing connection", async () => {
+		const agentId = await createAgent()
+		const { cookie } = await oauthSession()
+		const response = await app.request(
+			`/api/agents/${agentId}/mcp-servers/${crypto.randomUUID()}/oauth/callback?code=code-1&state=x`,
+			{ headers: { Cookie: cookie } },
+		)
+		expect(response.status).toBe(302)
+		expect(response.headers.get("location")).toBe(`/dashboard/agent/${agentId}?tab=mcp`)
 	})
 
 	it("keeps a denied authorization retryable and does not consume an attempt on a wrong state", async () => {
@@ -1090,6 +1129,19 @@ async function waitUntilStopped(pid: number): Promise<boolean> {
 }
 
 /** Invokes the single resolved tool and unwraps the MCP content envelope. */
+async function refreshAfterRevocation(
+	agentId: string,
+	state: ReturnType<typeof createOAuthFixture>["state"],
+): Promise<void> {
+	state.validAccessToken = "revoked"
+	const refreshed = await service.openTools(agentId, new AbortController().signal)
+	try {
+		expect(await runOnlyTool(refreshed)).toEqual({ authorization: "Bearer access-2" })
+	} finally {
+		await refreshed.close()
+	}
+}
+
 async function runOnlyTool(connection: service.OpenTools): Promise<Record<string, unknown>> {
 	const [result] = await Promise.all(
 		Object.values(connection.tools).map((tool) =>

@@ -34,11 +34,14 @@ export async function updateAtRevision(
 	id: string,
 	patch: Partial<McpServerRow>,
 	expectedRevision: number,
+	expectedGeneration?: number,
 ): Promise<McpServerRow | undefined> {
+	const conditions = [eq(mcpServer.id, id), eq(mcpServer.revision, expectedRevision)]
+	if (expectedGeneration !== undefined) conditions.push(eq(mcpServer.oauthConfigGeneration, expectedGeneration))
 	const [row] = await db
 		.update(mcpServer)
 		.set({ ...patch, revision: expectedRevision + 1, updatedAt: new Date() })
-		.where(and(eq(mcpServer.id, id), eq(mcpServer.revision, expectedRevision)))
+		.where(and(...conditions))
 		.returning()
 	return row
 }

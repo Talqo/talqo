@@ -91,10 +91,15 @@ export function createOAuthProvider(context: {
 			return context.redirectUri
 		},
 		clientInformation: storedClientInformation,
-		// An AS may advertise only "none" yet issue a secret at registration and require it here.
-		async addClientAuthentication(_headers, params) {
+		// Mirror the SDK's method selection, except that an issued secret is always sent: an AS may
+		// advertise only "none" yet require the secret it issued at registration.
+		async addClientAuthentication(headers, params, _url, metadata) {
 			const info = await storedClientInformation()
 			if (!info) return
+			if (info.client_secret && metadata?.token_endpoint_auth_methods_supported?.includes("client_secret_basic")) {
+				headers.set("Authorization", `Basic ${btoa(`${info.client_id}:${info.client_secret}`)}`)
+				return
+			}
 			params.set("client_id", info.client_id)
 			if (info.client_secret) params.set("client_secret", info.client_secret)
 		},

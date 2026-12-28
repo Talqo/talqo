@@ -292,13 +292,18 @@ describe("ConnectionCard", () => {
 	})
 
 	test("hides OAuth account controls from readers", async () => {
-		await renderCard(server({ authMode: "oauth", oauthStatus: "not_connected" }), false)
+		await renderCard(server({ authMode: "oauth", isWorking: false, oauthStatus: "not_connected" }), false)
 		expect(card().textContent).toContain(t("mcp.oauthNotConnected"))
 		expect(card().textContent).not.toContain(t("mcp.statusUnreachable"))
 		expect(host.querySelector("[role='alert']")).toBeNull()
 		expect(card().textContent).not.toContain(t("mcp.oauthConnectAccount"))
 
 		await renderCard(server({ authMode: "oauth", oauthStatus: "connected" }), false)
+		expect(card().textContent).not.toContain(t("mcp.oauthDisconnectAccount"))
+
+		await renderCard(server({ authMode: "oauth", isWorking: false, oauthStatus: "reconnect_required" }), false)
+		expect(card().textContent).toContain(t("mcp.oauthReconnectRequired"))
+		expect(card().textContent).not.toContain(t("mcp.oauthReconnectAccount"))
 		expect(card().textContent).not.toContain(t("mcp.oauthDisconnectAccount"))
 	})
 
@@ -308,11 +313,11 @@ describe("ConnectionCard", () => {
 			recordRequest(requests, input, init)
 			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
 			if (url.endsWith("/oauth/disconnect"))
-				return json({ server: server({ authMode: "oauth", oauthStatus: "not_connected" }) })
+				return json({ server: server({ authMode: "oauth", isWorking: false, oauthStatus: "not_connected" }) })
 			return json({ code: "mcp-oauth-failed", type: "https://docs.talqo.chat/problems#mcp-oauth-failed" }, 500)
 		}) as typeof fetch)
 
-		await renderCard(server({ authMode: "oauth", oauthStatus: "not_connected" }), true)
+		await renderCard(server({ authMode: "oauth", isWorking: false, oauthStatus: "not_connected" }), true)
 		await click(button(t("mcp.oauthConnectAccount")))
 		expect(host.querySelector("[role='alert']")?.textContent).toBe(t("problems.mcp-oauth-failed"))
 
@@ -336,7 +341,7 @@ describe("ConnectionCard", () => {
 			(async (_input: RequestInfo | URL, _init?: RequestInit) => started.promise) as typeof fetch,
 		)
 
-		await renderCard(server({ authMode: "oauth", oauthStatus: "reconnect_required" }), true)
+		await renderCard(server({ authMode: "oauth", isWorking: false, oauthStatus: "reconnect_required" }), true)
 		expect(card().textContent).toContain(t("mcp.oauthReconnectRequired"))
 		expect(card().textContent).not.toContain(t("mcp.statusUnreachable"))
 		expect(host.querySelector("[role='alert']")).toBeNull()

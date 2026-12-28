@@ -288,10 +288,12 @@ export async function updateServer(
 		oauthInvalidation.oauthPending = null
 		oauthInvalidation.oauthTokens = null
 	}
+	// Guarding the invalidation on generation too keeps a concurrent OAuth start from landing on the same generation.
 	const saved = await repo.updateAtRevision(
 		serverId,
 		{ ...base, ...oauthInvalidation, name: input.name.trim(), tools },
 		input.expectedRevision,
+		changed ? existing.oauthConfigGeneration : undefined,
 	)
 	if (!saved) throw new RevisionConflictError("Connection changed; reload and retry")
 	return toView(await withDiscoveredTools(saved, annotate))
@@ -453,7 +455,9 @@ export async function handleMcpOAuthCallback(
 	serverId: string,
 	input: OAuthCallbackInput,
 ): Promise<void> {
-	const row = await ownedRow(agentId, serverId)
+	// The provider redirects here after consent; a deleted or stale connection must still land back on the dashboard.
+	const row = await repo.find(serverId)
+	if (row?.agentId !== agentId) return
 	const pending = oauthPendingOf(vault, row)
 	if (
 		!pending ||
