@@ -1,5 +1,5 @@
 {
-	"id": "60dc63a2-d62a-4e6b-916a-e5a10a7c21b3",
+	"id": "9fde3ad6-50c7-45c2-af4c-bf71ed0692a2",
 	"prevId": "e95fd320-5367-4a2f-9789-fdd7bc56d539",
 	"version": "7",
 	"dialect": "postgresql",
@@ -1124,6 +1124,12 @@
 					"notNull": true,
 					"default": "'en'"
 				},
+				"icon_svg": {
+					"name": "icon_svg",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
 				"created_at": {
 					"name": "created_at",
 					"type": "timestamp with time zone",
@@ -1569,31 +1575,6 @@
 					"notNull": true,
 					"default": "'[]'::jsonb"
 				},
-				"oauth_client_info": {
-					"name": "oauth_client_info",
-					"type": "jsonb",
-					"primaryKey": false,
-					"notNull": false
-				},
-				"oauth_tokens": {
-					"name": "oauth_tokens",
-					"type": "jsonb",
-					"primaryKey": false,
-					"notNull": false
-				},
-				"oauth_config_generation": {
-					"name": "oauth_config_generation",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": true,
-					"default": 1
-				},
-				"oauth_pending": {
-					"name": "oauth_pending",
-					"type": "jsonb",
-					"primaryKey": false,
-					"notNull": false
-				},
 				"is_disabled": {
 					"name": "is_disabled",
 					"type": "boolean",
@@ -1682,7 +1663,7 @@
 				},
 				"mcp_server_auth_fields_check": {
 					"name": "mcp_server_auth_fields_check",
-					"value": "(\n\t\t\t\t(\n\t\t\t\t\t(\"mcp_server\".\"auth_mode\" IS NULL OR \"mcp_server\".\"auth_mode\" = 'none')\n\t\t\t\t\t\tAND \"mcp_server\".\"headers\" IS NULL\n\t\t\t\t) OR (\n\t\t\t\t\t\"mcp_server\".\"auth_mode\" IS NOT DISTINCT FROM 'headers' AND \"mcp_server\".\"headers\" IS NOT NULL\n\t\t\t\t) OR (\n\t\t\t\t\t\"mcp_server\".\"auth_mode\"::text IS NOT DISTINCT FROM 'oauth' AND \"mcp_server\".\"headers\" IS NULL\n\t\t\t\t)\n\t\t\t) AND (\n\t\t\t\t\"mcp_server\".\"auth_mode\"::text IS NOT DISTINCT FROM 'oauth'\n\t\t\t\tOR (\n\t\t\t\t\t\"mcp_server\".\"oauth_client_info\" IS NULL\n\t\t\t\t\tAND \"mcp_server\".\"oauth_tokens\" IS NULL\n\t\t\t\t\tAND \"mcp_server\".\"oauth_pending\" IS NULL\n\t\t\t\t)\n\t\t\t)"
+					"value": "(\n\t\t\t\t(\"mcp_server\".\"auth_mode\" IS NULL OR \"mcp_server\".\"auth_mode\" = 'none')\n\t\t\t\t\tAND \"mcp_server\".\"headers\" IS NULL\n\t\t\t) OR (\n\t\t\t\t\"mcp_server\".\"auth_mode\" IS NOT DISTINCT FROM 'headers' AND \"mcp_server\".\"headers\" IS NOT NULL\n\t\t\t)"
 				}
 			},
 			"isRLSEnabled": false
@@ -2356,7 +2337,7 @@
 		"public.mcp_auth_mode": {
 			"name": "mcp_auth_mode",
 			"schema": "public",
-			"values": ["none", "headers", "oauth"]
+			"values": ["none", "headers"]
 		},
 		"public.mcp_transport": {
 			"name": "mcp_transport",
