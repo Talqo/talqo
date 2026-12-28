@@ -193,6 +193,9 @@ describe("visitor theme toggle", () => {
 			container.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")?.click()
 		})
 		expect(container.querySelector("button[aria-label='Switch to dark theme']")).not.toBeNull()
+		expect(container.querySelector("button[aria-label='Switch to dark theme']")?.getAttribute("title")).toBe(
+			"Switch to dark theme",
+		)
 	})
 
 	test("is withheld when the operator disables it", () => {
