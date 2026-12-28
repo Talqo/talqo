@@ -329,7 +329,8 @@ describe("ConnectionCard", () => {
 		expect(document.querySelector("[role='alertdialog']")).toBeNull()
 	})
 
-	test("shows reconnect-required status, disables actions while connecting, and confirms the provider host", async () => {
+	test("shows reconnect-required status, disables actions while connecting, and redirects straight to the provider", async () => {
+		const assign = spyOn(window.location, "assign").mockImplementation(() => {})
 		const started = Promise.withResolvers<Response>()
 		spyOn(globalThis, "fetch").mockImplementation(
 			(async (_input: RequestInfo | URL, _init?: RequestInit) => started.promise) as typeof fetch,
@@ -347,11 +348,7 @@ describe("ConnectionCard", () => {
 
 		await act(async () => started.resolve(json({ authorizationUrl: "https://provider.example/authorize?state=x" })))
 		await settle()
-		const dialog = document.querySelector<HTMLElement>("[role='alertdialog']")
-		if (!dialog) throw new Error("continue confirmation not rendered")
-		expect(dialog.textContent).toContain(t("mcp.oauthContinueTitle"))
-		expect(dialog.textContent).toContain("provider.example")
-		await click(alertDialogButton(dialog, t("common.cancel")))
+		expect(assign).toHaveBeenCalledWith("https://provider.example/authorize?state=x")
 		expect(document.querySelector("[role='alertdialog']")).toBeNull()
 	})
 

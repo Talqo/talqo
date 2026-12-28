@@ -8,7 +8,7 @@ import {
 	type Root,
 	settle,
 } from "@/testing/component-harness"
-import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test"
 
 const { ConnectionDialog } = await import("./connection-dialog")
 const { getListMcpServersQueryKey } = await import("@/api/generated/mcp/mcp.ts")
@@ -299,8 +299,12 @@ describe("ConnectionDialog", () => {
 		expect(requests).toEqual([request, request, request])
 	})
 
-	test("creates an account-authorization connection with a single explanatory note and no headers", async () => {
-		responses = [json({ server: { ...SERVER, authMode: "oauth", headers: [], oauthStatus: "not_connected" } }, 201)]
+	test("creates an OAuth connection and continues straight to sign-in", async () => {
+		const assign = spyOn(window.location, "assign").mockImplementation(() => {})
+		responses = [
+			json({ server: { ...SERVER, authMode: "oauth", headers: [], oauthStatus: "not_connected" } }, 201),
+			json({ authorizationUrl: "https://provider.example/authorize?state=x" }),
+		]
 		await renderDialog()
 		await click(button(t("mcp.add")))
 		await type(element<HTMLInputElement>("#mcp-name"), "Inventory")
@@ -314,6 +318,7 @@ describe("ConnectionDialog", () => {
 		await click(element('form button[type="submit"]'))
 
 		expect(document.querySelector('[role="dialog"]')).toBeNull()
+		expect(assign).toHaveBeenCalledWith("https://provider.example/authorize?state=x")
 		expect(requests).toEqual([
 			{
 				url: "/api/agents/agent/mcp-servers",
@@ -323,6 +328,27 @@ describe("ConnectionDialog", () => {
 					server: { transport: "http", url: "https://inventory.test/mcp", authMode: "oauth" },
 				},
 			},
+			{ url: "/api/agents/agent/mcp-servers/srv/oauth/authorize", method: "POST", body: undefined },
+		])
+	})
+
+	test("keeps the dialog open when starting sign-in after saving an OAuth connection fails", async () => {
+		responses = [
+			json({ server: { ...SERVER, authMode: "oauth", headers: [], oauthStatus: "not_connected" } }, 201),
+			problem("mcp-oauth-failed", 500),
+		]
+		await renderDialog()
+		await click(button(t("mcp.add")))
+		await type(element<HTMLInputElement>("#mcp-name"), "Inventory")
+		await type(element<HTMLInputElement>("#mcp-url"), "https://inventory.test/mcp")
+		await chooseOption(element("#mcp-auth"), t("mcp.authOauth"))
+
+		await click(element('form button[type="submit"]'))
+
+		expect(element<HTMLElement>('[role="dialog"] [role="alert"]').textContent).toBe(t("mcp.oauthStartFailed"))
+		expect(requests.map(({ method, url }) => ({ method, url }))).toEqual([
+			{ method: "POST", url: "/api/agents/agent/mcp-servers" },
+			{ method: "POST", url: "/api/agents/agent/mcp-servers/srv/oauth/authorize" },
 		])
 	})
 

@@ -208,15 +208,6 @@ test("operator connects an account over OAuth, retries after denial, and disconn
 	try {
 		const agentId = agent.id
 		const name = `e2e_oauth_${Date.now()}`
-		const dialog = await openConnectionDialog(page, agentId)
-		await dialog.getByLabel(web("mcp.name")).fill(name)
-		await dialog.getByLabel(web("mcp.address")).fill(fixture.mcpUrl())
-		await dialog.getByRole("combobox", { name: web("mcp.authMethod") }).click()
-		await page.getByRole("option", { name: web("mcp.authOauth") }).click()
-		await dialog.getByRole("button", { name: web("mcp.add") }).click()
-		const card = page.getByTestId("mcp-server-card").filter({ hasText: name })
-		await expect(card.getByText(web("mcp.oauthNotConnected"))).toBeVisible()
-
 		// The harness only lets the browser visit the app origin, so it answers the
 		// authorization endpoint itself; discovery, registration, and tokens stay real.
 		const authorizePattern = new RegExp(`^${fixture.asOrigin().replaceAll(".", String.raw`\.`)}/authorize`)
@@ -230,18 +221,19 @@ test("operator connects an account over OAuth, retries after denial, and disconn
 			await route.fulfill({ status: 302, headers: { Location: target } })
 		})
 
+		// Saving continues straight to sign-in; denying lands back on the card, still not connected.
 		fixture.state.deny = true
-		await card.getByRole("button", { name: web("mcp.oauthConnectAccount") }).click()
-		const denyConfirm = page.getByRole("alertdialog")
-		await expect(denyConfirm.getByText(/127\.0\.0\.1/)).toBeVisible()
-		await denyConfirm.getByRole("button", { name: web("mcp.oauthContinue"), exact: true }).click()
+		const dialog = await openConnectionDialog(page, agentId)
+		await dialog.getByLabel(web("mcp.name")).fill(name)
+		await dialog.getByLabel(web("mcp.address")).fill(fixture.mcpUrl())
+		await dialog.getByRole("combobox", { name: web("mcp.authMethod") }).click()
+		await page.getByRole("option", { name: web("mcp.authOauth") }).click()
+		await dialog.getByRole("button", { name: web("mcp.add") }).click()
+		const card = page.getByTestId("mcp-server-card").filter({ hasText: name })
 		await expect(card.getByText(web("mcp.oauthNotConnected"))).toBeVisible()
 
 		fixture.state.deny = false
 		await card.getByRole("button", { name: web("mcp.oauthConnectAccount") }).click()
-		const confirm = page.getByRole("alertdialog")
-		await expect(confirm.getByText(/127\.0\.0\.1/)).toBeVisible()
-		await confirm.getByRole("button", { name: web("mcp.oauthContinue"), exact: true }).click()
 		await expect(card.getByText(web("mcp.oauthConnected"))).toBeVisible()
 		await expect(card.getByText(web("mcp.toolsAvailable", { toolCount: 1 }))).toBeVisible()
 

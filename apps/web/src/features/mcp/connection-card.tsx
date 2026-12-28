@@ -248,7 +248,6 @@ function RemoveConnection({ agentId, server }: { agentId: string; server: McpSer
 function OAuthAccountActions({ agentId, server }: { agentId: string; server: McpServer }) {
 	const { t } = useTranslation()
 	const queryClient = useQueryClient()
-	const [pendingRedirect, setPendingRedirect] = useState<string | null>(null)
 	const [disconnectOpen, setDisconnectOpen] = useState(false)
 	const start = useStartMcpOAuth()
 	const disconnect = useDisconnectMcpOAuth({
@@ -261,7 +260,7 @@ function OAuthAccountActions({ agentId, server }: { agentId: string; server: Mcp
 
 	async function connect(): Promise<void> {
 		const started = await start.mutateAsync({ agentId, serverId: server.id }).catch(() => undefined)
-		if (started) setPendingRedirect(started.data.authorizationUrl)
+		if (started) window.location.assign(started.data.authorizationUrl)
 	}
 
 	async function disconnectAccount(): Promise<void> {
@@ -294,20 +293,6 @@ function OAuthAccountActions({ agentId, server }: { agentId: string; server: Mcp
 					{getProblemMessage(start.error, t, t("mcp.oauthStartFailed"))}
 				</p>
 			)}
-			<ConfirmDialog
-				open={pendingRedirect !== null}
-				onOpenChange={(next) => !next && setPendingRedirect(null)}
-				title={t("mcp.oauthContinueTitle")}
-				description={t("mcp.oauthContinuePrompt", {
-					host: pendingRedirect ? new URL(pendingRedirect).host : "",
-				})}
-				cancelLabel={t("common.cancel")}
-				confirmLabel={t("mcp.oauthContinue")}
-				confirmVariant="default"
-				onConfirm={() => {
-					if (pendingRedirect) window.location.assign(pendingRedirect)
-				}}
-			/>
 			<ConfirmDialog
 				open={disconnectOpen}
 				onOpenChange={(next) => {
