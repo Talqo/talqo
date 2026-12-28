@@ -293,6 +293,9 @@ describe("ConnectionCard", () => {
 
 	test("hides OAuth account controls from readers", async () => {
 		await renderCard(server({ authMode: "oauth", oauthStatus: "not_connected" }), false)
+		expect(card().textContent).toContain(t("mcp.oauthNotConnected"))
+		expect(card().textContent).not.toContain(t("mcp.statusUnreachable"))
+		expect(host.querySelector("[role='alert']")).toBeNull()
 		expect(card().textContent).not.toContain(t("mcp.oauthConnectAccount"))
 
 		await renderCard(server({ authMode: "oauth", oauthStatus: "connected" }), false)
@@ -334,6 +337,8 @@ describe("ConnectionCard", () => {
 
 		await renderCard(server({ authMode: "oauth", oauthStatus: "reconnect_required" }), true)
 		expect(card().textContent).toContain(t("mcp.oauthReconnectRequired"))
+		expect(card().textContent).not.toContain(t("mcp.statusUnreachable"))
+		expect(host.querySelector("[role='alert']")).toBeNull()
 		expect(button(t("mcp.oauthReconnectAccount")).disabled).toBe(false)
 
 		await click(button(t("mcp.oauthReconnectAccount")))

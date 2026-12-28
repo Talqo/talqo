@@ -111,13 +111,16 @@ function ConnectionHeader({ server }: { server: McpServer }) {
 					<span className="block truncate font-mono" title={connectionSummary(server)}>
 						{connectionSummary(server)}
 					</span>
-					<span className="flex items-center gap-1.5">
-						<span
-							aria-hidden="true"
-							className={`size-2 shrink-0 rounded-full ${server.isWorking ? "bg-success" : "bg-destructive"}`}
-						/>
-						{server.isWorking ? t("mcp.statusConnected") : t("mcp.statusUnreachable")}
-					</span>
+					{/* An OAuth connection without an authorized account cannot be probed yet; its account line below is the status. */}
+					{server.authMode !== "oauth" || server.oauthStatus === "connected" ? (
+						<span className="flex items-center gap-1.5">
+							<span
+								aria-hidden="true"
+								className={`size-2 shrink-0 rounded-full ${server.isWorking ? "bg-success" : "bg-destructive"}`}
+							/>
+							{server.isWorking ? t("mcp.statusConnected") : t("mcp.statusUnreachable")}
+						</span>
+					) : null}
 					{server.authMode === "oauth" && (
 						<span className="flex items-center gap-1.5">
 							<span
@@ -146,6 +149,7 @@ function ConnectionHeader({ server }: { server: McpServer }) {
 function ConnectionHealthNotice({ server, deploymentBlocked }: { server: McpServer; deploymentBlocked: boolean }) {
 	const { t } = useTranslation()
 	if (deploymentBlocked) return <p className="text-muted-foreground text-xs">{t("mcp.stdioDisabled")}</p>
+	if (server.authMode === "oauth" && server.oauthStatus !== "connected") return null
 	if (server.isWorking) return null
 	return (
 		<p role="alert" className="text-destructive text-xs">
