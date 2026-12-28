@@ -90,7 +90,7 @@ function hasUsableName(siteTool: WebMcpTool): boolean {
 }
 
 function isSameOriginTool(siteTool: WebMcpTool, origin: string | undefined): boolean {
-	return origin === undefined || siteTool.origin === undefined || siteTool.origin === origin
+	return origin !== undefined && siteTool.origin !== undefined && siteTool.origin === origin
 }
 
 function isEligible(siteTool: WebMcpTool, origin: string | undefined): boolean {

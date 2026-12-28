@@ -148,10 +148,7 @@ export function createClientToolChannel(
 		webMcpModelNames.clear()
 	}
 	for (const definition of definitions) register(definition, definition.name === PAGE_TOOL_NAME)
-	for (const definition of webMcpDefinitions) {
-		const name = register(definition, true)
-		if (name) webMcpModelNames.add(name)
-	}
+	applyWebMcp(webMcpDefinitions)
 	return {
 		binding,
 		signal: controller.signal,

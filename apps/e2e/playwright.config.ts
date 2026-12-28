@@ -24,8 +24,9 @@ export default defineConfig({
 			name: "chromium",
 			use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--enable-features=WebMCPv2"] } },
 		},
-		{ name: "firefox", use: { ...devices["Desktop Firefox"] } },
-		{ name: "webkit", use: { ...devices["Desktop Safari"] } },
+		// WebMCP needs Chromium; the spec registers via document.modelContext, absent elsewhere.
+		{ name: "firefox", testIgnore: /webmcp\.spec\.ts/, use: { ...devices["Desktop Firefox"] } },
+		{ name: "webkit", testIgnore: /webmcp\.spec\.ts/, use: { ...devices["Desktop Safari"] } },
 	],
 	reporter: isCI ? [["line"], ["html", { open: "never" }]] : "list",
 	retries: isCI ? CI_RETRIES : 0,

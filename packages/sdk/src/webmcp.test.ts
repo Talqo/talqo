@@ -79,6 +79,7 @@ describe("WebMCP adapter", () => {
 			},
 			{ name: "debug_tool", annotations: { debugging: true }, origin: "http://localhost" },
 			{ name: "foreign", origin: "https://elsewhere.example" },
+			{ name: "originless", inputSchema: { type: "object", properties: { query: { type: "string" } } } },
 		])
 		install(fake.context)
 		const webMcp = createWebMcpTools()
