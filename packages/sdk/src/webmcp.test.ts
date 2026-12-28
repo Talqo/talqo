@@ -87,9 +87,13 @@ describe("WebMCP adapter", () => {
 			expect(webMcp.supported).toBe(true)
 			expect(webMcp.activate()).toBe(true)
 			const manifest = await webMcp.manifest()
-			expect(manifest).toHaveLength(2)
-			expect(manifest.map((definition) => definition.displayName)).toEqual(["search_products", "search_products"])
-			expect(new Set(manifest.map((definition) => definition.name)).size).toBe(2)
+			expect(manifest).toHaveLength(3)
+			expect(manifest.map((definition) => definition.displayName)).toEqual([
+				"search_products",
+				"search_products",
+				"originless",
+			])
+			expect(new Set(manifest.map((definition) => definition.name)).size).toBe(3)
 			expect(manifest[0]?.description).toContain("Search the catalog")
 			const first = manifest[0]
 			if (!first) throw new Error("Missing manifest entry")

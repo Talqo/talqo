@@ -90,7 +90,8 @@ function hasUsableName(siteTool: WebMcpTool): boolean {
 }
 
 function isSameOriginTool(siteTool: WebMcpTool, origin: string | undefined): boolean {
-	return origin !== undefined && siteTool.origin !== undefined && siteTool.origin === origin
+	// getTools() without fromOrigins only lists same-origin tools, and same-document registrations may omit origin.
+	return origin !== undefined && (siteTool.origin === undefined || siteTool.origin === origin)
 }
 
 function isEligible(siteTool: WebMcpTool, origin: string | undefined): boolean {
