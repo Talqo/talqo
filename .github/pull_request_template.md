@@ -10,7 +10,7 @@
 
 ## How to test
 
-<!-- Steps for a human reviewer to repeat + expected result. No CI commands. -->
+<!-- Steps for a human reviewer to repeat, zero added code, expected result. No CI commands. -->
 
 ## Demo
 
