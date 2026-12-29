@@ -222,6 +222,7 @@ describe("env accessors", () => {
 	it("exposes the validated process configuration through every getter", () => {
 		const loaded = parseEnv(process.env)
 
+		expect(Object.keys(loaded)).toContain("DATABASE_URL")
 		for (const key of Object.keys(loaded)) {
 			expect(runtimeEnv[key as keyof typeof loaded]).toEqual(loaded[key as keyof typeof loaded])
 		}

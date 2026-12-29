@@ -97,6 +97,9 @@
 		"css": false,
 		"cssDeep": false
 	},
+	"lowSignalTests": {
+		"categories": ["empty-test-body", "discarded-test-result", "unguarded-assertion-loop"]
+	},
 	"rules": {
 		"duplicate-export": "off",
 		"unused-dev-dependency": "error",
@@ -116,6 +119,11 @@
 		"unresolved-import": "error",
 		"unused-class-member": "error",
 		"unused-enum-member": "error",
-		"unused-file": "error"
+		"unused-file": "error",
+		"test-only-file": "error",
+		"unconsumed-workspace-export": "error",
+		"unused-package-import": "error",
+		"missing-package-target": "error",
+		"low-signal-test": "error"
 	}
 }
