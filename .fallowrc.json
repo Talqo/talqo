@@ -98,7 +98,7 @@
 		"cssDeep": false
 	},
 	"lowSignalTests": {
-		"categories": ["empty-test-body", "discarded-test-result", "unguarded-assertion-loop"]
+		"categories": ["empty-test-body", "discarded-test-result", "unguarded-assertion-loop", "duplicate-table-case"]
 	},
 	"rules": {
 		"duplicate-export": "off",
