@@ -77,7 +77,9 @@ async function expectSafeTail(instance: ReturnType<typeof customService>, assist
 	expect((await instance.getSession(CREDENTIAL_1)).messages.find((message) => message.id === assistantId)?.text).toBe(
 		"tiny",
 	)
-	expect((await sql`SELECT output_tokens FROM usage_record`)[0]?.output_tokens).toBe(1)
+	expect((await sql<Array<{ output_tokens: number }>>`SELECT output_tokens FROM usage_record`)[0]?.output_tokens).toBe(
+		1,
+	)
 }
 
 function service(outputs: Array<string> = ["answer"], policy: { dailyLimit?: number; concurrencyLimit?: number } = {}) {
@@ -253,7 +255,9 @@ describe("structured tool history", () => {
 			await tx`CREATE TEMP TABLE generation_attempt (id text) ON COMMIT DROP`
 			await tx`INSERT INTO message VALUES ('old', 'Original 😀'), ('empty', '')`
 			await tx.unsafe(migration)
-			expect(Array.from(await tx`SELECT id, parts FROM message ORDER BY id`)).toEqual([
+			expect(
+				Array.from(await tx<Array<{ id: string; parts: unknown }>>`SELECT id, parts FROM message ORDER BY id`),
+			).toEqual([
 				{ id: "empty", parts: [] },
 				{ id: "old", parts: [{ type: "text", text: "Original 😀" }] },
 			])
@@ -556,7 +560,13 @@ describe("conversation lifecycle", () => {
 		await sent.done
 		const session = await instance.getSession(CREDENTIAL_1)
 		expect(session.messages.find((message) => message.role === "assistant")?.text).toBe("partial text")
-		expect((await sql`SELECT provider, model, outcome, output_tokens FROM usage_record`)[0]).toMatchObject({
+		expect(
+			(
+				await sql<
+					Array<{ provider: string; model: string; outcome: string; output_tokens: number }>
+				>`SELECT provider, model, outcome, output_tokens FROM usage_record`
+			)[0],
+		).toMatchObject({
 			provider: "anthropic",
 			model: "actual-model",
 			outcome: "failed",
@@ -584,7 +594,9 @@ describe("conversation lifecycle", () => {
 		expect(JSON.stringify(events)).not.toContain("secret")
 		const assistant = (await instance.getSession(CREDENTIAL_1)).messages.find((message) => message.role === "assistant")
 		expect(assistant).toMatchObject({ outcome: "blocked", text: "safe" })
-		expect((await sql`SELECT outcome FROM usage_record`)[0]).toMatchObject({ outcome: "blocked" })
+		expect((await sql<Array<{ outcome: string }>>`SELECT outcome FROM usage_record`)[0]).toMatchObject({
+			outcome: "blocked",
+		})
 	})
 
 	it("fails the generation when a streamed output write is rejected", async () => {
@@ -616,7 +628,9 @@ describe("conversation lifecycle", () => {
 				(message) => message.role === "assistant",
 			)
 			expect(assistant).toMatchObject({ outcome: "failed", text: "" })
-			expect((await sql`SELECT outcome FROM usage_record`)[0]).toMatchObject({ outcome: "failed" })
+			expect((await sql<Array<{ outcome: string }>>`SELECT outcome FROM usage_record`)[0]).toMatchObject({
+				outcome: "failed",
+			})
 		} finally {
 			append.mockRestore()
 		}
@@ -638,9 +652,19 @@ describe("conversation lifecycle", () => {
 		})
 		await sent.done
 		expect(
-			(await sql`SELECT count(*)::int AS count FROM conversation_daily_counter WHERE day = '2000-01-01'`)[0]?.count,
+			(
+				await sql<
+					Array<{ count: number }>
+				>`SELECT count(*)::int AS count FROM conversation_daily_counter WHERE day = '2000-01-01'`
+			)[0]?.count,
 		).toBe(1)
-		expect((await sql`SELECT count FROM conversation_daily_counter WHERE network_hash = 'preserved'`)[0]?.count).toBe(1)
+		expect(
+			(
+				await sql<
+					Array<{ count: number }>
+				>`SELECT count FROM conversation_daily_counter WHERE network_hash = 'preserved'`
+			)[0]?.count,
+		).toBe(1)
 	})
 
 	it("creates a bearer-authenticated conversation and isolates history", async () => {
@@ -655,7 +679,13 @@ describe("conversation lifecycle", () => {
 		})
 		await accepted.done
 
-		expect((await sql`SELECT id, embed_access_version FROM conversation`)[0]).toMatchObject({
+		expect(
+			(
+				await sql<
+					Array<{ id: string; embed_access_version: number }>
+				>`SELECT id, embed_access_version FROM conversation`
+			)[0],
+		).toMatchObject({
 			id: CREDENTIAL_1,
 			embed_access_version: createdEmbed.accessVersion,
 		})
@@ -807,8 +837,12 @@ describe("conversation lifecycle", () => {
 				networkHash: "network-a",
 			}),
 		).rejects.toBeInstanceOf(EmbedDisabledError)
-		expect((await sql`SELECT count(*)::int AS count FROM generation_attempt`)[0]?.count).toBe(1)
-		expect((await sql`SELECT count(*)::int AS count FROM conversation_daily_counter`)[0]?.count).toBe(1)
+		expect((await sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM generation_attempt`)[0]?.count).toBe(
+			1,
+		)
+		expect(
+			(await sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM conversation_daily_counter`)[0]?.count,
+		).toBe(1)
 
 		await embed.enableEmbed(createdEmbed.id, await testAdminId())
 		const resumed = await instance.service.send({
@@ -844,7 +878,9 @@ describe("conversation lifecycle", () => {
 			).rejects.toMatchObject({ problemCode: "embed-disabled", status: 403 })
 			expect(search.mock.calls).toHaveLength(0)
 			expect(instance.prompts).toHaveLength(0)
-			const [counts] = await sql`
+			const [counts] = await sql<
+				Array<{ conversations: number; generation_attempts: number; messages: number; allowance: number }>
+			>`
 				SELECT
 					(SELECT count(*) FROM conversation)::int AS conversations,
 					(SELECT count(*) FROM generation_attempt)::int AS generation_attempts,
@@ -871,12 +907,18 @@ describe("conversation lifecycle", () => {
 		await embed.rotateEmbedToken(createdEmbed.id, await testAdminId())
 
 		await expect(instance.service.getSession(CREDENTIAL_1)).rejects.toBeInstanceOf(SessionUnauthorizedError)
-		expect((await sql`SELECT count(*)::int AS count FROM conversation`)[0]?.count).toBe(1)
-		expect((await sql`SELECT input_tokens, output_tokens FROM usage_record`)[0]).toMatchObject({
+		expect((await sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM conversation`)[0]?.count).toBe(1)
+		expect(
+			(
+				await sql<
+					Array<{ input_tokens: number; output_tokens: number }>
+				>`SELECT input_tokens, output_tokens FROM usage_record`
+			)[0],
+		).toMatchObject({
 			input_tokens: 8,
 			output_tokens: 2,
 		})
-		const [storedUsage] = await sql`
+		const [storedUsage] = await sql<Array<Record<string, unknown>>>`
 			SELECT generation_attempt_id, agent_id, conversation_id, provider, model, outcome, input_tokens, output_tokens
 			FROM usage_record
 		`
@@ -893,7 +935,13 @@ describe("conversation lifecycle", () => {
 		}
 		await expect(usage.recordUsage(usageRecord)).resolves.toBeUndefined()
 		await expect(usage.recordUsage({ ...usageRecord, inputTokens: 999, outputTokens: 999 })).rejects.toBeDefined()
-		expect((await sql`SELECT input_tokens, output_tokens FROM usage_record`)[0]).toMatchObject({
+		expect(
+			(
+				await sql<
+					Array<{ input_tokens: number; output_tokens: number }>
+				>`SELECT input_tokens, output_tokens FROM usage_record`
+			)[0],
+		).toMatchObject({
 			input_tokens: 8,
 			output_tokens: 2,
 		})
@@ -920,7 +968,7 @@ describe("conversation lifecycle", () => {
 				networkHash: "network-a",
 			}),
 		).rejects.toBeInstanceOf(DailyAllowanceExceededError)
-		expect((await sql`SELECT count(*)::int AS count FROM usage_record`)[0]?.count).toBe(1)
+		expect((await sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM usage_record`)[0]?.count).toBe(1)
 	})
 
 	it("shares concurrency reservations across service instances", async () => {
@@ -976,9 +1024,11 @@ describe("conversation lifecycle", () => {
 		await Promise.all(results.map((result) => result.done))
 
 		expect(results.filter((result) => result.duplicate)).toHaveLength(1)
-		expect((await sql`SELECT count(*)::int AS count FROM conversation`)[0]?.count).toBe(1)
-		expect((await sql`SELECT count(*)::int AS count FROM generation_attempt`)[0]?.count).toBe(1)
-		expect((await sql`SELECT count FROM conversation_daily_counter`)[0]?.count).toBe(1)
+		expect((await sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM conversation`)[0]?.count).toBe(1)
+		expect((await sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM generation_attempt`)[0]?.count).toBe(
+			1,
+		)
+		expect((await sql<Array<{ count: number }>>`SELECT count FROM conversation_daily_counter`)[0]?.count).toBe(1)
 	})
 
 	it("rejects concurrent first-send text conflicts without double charging", async () => {
@@ -1001,7 +1051,7 @@ describe("conversation lifecycle", () => {
 		const conflicted = results.find((result) => result.status === "rejected")
 		if (conflicted?.status !== "rejected") throw new Error("expected a rejected send")
 		expect(conflicted.reason as RequestConflictError).toBeInstanceOf(RequestConflictError)
-		expect((await sql`SELECT count FROM conversation_daily_counter`)[0]?.count).toBe(1)
+		expect((await sql<Array<{ count: number }>>`SELECT count FROM conversation_daily_counter`)[0]?.count).toBe(1)
 	})
 
 	it("observes cancellation requested through another service instance", async () => {
@@ -1104,10 +1154,12 @@ describe("conversation lifecycle", () => {
 		})
 		await sent.done
 		await embed.deleteEmbed(createdEmbed.id, await testAdminId())
-		expect((await sql`SELECT embed_id FROM conversation`)[0]?.embed_id).toBeNull()
+		expect((await sql<Array<{ embed_id: string | null }>>`SELECT embed_id FROM conversation`)[0]?.embed_id).toBeNull()
 
 		await agent.deleteAgent(createdAgent.id)
-		const remaining = await sql`
+		const remaining = await sql<
+			Array<{ conversations: number; generation_attempts: number; messages: number; usage_records: number }>
+		>`
 			SELECT
 				(SELECT count(*) FROM conversation)::int AS conversations,
 				(SELECT count(*) FROM generation_attempt)::int AS generation_attempts,
@@ -1170,7 +1222,7 @@ describe("conversation lifecycle", () => {
 			(await owner.getSession(CREDENTIAL_1)).messages.find((message) => message.id === sent.assistantMessage.id)
 				?.outcome,
 		).toBe("cancelled")
-		expect((await sql`SELECT count(*)::int AS count FROM conversation`)[0]?.count).toBe(1)
+		expect((await sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM conversation`)[0]?.count).toBe(1)
 	})
 
 	it("serializes concurrent sends for one session even when network keys differ", async () => {
@@ -1247,7 +1299,7 @@ describe("conversation lifecycle", () => {
 			networkHash: "network-a",
 		})
 		await started.promise
-		const [persistedAttempt] = await sql`
+		const [persistedAttempt] = await sql<Array<{ estimated_input_tokens: number }>>`
 			SELECT estimated_input_tokens FROM generation_attempt WHERE id = ${sent.generationId}
 		`
 		const estimatedInputTokens = Number(persistedAttempt?.estimated_input_tokens)
@@ -1262,8 +1314,11 @@ describe("conversation lifecycle", () => {
 		)
 		expect(assistantMessage).toMatchObject({ outcome: "interrupted", text: "" })
 		expect(
-			(await sql`SELECT count(*)::int AS count FROM usage_record WHERE generation_attempt_id = ${sent.generationId}`)[0]
-				?.count,
+			(
+				await sql<
+					Array<{ count: number }>
+				>`SELECT count(*)::int AS count FROM usage_record WHERE generation_attempt_id = ${sent.generationId}`
+			)[0]?.count,
 		).toBe(1)
 		const usageRows = (await sql`
 			SELECT ga.final_outcome, ga.usage_input_tokens, ga.usage_output_tokens,
@@ -1328,7 +1383,7 @@ describe("conversation lifecycle", () => {
 			networkHash: "network-a",
 		})
 		await started.promise
-		const [generationAttempt] = await sql`
+		const [generationAttempt] = await sql<Array<{ lease_token: string; conversation_id: string }>>`
 			SELECT lease_token, conversation_id FROM generation_attempt WHERE id = ${sent.generationId}
 		`
 		const leaseToken = String(generationAttempt?.lease_token)
@@ -1347,7 +1402,7 @@ describe("conversation lifecycle", () => {
 		await repository.recoverExpiredGenerationAttempts()
 		expect(
 			(
-				await sql`
+				await sql<Array<{ status: string; lease_uses_db_time: boolean; update_uses_db_time: boolean }>>`
 					SELECT status,
 						lease_expires_at BETWEEN now() + interval '10 seconds' AND now() + interval '20 seconds' AS lease_uses_db_time,
 						updated_at BETWEEN now() - interval '5 seconds' AND now() + interval '1 second' AS update_uses_db_time
@@ -1498,7 +1553,9 @@ describe("conversation lifecycle", () => {
 			networkHash: "network-a",
 		})
 		await started.promise
-		const [generationAttempt] = await sql`SELECT lease_token FROM generation_attempt WHERE id = ${sent.generationId}`
+		const [generationAttempt] = await sql<
+			Array<{ lease_token: string }>
+		>`SELECT lease_token FROM generation_attempt WHERE id = ${sent.generationId}`
 		const leaseToken = String(generationAttempt?.lease_token)
 		await sql`
 			UPDATE generation_attempt
@@ -1558,9 +1615,11 @@ describe("conversation lifecycle", () => {
 			text: "replacement",
 			networkHash: "network-a",
 		})
-		expect((await sql`SELECT status FROM generation_attempt WHERE id = ${expired.generationId}`)[0]?.status).toBe(
-			"interrupted",
-		)
+		expect(
+			(
+				await sql<Array<{ status: string }>>`SELECT status FROM generation_attempt WHERE id = ${expired.generationId}`
+			)[0]?.status,
+		).toBe("interrupted")
 		gate.resolve()
 		await Promise.all([expired.done, replacement.done])
 	})
@@ -1647,9 +1706,10 @@ describe("conversation lifecycle", () => {
 			},
 		)
 		await observed.promise
-		expect((await sql`SELECT parts FROM message WHERE id = ${sent.assistantMessage.id}`)[0]?.parts).toEqual([
-			{ type: "text", text: "hello" },
-		])
+		expect(
+			(await sql<Array<{ parts: unknown }>>`SELECT parts FROM message WHERE id = ${sent.assistantMessage.id}`)[0]
+				?.parts,
+		).toEqual([{ type: "text", text: "hello" }])
 		await instance.cancel(CREDENTIAL_1, sent.generationId)
 		await sent.done
 	})
@@ -1679,7 +1739,7 @@ describe("conversation lifecycle", () => {
 
 	it("rejects unusable provider configuration before acceptance without charging or creating data", async () => {
 		const { createdEmbed } = await fixture()
-		const selections = await sql`SELECT * FROM ai_provider_selections`
+		const selections = await sql<Array<Record<string, unknown>>>`SELECT * FROM ai_provider_selections`
 		try {
 			await sql`DELETE FROM ai_provider_selections`
 
@@ -1692,7 +1752,9 @@ describe("conversation lifecycle", () => {
 					networkHash: "network-a",
 				}),
 			).rejects.toBeInstanceOf(ProviderUnavailableError)
-			const [counts] = await sql`
+			const [counts] = await sql<
+				Array<{ conversations: number; generation_attempts: number; allowance: number; usage_records: number }>
+			>`
 			SELECT
 				(SELECT count(*) FROM conversation)::int AS conversations,
 				(SELECT count(*) FROM generation_attempt)::int AS generation_attempts,
@@ -1721,20 +1783,34 @@ describe("conversation lifecycle", () => {
 
 		await service().service.getSession(CREDENTIAL_1)
 
-		expect((await sql`SELECT outcome, input_tokens, output_tokens FROM usage_record`)[0]).toMatchObject({
+		expect(
+			(
+				await sql<
+					Array<{ outcome: string; input_tokens: number; output_tokens: number }>
+				>`SELECT outcome, input_tokens, output_tokens FROM usage_record`
+			)[0],
+		).toMatchObject({
 			outcome: "completed",
 			input_tokens: 8,
 			output_tokens: 2,
 		})
-		expect((await sql`SELECT usage_recorded_at IS NOT NULL AS recorded FROM generation_attempt`)[0]?.recorded).toBe(
-			true,
-		)
+		expect(
+			(
+				await sql<
+					Array<{ recorded: boolean }>
+				>`SELECT usage_recorded_at IS NOT NULL AS recorded FROM generation_attempt`
+			)[0]?.recorded,
+		).toBe(true)
 		await sql`UPDATE generation_attempt SET usage_recorded_at = NULL WHERE id = ${sent.generationId}`
 		await service().service.getSession(CREDENTIAL_1)
-		expect((await sql`SELECT count(*)::int AS count FROM usage_record`)[0]?.count).toBe(1)
-		expect((await sql`SELECT usage_recorded_at IS NOT NULL AS recorded FROM generation_attempt`)[0]?.recorded).toBe(
-			true,
-		)
+		expect((await sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM usage_record`)[0]?.count).toBe(1)
+		expect(
+			(
+				await sql<
+					Array<{ recorded: boolean }>
+				>`SELECT usage_recorded_at IS NOT NULL AS recorded FROM generation_attempt`
+			)[0]?.recorded,
+		).toBe(true)
 	})
 
 	it("tolerates agent deletion while recording finalized usage without recreating deleted data", async () => {
@@ -1761,9 +1837,11 @@ describe("conversation lifecycle", () => {
 			await sent.done
 
 			expect(events.at(-1)).toMatchObject({ type: "terminal", outcome: "completed" })
-			expect((await sql`SELECT count(*)::int AS count FROM usage_record`)[0]?.count).toBe(0)
-			expect((await sql`SELECT count(*)::int AS count FROM generation_attempt`)[0]?.count).toBe(0)
-			expect((await sql`SELECT count(*)::int AS count FROM conversation`)[0]?.count).toBe(0)
+			expect((await sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM usage_record`)[0]?.count).toBe(0)
+			expect(
+				(await sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM generation_attempt`)[0]?.count,
+			).toBe(0)
+			expect((await sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM conversation`)[0]?.count).toBe(0)
 		} finally {
 			recordUsage.mockRestore()
 		}
@@ -1793,17 +1871,24 @@ describe("conversation lifecycle", () => {
 				outcome: "failed",
 				error: { code: "provider-error" },
 			})
-			expect((await sql`SELECT usage_recorded_at IS NULL AS pending FROM generation_attempt`)[0]?.pending).toBe(true)
+			expect(
+				(await sql<Array<{ pending: boolean }>>`SELECT usage_recorded_at IS NULL AS pending FROM generation_attempt`)[0]
+					?.pending,
+			).toBe(true)
 			expect(logged).toHaveBeenCalledWith("conversation.finalization.failed", expect.anything())
 		} finally {
 			recordUsage.mockRestore()
 			logged.mockRestore()
 		}
 		await service().service.getSession(CREDENTIAL_1)
-		expect((await sql`SELECT count(*)::int AS count FROM usage_record`)[0]?.count).toBe(1)
-		expect((await sql`SELECT usage_recorded_at IS NOT NULL AS recorded FROM generation_attempt`)[0]?.recorded).toBe(
-			true,
-		)
+		expect((await sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM usage_record`)[0]?.count).toBe(1)
+		expect(
+			(
+				await sql<
+					Array<{ recorded: boolean }>
+				>`SELECT usage_recorded_at IS NOT NULL AS recorded FROM generation_attempt`
+			)[0]?.recorded,
+		).toBe(true)
 	})
 
 	it("reloads full completed history when a turn completes after the optimistic snapshot", async () => {
@@ -1862,7 +1947,7 @@ describe("conversation lifecycle", () => {
 			{ role: "assistant", content: [{ type: "text", text: "raced" }] },
 			{ role: "user", content: "after race" },
 		])
-		expect((await sql`SELECT count FROM conversation_daily_counter`)[0]?.count).toBe(3)
+		expect((await sql<Array<{ count: number }>>`SELECT count FROM conversation_daily_counter`)[0]?.count).toBe(3)
 	})
 
 	it("rejects an over-long conversation without consuming allowance and keeps it readable", async () => {
@@ -2009,7 +2094,7 @@ describe("chat retrieval", () => {
 			await sent.done
 			expect(instance.prompts).toEqual([])
 			expect((await instance.service.getSession(CREDENTIAL_1)).messages.at(-1)?.outcome).toBe("cancelled")
-			expect((await sql`SELECT count(*)::int AS count FROM usage_record`)[0]?.count).toBe(0)
+			expect((await sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM usage_record`)[0]?.count).toBe(0)
 		} finally {
 			search.mockRestore()
 		}
@@ -2030,8 +2115,14 @@ describe("chat retrieval", () => {
 			await sent.done
 			expect(instance.prompts).toEqual([])
 			expect((await instance.service.getSession(CREDENTIAL_1)).messages.at(-1)?.outcome).toBe("failed")
-			expect((await sql`SELECT count(*)::int AS count FROM usage_record`)[0]?.count).toBe(0)
-			expect((await sql`SELECT status, provider_invoked FROM generation_attempt`)[0]).toMatchObject({
+			expect((await sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM usage_record`)[0]?.count).toBe(0)
+			expect(
+				(
+					await sql<
+						Array<{ status: string; provider_invoked: boolean }>
+					>`SELECT status, provider_invoked FROM generation_attempt`
+				)[0],
+			).toMatchObject({
 				status: "failed",
 				provider_invoked: false,
 			})

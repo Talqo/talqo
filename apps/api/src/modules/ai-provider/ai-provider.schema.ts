@@ -1,7 +1,8 @@
 import type { CredentialEnvelope } from "@/lib/credential-vault.ts"
 
+import { jsonb } from "@/db/jsonb.ts"
 import { sql } from "drizzle-orm"
-import { check, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core"
+import { check, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core"
 
 import type { AiProviderId, AuthMode } from "./ai-provider.registry.ts"
 

@@ -720,17 +720,18 @@ describe("admin grant", () => {
 			})
 			.catch((error: unknown) => error)
 
-		expect(refused).toMatchObject({ cause: { code: CHECK_VIOLATION, constraint_name: "permission_grant_admin_only" } })
+		expect(refused).toMatchObject({ cause: { errno: CHECK_VIOLATION, constraint: "permission_grant_admin_only" } })
 	})
 
 	it("refuses admin in a role at the database level, not just in the API", async () => {
 		const role = await createRole([])
 
-		const refused = await sql`INSERT INTO role_permission (role_id, permission) VALUES (${role.id}, 'admin')`.catch(
-			(error: unknown) => error,
-		)
+		const refused =
+			await sql<unknown>`INSERT INTO role_permission (role_id, permission) VALUES (${role.id}, 'admin')`.catch(
+				(error: unknown) => error,
+			)
 
-		expect(refused).toMatchObject({ code: CHECK_VIOLATION, constraint_name: "role_permission_not_admin" })
+		expect(refused).toMatchObject({ errno: CHECK_VIOLATION, constraint: "role_permission_not_admin" })
 	})
 
 	it("no longer offers the direct grant routes", async () => {
@@ -1441,11 +1442,7 @@ describe("list users", () => {
 		const adminId = await testAdminId()
 		const members = await Promise.all(Array.from({ length: 12 }, () => createMember()))
 		await service.listUsersWithAccess(adminId)
-		const previousDebug = sql.options.debug
-		let queries = 0
-		sql.options.debug = (_connection, query) => {
-			if (/\bselect\b/i.test(query)) queries += 1
-		}
+		const queries = spyOn(sql, "unsafe")
 		try {
 			const users = await service.listUsersWithAccess(adminId)
 			for (const member of members) {
@@ -1458,10 +1455,11 @@ describe("list users", () => {
 					roles: [],
 				})
 			}
-			expect(queries).toBeGreaterThan(0)
-			expect(queries).toBeLessThanOrEqual(4)
+			const selects = queries.mock.calls.filter(([query]) => /\bselect\b/i.test(query))
+			expect(selects.length).toBeGreaterThan(0)
+			expect(selects.length).toBeLessThanOrEqual(4)
 		} finally {
-			sql.options.debug = previousDebug
+			queries.mockRestore()
 		}
 	})
 

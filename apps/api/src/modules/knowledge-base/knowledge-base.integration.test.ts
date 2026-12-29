@@ -226,7 +226,9 @@ describe("knowledge embeddings", () => {
 			expect(await repository.statuses(owner.id)).toEqual(new Map())
 			expect(
 				(
-					await sql`SELECT c.file_id FROM agent_file_chunk c JOIN agent_file f ON f.id = c.file_id
+					await sql<
+						Array<{ file_id: string }>
+					>`SELECT c.file_id FROM agent_file_chunk c JOIN agent_file f ON f.id = c.file_id
 				WHERE f.agent_id = ${owner.id}`
 				).length,
 			).toBe(0)
@@ -577,7 +579,7 @@ describe("agent knowledge files", () => {
 		expect(removed.status).toBe(204)
 		const after = await app.request(`/api/agents/${agentId}/files`, { headers: { Cookie: cookie } })
 		expect(((await after.json()) as { files: Array<unknown> }).files).toEqual([])
-		expect((await sql`SELECT id FROM agent_file WHERE agent_id = ${agentId}`).length).toBe(0)
+		expect((await sql<Array<{ id: string }>>`SELECT id FROM agent_file WHERE agent_id = ${agentId}`).length).toBe(0)
 	})
 
 	it("deletes a file whose disk entry is missing and removes its row and chunks", async () => {
@@ -595,10 +597,12 @@ describe("agent knowledge files", () => {
 		})
 
 		expect(removed.status).toBe(204)
-		expect((await sql`SELECT id FROM agent_file WHERE agent_id = ${agentId}`).length).toBe(0)
+		expect((await sql<Array<{ id: string }>>`SELECT id FROM agent_file WHERE agent_id = ${agentId}`).length).toBe(0)
 		expect(
 			(
-				await sql`SELECT c.file_id FROM agent_file_chunk c JOIN agent_file f ON f.id = c.file_id
+				await sql<
+					Array<{ file_id: string }>
+				>`SELECT c.file_id FROM agent_file_chunk c JOIN agent_file f ON f.id = c.file_id
 					WHERE f.agent_id = ${agentId}`
 			).length,
 		).toBe(0)
@@ -668,7 +672,7 @@ describe("agent knowledge files", () => {
 
 		await expect(
 			uploadFile(missingAgentId, "guide.md", new TextEncoder().encode("content").buffer),
-		).rejects.toMatchObject({ code: "23503" })
+		).rejects.toMatchObject({ errno: "23503" })
 		await expect(stat(join(UPLOAD_ROOT, missingAgentId, "guide.md"))).rejects.toMatchObject({ code: "ENOENT" })
 	})
 
@@ -898,7 +902,10 @@ describe("agent knowledge websites", () => {
 
 		expect((await websiteOperation(cookie, agentId, website.id, "DELETE")).status).toBe(204)
 		expect(await repository.findWebsite(agentId, website.id)).toBeUndefined()
-		expect((await sql`SELECT file_id FROM agent_file_chunk WHERE file_id = ${website.id}`).length).toBe(0)
+		expect(
+			(await sql<Array<{ file_id: string }>>`SELECT file_id FROM agent_file_chunk WHERE file_id = ${website.id}`)
+				.length,
+		).toBe(0)
 	})
 
 	it("keeps website rows during disk reconciliation while removing missing files", async () => {
@@ -914,7 +921,10 @@ describe("agent knowledge websites", () => {
 				{ id: website.id, name: "https://example.com/guide/" },
 			])
 			expect(await repository.statuses(owner.id)).toEqual(new Map())
-			expect((await sql`SELECT id FROM agent_file WHERE agent_id = ${owner.id} AND kind = 'file'`).length).toBe(0)
+			expect(
+				(await sql<Array<{ id: string }>>`SELECT id FROM agent_file WHERE agent_id = ${owner.id} AND kind = 'file'`)
+					.length,
+			).toBe(0)
 		} finally {
 			await agent.deleteAgent(owner.id)
 		}
@@ -957,7 +967,10 @@ describe("agent knowledge websites", () => {
 
 			await deleteWebsiteSource({ id: await testAdminId() }, owner.id, website.id)
 			expect(await searchKnowledge(owner.id, "question")).toEqual([])
-			expect((await sql`SELECT file_id FROM agent_file_chunk WHERE file_id = ${website.id}`).length).toBe(0)
+			expect(
+				(await sql<Array<{ file_id: string }>>`SELECT file_id FROM agent_file_chunk WHERE file_id = ${website.id}`)
+					.length,
+			).toBe(0)
 		} finally {
 			prepare.mockRestore()
 			await agent.deleteAgent(owner.id)

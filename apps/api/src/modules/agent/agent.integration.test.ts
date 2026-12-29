@@ -120,12 +120,16 @@ describe("agent CRUD", () => {
 		})
 		const { agent } = (await created.json()) as AgentPayload
 
-		const before = await sql`SELECT count(*)::int AS count FROM blacklist_word WHERE agent_id = ${agent.id}`
+		const before = await sql<
+			Array<{ count: number }>
+		>`SELECT count(*)::int AS count FROM blacklist_word WHERE agent_id = ${agent.id}`
 		expect(before[0]?.count).toBe(2)
 
 		await app.request(`/api/agents/${agent.id}`, { method: "DELETE", headers: { Cookie: cookie } })
 
-		const after = await sql`SELECT count(*)::int AS count FROM blacklist_word WHERE agent_id = ${agent.id}`
+		const after = await sql<
+			Array<{ count: number }>
+		>`SELECT count(*)::int AS count FROM blacklist_word WHERE agent_id = ${agent.id}`
 		expect(after[0]?.count).toBe(0)
 	})
 
@@ -162,9 +166,9 @@ describe("agent CRUD", () => {
 		})
 		expect(duplicate.status).toBe(409)
 
-		const agentCount = await sql`SELECT count(*)::int AS count FROM agent`
+		const agentCount = await sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM agent`
 		expect(agentCount[0]?.count).toBe(1)
-		const wordCount = await sql`SELECT count(*)::int AS count FROM blacklist_word`
+		const wordCount = await sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM blacklist_word`
 		expect(wordCount[0]?.count).toBe(1)
 
 		const listed = await app.request("/api/agents", { headers: { Cookie: cookie } })

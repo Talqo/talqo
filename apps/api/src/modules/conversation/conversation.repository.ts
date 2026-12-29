@@ -1,4 +1,4 @@
-import { db } from "@/db/client.ts"
+import { db, sql as client } from "@/db/client.ts"
 import { embed } from "@/modules/embed/embed.schema.ts"
 import {
 	and,
@@ -450,7 +450,7 @@ export async function putPart(
 	return writeParts(
 		generationAttemptId,
 		leaseToken,
-		sql`jsonb_set(${message.parts}, ARRAY[${index}::text], ${JSON.stringify(part)}::jsonb)`,
+		sql`jsonb_set(${message.parts}, ARRAY[${index}::text], ${client.json(part)}::jsonb)`,
 	)
 }
 

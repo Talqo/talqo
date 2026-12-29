@@ -79,7 +79,7 @@ export function withAccessLock<T>(change: () => Promise<T>): Promise<T> {
 				await connection`SELECT pg_advisory_unlock(hashtextextended('talqo:access-management', 0))`
 			}
 		} finally {
-			connection.release()
+			await connection.release()
 		}
 	})
 	accessChanges = pending.then(

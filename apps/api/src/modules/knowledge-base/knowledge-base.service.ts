@@ -1,4 +1,4 @@
-import type { ReservedSql } from "postgres"
+import type { ReservedSQL } from "bun"
 
 import { env } from "@/config/env.ts"
 import { ApiError, PROBLEM_CODES } from "@/http/problem.ts"
@@ -494,7 +494,7 @@ async function convert(job: repository.Job): Promise<Array<string>> {
 	}
 }
 
-type WorkerConnection = ReservedSql
+type WorkerConnection = ReservedSQL
 type EmbeddingOperation = Awaited<ReturnType<typeof aiProvider.prepareEmbeddingOperation>>
 type IngestionDependencies = Parameters<typeof processPendingSources<repository.Job>>[0]
 
@@ -604,6 +604,6 @@ export async function runIngestion(): Promise<void> {
 	try {
 		await runWorker(connection)
 	} finally {
-		connection.release()
+		await connection.release()
 	}
 }

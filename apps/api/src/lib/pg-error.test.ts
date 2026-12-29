@@ -1,3 +1,4 @@
+import { SQL } from "bun"
 import { describe, expect, it } from "bun:test"
 
 import {
@@ -11,11 +12,13 @@ import {
 
 /** drizzle-orm surfaces the Postgres code on `.cause`. */
 function wrapped(code: string): Error {
-	return new Error("Failed query", { cause: Object.assign(new Error("driver"), { code }) })
+	return new Error("Failed query", {
+		cause: new SQL.PostgresError("driver", { code: "ERR_POSTGRES_SERVER_ERROR", errno: code }),
+	})
 }
 
 function nested(depth: number, code: string): Error {
-	let error: Error = Object.assign(new Error("driver"), { code })
+	let error: Error = new SQL.PostgresError("driver", { code: "ERR_POSTGRES_SERVER_ERROR", errno: code })
 	for (let remaining = depth; remaining > 0; remaining -= 1) error = new Error("wrapper", { cause: error })
 	return error
 }
@@ -48,6 +51,9 @@ describe("pg error predicates", () => {
 		expect(isRestrictViolation("not an error")).toBe(false)
 		expect(isRestrictViolation(null)).toBe(false)
 		expect(isRestrictViolation(new Error("plain"))).toBe(false)
+		expect(
+			isRestrictViolation(new SQL.PostgresError("connection closed", { code: "ERR_POSTGRES_CONNECTION_CLOSED" })),
+		).toBe(false)
 	})
 
 	it("recognizes a deadlock abort", () => {

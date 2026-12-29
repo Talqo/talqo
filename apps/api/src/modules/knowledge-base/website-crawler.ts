@@ -1,5 +1,4 @@
 import { HTTP_STATUS } from "@/http/status.ts"
-import { XMLParser, XMLValidator } from "fast-xml-parser"
 import { Parser } from "htmlparser2"
 import ipaddr from "ipaddr.js"
 import { lookup } from "node:dns"
@@ -541,49 +540,38 @@ async function loadRobots(origin: string, context: Omit<CrawlContext, "robots">)
 
 type SitemapDocument = { kind: "index" | "pages"; locations: Array<string> }
 
-function normalizeLocation(location: unknown): string {
-	if (typeof location !== "string" && typeof location !== "number") unreachable()
-	return String(location).trim()
+function xmlChildren(node: Bun.XML.Node, name: string): Array<Bun.XML.Node> {
+	return node.children.filter(
+		(child): child is Bun.XML.Node =>
+			typeof child === "object" && "name" in child && child.name.split(":").pop() === name,
+	)
 }
 
-function sitemapLocation(entry: unknown): string {
-	if (typeof entry !== "object" || entry === null || !("loc" in entry)) unreachable()
-	return normalizeLocation((entry as { loc?: unknown }).loc)
+function sitemapLocation(entry: Bun.XML.Node): string {
+	const locations = xmlChildren(entry, "loc")
+	const location = locations[0]
+	if (locations.length !== 1 || !location) unreachable()
+	if (location.children.some((child) => typeof child === "object" && "name" in child)) unreachable()
+	return location.children.filter((child) => typeof child === "string").join("")
 }
 
-function sitemapLocations(value: unknown): Array<string> {
-	if (value === undefined || value === "") return []
-	return (Array.isArray(value) ? value : [value]).map(sitemapLocation)
-}
-
-function rootEntries(root: unknown, key: string): unknown {
-	if (typeof root !== "object" || root === null) return undefined
-	return (root as Record<string, unknown>)[key]
-}
-
-function sitemapRoot(document: Record<string, unknown>): SitemapDocument {
-	if ("urlset" in document) return { kind: "pages", locations: sitemapLocations(rootEntries(document.urlset, "url")) }
-	if ("sitemapindex" in document) {
-		return { kind: "index", locations: sitemapLocations(rootEntries(document.sitemapindex, "sitemap")) }
-	}
-	return unreachable()
-}
-
-function parseXmlDocument(xml: string): Record<string, unknown> {
-	let parsed: unknown
+function parseXmlDocument(xml: string): Bun.XML.Node {
 	try {
-		parsed = new XMLParser({ ignoreAttributes: true, removeNSPrefix: true }).parse(xml)
+		return Bun.XML.parse(xml, { compact: false })
 	} catch {
 		return unreachable()
 	}
-	if (typeof parsed !== "object" || parsed === null) unreachable()
-	return parsed as Record<string, unknown>
 }
 
 function parseSitemap(bytes: Uint8Array): SitemapDocument {
 	const xml = new TextDecoder().decode(bytes)
-	if (/<!DOCTYPE|<!ENTITY/i.test(xml) || XMLValidator.validate(xml) !== true) unreachable()
-	return sitemapRoot(parseXmlDocument(xml))
+	if (/<!DOCTYPE|<!ENTITY/i.test(xml)) unreachable()
+	const document = parseXmlDocument(xml)
+	const name = document.name.split(":").pop()
+	if (name === "urlset") return { kind: "pages", locations: xmlChildren(document, "url").map(sitemapLocation) }
+	if (name === "sitemapindex")
+		return { kind: "index", locations: xmlChildren(document, "sitemap").map(sitemapLocation) }
+	return unreachable()
 }
 
 function sameOrigin(url: URL, start: URL): boolean {

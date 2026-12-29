@@ -1,19 +1,9 @@
 import type { CredentialSecretMap } from "@/lib/credential-vault.ts"
 
+import { jsonb } from "@/db/jsonb.ts"
 import { agent } from "@/modules/agent/agent.schema.ts"
 import { sql } from "drizzle-orm"
-import {
-	boolean,
-	check,
-	index,
-	integer,
-	jsonb,
-	pgEnum,
-	pgTable,
-	text,
-	timestamp,
-	uniqueIndex,
-} from "drizzle-orm/pg-core"
+import { boolean, check, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core"
 
 import type { McpToolSnapshot } from "./mcp.types.ts"
 

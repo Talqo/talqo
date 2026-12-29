@@ -1,6 +1,6 @@
 import { env } from "@/config/env.ts"
-import { drizzle } from "drizzle-orm/postgres-js"
-import postgres from "postgres"
+import { SQL } from "bun"
+import { drizzle } from "drizzle-orm/bun-sql"
 
-export const sql = postgres(env.DATABASE_URL)
+export const sql = new SQL(env.DATABASE_URL)
 export const db = drizzle({ client: sql })

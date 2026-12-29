@@ -1,4 +1,4 @@
-import { migrate } from "drizzle-orm/postgres-js/migrator"
+import { migrate } from "drizzle-orm/bun-sql/migrator"
 import { existsSync } from "node:fs"
 
 import { db, sql } from "./client.ts"
