@@ -1,14 +1,35 @@
 import type { CancelChatGenerationBody, GetChatSession200 } from "./generated/models"
-import type { ChatError, ChatTransport } from "./types.ts"
+import type { ChatError, ChatTransport, TransportContext } from "./types.ts"
 
 import { GetChatSession200 as sessionSchema } from "./generated/models/getChatSession200.zod.ts"
 import { isChatErrorCode } from "./types.ts"
 
 type FetchImplementation = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
+type SessionContext = TransportContext & { credential: string }
+
+/** API paths a transport reaches. Custom paths name the session themselves, so no bearer credential is sent. */
+export type ChatEndpoints = {
+	socket(input: TransportContext): string
+	session(input: SessionContext): string
+	cancel(input: SessionContext): string
+}
+
 export type ChatHttpOptions = {
+	endpoints?: ChatEndpoints
 	fetch?: FetchImplementation
 	now?: () => Date
+}
+
+export function requireEmbedToken(input: { embedToken?: string }): string {
+	if (input.embedToken === undefined) throw new Error("This chat route requires an embed token")
+	return input.embedToken
+}
+
+export const EMBED_ENDPOINTS: ChatEndpoints = {
+	socket: (input) => `/api/chat/${encodeURIComponent(requireEmbedToken(input))}/socket`,
+	session: () => "/api/chat/session",
+	cancel: () => "/api/chat/cancel",
 }
 
 export class ChatTransportError extends Error {
@@ -112,10 +133,13 @@ export function createChatHttpClient(
 ): Pick<ChatTransport, "loadConfiguration" | "loadSession" | "cancelResponse"> {
 	const fetchImplementation = options.fetch ?? globalThis.fetch
 	const now = options.now ?? (() => new Date())
+	const endpoints = options.endpoints ?? EMBED_ENDPOINTS
+	const authorization = (credential: string): Record<string, string> =>
+		options.endpoints ? {} : { Authorization: `Bearer ${credential}` }
 	return {
 		async loadConfiguration(input) {
 			const response = await fetchImplementation(
-				endpoint(input.apiUrl, `/api/embed-config/${encodeURIComponent(input.embedToken)}`),
+				endpoint(input.apiUrl, `/api/embed-config/${encodeURIComponent(requireEmbedToken(input))}`),
 				{ method: "GET", signal: input.signal, headers: JSON_HEADERS },
 			)
 			await requireSuccess(response, input.signal, now)
@@ -129,10 +153,10 @@ export function createChatHttpClient(
 			}
 		},
 		async loadSession(input) {
-			const response = await fetchImplementation(endpoint(input.apiUrl, "/api/chat/session"), {
+			const response = await fetchImplementation(endpoint(input.apiUrl, endpoints.session(input)), {
 				method: "GET",
 				signal: input.signal,
-				headers: { ...JSON_HEADERS, Authorization: `Bearer ${input.credential}` },
+				headers: { ...JSON_HEADERS, ...authorization(input.credential) },
 			})
 			await requireSuccess(response, input.signal, now)
 			const value = await readJson(response, input.signal)
@@ -144,10 +168,10 @@ export function createChatHttpClient(
 			const body = (
 				input.generationId === undefined ? {} : { generationId: input.generationId }
 			) satisfies CancelChatGenerationBody
-			const response = await fetchImplementation(endpoint(input.apiUrl, "/api/chat/cancel"), {
+			const response = await fetchImplementation(endpoint(input.apiUrl, endpoints.cancel(input)), {
 				method: "POST",
 				signal: input.signal,
-				headers: { ...JSON_POST_HEADERS, Authorization: `Bearer ${input.credential}` },
+				headers: { ...JSON_POST_HEADERS, ...authorization(input.credential) },
 				body: JSON.stringify(body),
 			})
 			await requireSuccess(response, input.signal, now)

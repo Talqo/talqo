@@ -18,10 +18,11 @@ import { launcherText } from "./lib/launcher-text"
 import "./launcher.css"
 
 export type MountTarget = string | HTMLElement
+type EmbedChatOptions = Extract<ChatClientOptions, { embedToken: string }>
 type ChatClientFactory = (
-	options: Pick<ChatClientOptions, "apiUrl" | "embedToken" | "getSiteContext" | "tools" | "pageControl">,
+	options: Pick<EmbedChatOptions, "apiUrl" | "embedToken" | "getSiteContext" | "tools" | "pageControl">,
 ) => ChatClient
-export type MountOptions = { createClient?: ChatClientFactory; tools?: ChatClientOptions["tools"] }
+export type MountOptions = { createClient?: ChatClientFactory; tools?: EmbedChatOptions["tools"] }
 
 const DEFAULT_TARGET = "#talqo-widget"
 const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)"

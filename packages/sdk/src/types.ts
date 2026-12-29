@@ -114,7 +114,8 @@ export type ChatEvent =
 
 export type TransportContext = {
 	apiUrl: string
-	embedToken: string
+	/** Absent when a custom transport addresses the chat itself. */
+	embedToken?: string
 	signal: AbortSignal
 }
 
@@ -139,20 +140,34 @@ export type ChatTransport = {
 	): Promise<void>
 }
 
-export type ChatClientOptions = {
-	/** Opt in to website actions by supplying the chat's roots. They are excluded from observation and actions. */
-	pageControl?: { exclude?: ReadonlyArray<Element>; themeRoot?: () => Element | null }
-	/** AI SDK function tools with execute, runtime-validating schemas, static description, strict, and inputExamples. Other behaviors are rejected. */
-	tools?: ToolSet
+type ChatClientBaseOptions = {
 	apiUrl: string
-	embedToken: string
 	getSiteContext?: () => string | undefined
-	storage?: AsyncStorage
-	transport?: ChatTransport
 	randomUUID?: () => string
 	now?: () => Date
 	recoveryDelays?: ReadonlyArray<number>
 }
+
+/** Without an embed token the transport owns addressing, and the session lives in memory only. */
+export type ChatClientOptions = ChatClientBaseOptions &
+	(
+		| {
+				embedToken: string
+				/** Opt in to website actions by supplying the chat's roots. They are excluded from observation and actions. */
+				pageControl?: { exclude?: ReadonlyArray<Element>; themeRoot?: () => Element | null }
+				/** AI SDK function tools with execute, runtime-validating schemas, static description, strict, and inputExamples. Other behaviors are rejected. */
+				tools?: ToolSet
+				storage?: AsyncStorage
+				transport?: ChatTransport
+		  }
+		| {
+				embedToken?: undefined
+				pageControl?: undefined
+				tools?: undefined
+				storage?: undefined
+				transport: ChatTransport
+		  }
+	)
 
 export type ChatClient = {
 	subscribe: (listener: () => void) => () => void

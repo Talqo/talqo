@@ -6,7 +6,14 @@ import type { ChatErrorCode, ChatEvent, ChatTransport } from "./types.ts"
 
 import { CLIENT_TOOL_CALL_LIMIT } from "./client-tools.ts"
 import { ChatServerFrameV1 } from "./generated/models/chatServerFrameV1.zod.ts"
-import { type ChatHttpOptions, ChatTransportError, createChatHttpClient } from "./http-client.ts"
+import {
+	type ChatEndpoints,
+	type ChatHttpOptions,
+	ChatTransportError,
+	createChatHttpClient,
+	EMBED_ENDPOINTS,
+	requireEmbedToken,
+} from "./http-client.ts"
 import { isChatErrorCode } from "./types.ts"
 
 const SOCKET_BUFFER_BYTES = 8_388_608
@@ -108,7 +115,7 @@ export function createWebSocketChatTransport(
 				if (stopRequested) throw new Error("Chat send cancelled before connection")
 				const url = new URL(input.apiUrl)
 				url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
-				url.pathname = `/api/chat/${encodeURIComponent(input.embedToken)}/socket`
+				url.pathname = (options.endpoints ?? EMBED_ENDPOINTS).socket(input)
 				url.search = ""
 				url.hash = ""
 				ws = new WebSocket(url)
@@ -130,7 +137,6 @@ export function createWebSocketChatTransport(
 			let accepted = false
 			const dispatched = new Set<string>()
 			const advertisedNames = new Set(manifest.map((definition) => definition.name))
-			const storageKey = pageContinuationKey(input.apiUrl, input.embedToken)
 			const toolController = new AbortController()
 			const listeners = new AbortController()
 			const acceptance = Promise.withResolvers<void>()
@@ -210,7 +216,7 @@ export function createWebSocketChatTransport(
 				if (input.pageSession) {
 					try {
 						sessionStorage.setItem(
-							storageKey,
+							pageContinuationKey(input.apiUrl, requireEmbedToken(input)),
 							JSON.stringify({
 								credential: input.credential,
 								requestId: input.requestId,
@@ -251,7 +257,7 @@ export function createWebSocketChatTransport(
 				queue.push({ event: parsed, bytes })
 				bufferedBytes += bytes
 				if (parsed.type === "terminal" || parsed.type === "error") {
-					if (input.pageSession) removePageContinuation(input.apiUrl, input.embedToken)
+					if (input.pageSession) removePageContinuation(input.apiUrl, requireEmbedToken(input))
 					terminal = true
 					delivered = true
 					toolController.abort()
@@ -328,4 +334,19 @@ export function createWebSocketChatTransport(
 			else await http.cancelResponse(input)
 		},
 	}
+}
+
+/** The SDK's own WebSocket chat over other API routes, such as an operator's test chat. No client tools or website actions. */
+export function createChatTransport(
+	options: { endpoints: ChatEndpoints } & Omit<ChatHttpOptions, "endpoints">,
+): ChatTransport {
+	return createWebSocketChatTransport(
+		{
+			manifest: async () => [],
+			execute: async () => {
+				throw new Error("This transport has no client tools")
+			},
+		},
+		options,
+	)
 }

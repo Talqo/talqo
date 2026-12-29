@@ -73,21 +73,36 @@ function assertNoGlobalRules(root: Root): void {
 	}
 }
 
+const WIDGET_SOURCE = `${import.meta.dirname}/src/`
+
 /**
- * Runs on the emitted asset because Tailwind expands CSS after transform hooks. Leaving our
- * CSS unlayered keeps a host's `@layer base` preflight from outranking it.
+ * Leaving our CSS unlayered keeps a host's `@layer base` preflight from outranking it. Dev scopes
+ * too, so the dashboard test chat, which loads the chat from the dev server, matches the build.
  */
-export function widgetCssPlugin(): Plugin {
-	return {
-		name: "talqo-widget-css",
-		apply: "build",
-		enforce: "post",
-		generateBundle(_options, bundle) {
-			for (const asset of Object.values(bundle)) {
-				if (asset.type === "asset" && asset.fileName.endsWith(".css")) {
-					asset.source = scopeWidgetCss(String(asset.source))
+export function widgetCssPlugin(): Array<Plugin> {
+	return [
+		{
+			name: "talqo-widget-css",
+			apply: "build",
+			enforce: "post",
+			// Tailwind expands CSS after transform hooks in a build, so scope the emitted asset.
+			generateBundle(_options, bundle) {
+				for (const asset of Object.values(bundle)) {
+					if (asset.type === "asset" && asset.fileName.endsWith(".css")) {
+						asset.source = scopeWidgetCss(String(asset.source))
+					}
 				}
-			}
+			},
 		},
-	}
+		{
+			name: "talqo-widget-css:serve",
+			apply: "serve",
+			// Runs after Vite compiles the CSS Tailwind expanded and before it becomes a JS module.
+			// `?inline` styles, such as the SDK page tool's, target the host page and stay unscoped.
+			transform(code, id) {
+				if (id.startsWith(WIDGET_SOURCE) && id.endsWith(".css")) return scopeWidgetCss(code)
+				return undefined
+			},
+		},
+	]
 }
