@@ -1,4 +1,5 @@
 import { HTTP_STATUS } from "@/http/status.ts"
+import { XML } from "bun"
 import { decodeHTMLAttribute } from "entities"
 import ipaddr from "ipaddr.js"
 import { lookup } from "node:dns"
@@ -540,14 +541,13 @@ async function loadRobots(origin: string, context: Omit<CrawlContext, "robots">)
 
 type SitemapDocument = { kind: "index" | "pages"; locations: Array<string> }
 
-function xmlChildren(node: Bun.XML.Node, name: string): Array<Bun.XML.Node> {
+function xmlChildren(node: XML.Node, name: string): Array<XML.Node> {
 	return node.children.filter(
-		(child): child is Bun.XML.Node =>
-			typeof child === "object" && "name" in child && child.name.split(":").pop() === name,
+		(child): child is XML.Node => typeof child === "object" && "name" in child && child.name.split(":").pop() === name,
 	)
 }
 
-function sitemapLocation(entry: Bun.XML.Node): string {
+function sitemapLocation(entry: XML.Node): string {
 	const locations = xmlChildren(entry, "loc")
 	const location = locations[0]
 	if (locations.length !== 1 || !location) unreachable()
@@ -555,9 +555,9 @@ function sitemapLocation(entry: Bun.XML.Node): string {
 	return location.children.filter((child) => typeof child === "string").join("")
 }
 
-function parseXmlDocument(xml: string): Bun.XML.Node {
+function parseXmlDocument(xml: string): XML.Node {
 	try {
-		return Bun.XML.parse(xml, { compact: false })
+		return XML.parse(xml, { compact: false })
 	} catch {
 		return unreachable()
 	}
@@ -575,9 +575,9 @@ function parseSitemap(bytes: Uint8Array): SitemapDocument {
 }
 
 function xhtmlAnchorHrefs(html: Uint8Array): Array<string> {
-	let document: Bun.XML.Node
+	let document: XML.Node
 	try {
-		document = Bun.XML.parse(new TextDecoder().decode(html), { compact: false })
+		document = XML.parse(new TextDecoder().decode(html), { compact: false })
 	} catch {
 		return unreachable()
 	}
