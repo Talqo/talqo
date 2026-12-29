@@ -225,9 +225,11 @@ describe("AI provider management", () => {
 				expect(row.credentials).toBeNull()
 				expect(row.concurrency_limit).toBe(10)
 			}
-			const [selection] = await tx`SELECT * FROM ai_provider_selections WHERE role = 'embedding'`
+			const [selection] = await tx<
+				Array<{ connection_id: string }>
+			>`SELECT * FROM ai_provider_selections WHERE role = 'embedding'`
 			expect(selection?.connection_id).toBe(source === "text" ? "legacy-text" : "legacy-embedding")
-			expect((await tx`SELECT revision FROM ai_provider_settings`)[0]?.revision).toBe(7)
+			expect((await tx<Array<{ revision: number }>>`SELECT revision FROM ai_provider_settings`)[0]?.revision).toBe(7)
 			await tx`DROP SCHEMA migration_fixture CASCADE`
 		})
 	})

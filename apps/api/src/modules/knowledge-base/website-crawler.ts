@@ -1,6 +1,6 @@
 import { HTTP_STATUS } from "@/http/status.ts"
-import { XMLParser, XMLValidator } from "fast-xml-parser"
-import { Parser } from "htmlparser2"
+import { XML } from "bun"
+import { decodeHTMLAttribute } from "entities"
 import ipaddr from "ipaddr.js"
 import { lookup } from "node:dns"
 import { request as httpRequest, type RequestOptions } from "node:http"
@@ -541,49 +541,51 @@ async function loadRobots(origin: string, context: Omit<CrawlContext, "robots">)
 
 type SitemapDocument = { kind: "index" | "pages"; locations: Array<string> }
 
-function normalizeLocation(location: unknown): string {
-	if (typeof location !== "string" && typeof location !== "number") unreachable()
-	return String(location).trim()
+function xmlElements(node: XML.Node): Array<XML.Node> {
+	return node.children.filter((child): child is XML.Node => typeof child === "object" && "name" in child)
 }
 
-function sitemapLocation(entry: unknown): string {
-	if (typeof entry !== "object" || entry === null || !("loc" in entry)) unreachable()
-	return normalizeLocation((entry as { loc?: unknown }).loc)
+function xmlChildren(node: XML.Node, name: string): Array<XML.Node> {
+	return xmlElements(node).filter((child) => child.name.split(":").pop() === name)
 }
 
-function sitemapLocations(value: unknown): Array<string> {
-	if (value === undefined || value === "") return []
-	return (Array.isArray(value) ? value : [value]).map(sitemapLocation)
+function sitemapLocation(entry: XML.Node): string {
+	const locations = xmlChildren(entry, "loc")
+	const location = locations[0]
+	if (locations.length !== 1 || !location) unreachable()
+	if (xmlElements(location).length > 0) unreachable()
+	return location.children.filter((child) => typeof child === "string").join("")
 }
 
-function rootEntries(root: unknown, key: string): unknown {
-	if (typeof root !== "object" || root === null) return undefined
-	return (root as Record<string, unknown>)[key]
-}
-
-function sitemapRoot(document: Record<string, unknown>): SitemapDocument {
-	if ("urlset" in document) return { kind: "pages", locations: sitemapLocations(rootEntries(document.urlset, "url")) }
-	if ("sitemapindex" in document) {
-		return { kind: "index", locations: sitemapLocations(rootEntries(document.sitemapindex, "sitemap")) }
-	}
-	return unreachable()
-}
-
-function parseXmlDocument(xml: string): Record<string, unknown> {
-	let parsed: unknown
+function parseXmlDocument(xml: string): XML.Node {
 	try {
-		parsed = new XMLParser({ ignoreAttributes: true, removeNSPrefix: true }).parse(xml)
+		return XML.parse(xml, { compact: false })
 	} catch {
 		return unreachable()
 	}
-	if (typeof parsed !== "object" || parsed === null) unreachable()
-	return parsed as Record<string, unknown>
 }
 
 function parseSitemap(bytes: Uint8Array): SitemapDocument {
 	const xml = new TextDecoder().decode(bytes)
-	if (/<!DOCTYPE|<!ENTITY/i.test(xml) || XMLValidator.validate(xml) !== true) unreachable()
-	return sitemapRoot(parseXmlDocument(xml))
+	if (/<!DOCTYPE|<!ENTITY/i.test(xml)) unreachable()
+	const document = parseXmlDocument(xml)
+	const name = document.name.split(":").pop()
+	if (name === "urlset") return { kind: "pages", locations: xmlChildren(document, "url").map(sitemapLocation) }
+	if (name === "sitemapindex")
+		return { kind: "index", locations: xmlChildren(document, "sitemap").map(sitemapLocation) }
+	return unreachable()
+}
+
+function xhtmlAnchorHrefs(html: Uint8Array): Array<string> {
+	const hrefs: Array<string> = []
+	const stack = [parseXmlDocument(new TextDecoder().decode(html))]
+	while (stack.length > 0) {
+		const node = stack.pop()
+		if (!node) break
+		if (node.name.split(":").pop() === "a" && node.attributes.href) hrefs.push(node.attributes.href)
+		for (const child of xmlElements(node).toReversed()) stack.push(child)
+	}
+	return hrefs
 }
 
 function sameOrigin(url: URL, start: URL): boolean {
@@ -790,15 +792,18 @@ class BreadthFirstCrawler {
 	}
 
 	private enqueueLinks(page: CrawledPage, resource: FetchedResource): void {
-		const parser = new Parser(
-			{
-				onopentag: (name, attributes) => {
-					if (name === "a" && attributes.href) this.enqueue(attributes.href, resource.url)
+		if (mediaType(resource.response) === "application/xhtml+xml") {
+			for (const href of xhtmlAnchorHrefs(page.html)) this.enqueue(href, resource.url)
+			return
+		}
+		new HTMLRewriter()
+			.on("a[href]", {
+				element: (element) => {
+					const href = element.getAttribute("href")
+					if (href) this.enqueue(decodeHTMLAttribute(href), resource.url)
 				},
-			},
-			{ xmlMode: mediaType(resource.response) === "application/xhtml+xml" },
-		)
-		parser.end(new TextDecoder().decode(page.html))
+			})
+			.transform(page.html)
 	}
 
 	private enqueue(raw: string, baseUrl: string): void {

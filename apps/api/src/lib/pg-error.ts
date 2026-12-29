@@ -6,7 +6,7 @@ const DEADLOCK_DETECTED = "40P01"
 export const MAX_CAUSE_DEPTH = 5
 
 function pgErrorCode(value: unknown): unknown {
-	return typeof value === "object" && value !== null && "code" in value ? value.code : undefined
+	return typeof value === "object" && value !== null && "errno" in value ? value.errno : undefined
 }
 
 function hasPgErrorCode(error: unknown, code: string): boolean {

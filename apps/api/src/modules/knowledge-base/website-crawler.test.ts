@@ -117,12 +117,32 @@ describe("website sitemaps", () => {
 		expect(paths(pages)).toEqual(["/a", "/b?x=1&y=2"])
 	})
 
+	it("reads namespaced sitemap indexes and locations with attributes and CDATA", async () => {
+		const { dependencies } = fakeCrawler({
+			"/root.xml": xml(`<sm:sitemapindex xmlns:sm="http://www.sitemaps.org/schemas/sitemap/0.9">
+				<sm:sitemap><sm:loc>https://example.test/pages.xml</sm:loc></sm:sitemap>
+			</sm:sitemapindex>`),
+			"/pages.xml": xml(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+				<url><loc xml:space="preserve"> <![CDATA[https://example.test/a?x=1&]]><!-- URL text continues --><?crawler ignore?>y=2 </loc></url>
+				<url><loc>https://example.test/b</loc></url>
+			</urlset>`),
+			"/a?x=1&y=2": html("A"),
+			"/b": html("B"),
+		})
+
+		const pages = await crawlWebsite("https://example.test/root.xml", dependencies)
+
+		expect(paths(pages)).toEqual(["/a?x=1&y=2", "/b"])
+	})
+
 	it("rejects malformed and non-sitemap XML documents", async () => {
 		for (const document of [
 			"<urlset><url>",
 			"<urlset><url></urlset>",
 			"<not-a-sitemap><loc>https://example.test/a</loc></not-a-sitemap>",
 			"<!DOCTYPE urlset [<!ENTITY xxe SYSTEM 'file:///etc/passwd'>]><urlset><url><loc>&xxe;</loc></url></urlset>",
+			"<!DOCTYPE urlset [<!ENTITY page 'https://example.test/a'>]><urlset><url><loc>&page;</loc></url></urlset>",
+			"<urlset/><urlset/>",
 		]) {
 			const { dependencies, requests } = fakeCrawler({ "/root.xml": xml(document) })
 			await expect(crawlWebsite("https://example.test/root.xml", dependencies)).rejects.toMatchObject({
@@ -180,6 +200,8 @@ describe("website sitemaps", () => {
 		for (const document of [
 			"<urlset><url><lastmod>2020-01-01</lastmod></url></urlset>",
 			"<urlset><url><loc><nested/></loc></url></urlset>",
+			"<urlset><url><loc>https://example.test/a<nested/></loc></url></urlset>",
+			"<urlset><url><loc>https://example.test/a</loc><loc>https://example.test/b</loc></url></urlset>",
 		]) {
 			const { dependencies } = fakeCrawler({ "/root.xml": xml(document) })
 			await expect(crawlWebsite("https://example.test/root.xml", dependencies)).rejects.toMatchObject({

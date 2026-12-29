@@ -64,19 +64,24 @@ export async function findWebsite(agentId: string, id: string): Promise<StoredWe
 }
 
 export async function refreshWebsite(agentId: string, id: string): Promise<boolean> {
-	const rows = await sql`UPDATE agent_file SET status = 'pending', error = NULL, generation = generation + 1
+	const rows = await sql<
+		Array<{ id: string }>
+	>`UPDATE agent_file SET status = 'pending', error = NULL, generation = generation + 1
 		WHERE agent_id = ${agentId} AND id = ${id} AND kind = 'website' AND status IN ('ready', 'failed') RETURNING id`
 	return rows.length > 0
 }
 
 export async function removeWebsite(agentId: string, id: string): Promise<boolean> {
-	const rows =
-		await sql`DELETE FROM agent_file WHERE agent_id = ${agentId} AND id = ${id} AND kind = 'website' RETURNING id`
+	const rows = await sql<
+		Array<{ id: string }>
+	>`DELETE FROM agent_file WHERE agent_id = ${agentId} AND id = ${id} AND kind = 'website' RETURNING id`
 	return rows.length > 0
 }
 
 export async function retry(agentId: string, name: string): Promise<boolean> {
-	const rows = await sql`UPDATE agent_file SET status = 'pending', error = NULL, generation = generation + 1
+	const rows = await sql<
+		Array<{ id: string }>
+	>`UPDATE agent_file SET status = 'pending', error = NULL, generation = generation + 1
 		WHERE agent_id = ${agentId} AND name = ${name} AND kind = 'file' AND status = 'failed' RETURNING id`
 	return rows.length > 0
 }
@@ -134,7 +139,9 @@ export async function complete(
 	chunks: Array<{ text: string; embedding: Array<number> }>,
 ): Promise<void> {
 	await sql.begin(async (tx) => {
-		const rows = await tx`SELECT id FROM agent_file WHERE id = ${job.id} AND generation = ${job.generation}
+		const rows = await tx<
+			Array<{ id: string }>
+		>`SELECT id FROM agent_file WHERE id = ${job.id} AND generation = ${job.generation}
 			AND status = 'processing' FOR UPDATE`
 		if (!rows.length) return
 		await tx`DELETE FROM agent_file_chunk WHERE file_id = ${job.id}`

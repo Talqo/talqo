@@ -15,10 +15,10 @@
 		"@talqo/sdk": "workspace:*",
 		"@talqo/shared": "workspace:*",
 		"@talqo/ui": "workspace:*",
-		"i18next": "^27.2.15",
+		"i18next": "^27.2.17",
 		"react": "19.3.1",
 		"react-dom": "19.3.1",
-		"react-i18next": "^18.0.4"
+		"react-i18next": "^18.0.5"
 	},
 	"devDependencies": {
 		"@happy-dom/global-registrator": "^21.0.4",
@@ -27,12 +27,12 @@
 		"@types/bun": "1.5.0",
 		"@types/react": "19.3.4",
 		"@types/react-dom": "19.3.0",
-		"@vitejs/plugin-react": "6.3.1",
-		"i18next-cli": "1.99.1",
+		"@vitejs/plugin-react": "6.4.0",
+		"i18next-cli": "1.100.0",
 		"postcss": "^8.5.35",
 		"tailwindcss": "4.3.5",
 		"typescript": "7.1.2",
-		"vite": "8.4.4",
+		"vite": "8.4.6",
 		"vite-plugin-compression2": "2.5.4",
 		"vite-plugin-css-injected-by-js": "5.0.3",
 		"vite-plugin-svgr": "^5.2.0",
