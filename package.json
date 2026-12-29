@@ -60,7 +60,7 @@
 		"@types/bun": "1.5.0",
 		"eslint-plugin-no-only-tests": "^3.4.0",
 		"eslint-plugin-playwright": "2.12.3",
-		"fallow": "3.59.1",
+		"fallow": "4.1.0",
 		"husky": "^9.1.7",
 		"orval": "8.54.0",
 		"supercov": "5.2.6",
