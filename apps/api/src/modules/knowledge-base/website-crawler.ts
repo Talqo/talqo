@@ -1,5 +1,5 @@
 import { HTTP_STATUS } from "@/http/status.ts"
-import { Parser } from "htmlparser2"
+import { decodeHTMLAttribute } from "entities"
 import ipaddr from "ipaddr.js"
 import { lookup } from "node:dns"
 import { request as httpRequest, type RequestOptions } from "node:http"
@@ -574,6 +574,28 @@ function parseSitemap(bytes: Uint8Array): SitemapDocument {
 	return unreachable()
 }
 
+function xhtmlAnchorHrefs(html: Uint8Array): Array<string> {
+	let document: Bun.XML.Node
+	try {
+		document = Bun.XML.parse(new TextDecoder().decode(html), { compact: false })
+	} catch {
+		return unreachable()
+	}
+	const hrefs: Array<string> = []
+	const stack = [document]
+	while (stack.length > 0) {
+		const node = stack.pop()
+		if (!node) break
+		const href = node.name.split(":").pop() === "a" ? node.attributes.href : undefined
+		if (href) hrefs.push(href)
+		for (let index = node.children.length - 1; index >= 0; index -= 1) {
+			const child = node.children[index]
+			if (typeof child === "object" && "name" in child) stack.push(child)
+		}
+	}
+	return hrefs
+}
+
 function sameOrigin(url: URL, start: URL): boolean {
 	return url.origin === start.origin
 }
@@ -778,15 +800,18 @@ class BreadthFirstCrawler {
 	}
 
 	private enqueueLinks(page: CrawledPage, resource: FetchedResource): void {
-		const parser = new Parser(
-			{
-				onopentag: (name, attributes) => {
-					if (name === "a" && attributes.href) this.enqueue(attributes.href, resource.url)
+		if (mediaType(resource.response) === "application/xhtml+xml") {
+			for (const href of xhtmlAnchorHrefs(page.html)) this.enqueue(href, resource.url)
+			return
+		}
+		new HTMLRewriter()
+			.on("a[href]", {
+				element: (element) => {
+					const href = element.getAttribute("href")
+					if (href) this.enqueue(decodeHTMLAttribute(href), resource.url)
 				},
-			},
-			{ xmlMode: mediaType(resource.response) === "application/xhtml+xml" },
-		)
-		parser.end(new TextDecoder().decode(page.html))
+			})
+			.transform(page.html)
 	}
 
 	private enqueue(raw: string, baseUrl: string): void {
