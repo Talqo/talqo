@@ -1,6 +1,6 @@
 import { HTTP_STATUS } from "@/http/status.ts"
 import { XMLParser, XMLValidator } from "fast-xml-parser"
-import { DomUtils, parseDocument } from "htmlparser2"
+import { Parser } from "htmlparser2"
 import ipaddr from "ipaddr.js"
 import { lookup } from "node:dns"
 import { request as httpRequest, type RequestOptions } from "node:http"
@@ -539,13 +539,6 @@ async function loadRobots(origin: string, context: Omit<CrawlContext, "robots">)
 	return parseRobots(new TextDecoder().decode(await readBounded(response, maximum, context)))
 }
 
-function htmlLinks(html: string): Array<string> {
-	const document = parseDocument(html)
-	return DomUtils.findAll((element) => element.name === "a" && Boolean(element.attribs.href), document.children).map(
-		(element) => element.attribs.href ?? "",
-	)
-}
-
 type SitemapDocument = { kind: "index" | "pages"; locations: Array<string> }
 
 function normalizeLocation(location: unknown): string {
@@ -779,7 +772,7 @@ class BreadthFirstCrawler {
 			try {
 				const resource = await this.fetchCandidate(candidate)
 				const page = await storeHtmlPage(resource, this.collection, this.context, required)
-				if (page) this.enqueueLinks(page, resource.url)
+				if (page) this.enqueueLinks(page, resource)
 			} catch (error) {
 				if (required || !shouldSkipUnavailablePage(error, this.context)) throw error
 			}
@@ -796,8 +789,16 @@ class BreadthFirstCrawler {
 		return fetchFollowingRedirects(candidate, this.context, (url) => this.inScope(url), true)
 	}
 
-	private enqueueLinks(page: CrawledPage, baseUrl: string): void {
-		for (const raw of htmlLinks(new TextDecoder().decode(page.html))) this.enqueue(raw, baseUrl)
+	private enqueueLinks(page: CrawledPage, resource: FetchedResource): void {
+		const parser = new Parser(
+			{
+				onopentag: (name, attributes) => {
+					if (name === "a" && attributes.href) this.enqueue(attributes.href, resource.url)
+				},
+			},
+			{ xmlMode: mediaType(resource.response) === "application/xhtml+xml" },
+		)
+		parser.end(new TextDecoder().decode(page.html))
 	}
 
 	private enqueue(raw: string, baseUrl: string): void {
