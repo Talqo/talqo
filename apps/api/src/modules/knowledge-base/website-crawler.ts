@@ -541,17 +541,19 @@ async function loadRobots(origin: string, context: Omit<CrawlContext, "robots">)
 
 type SitemapDocument = { kind: "index" | "pages"; locations: Array<string> }
 
+function xmlElements(node: XML.Node): Array<XML.Node> {
+	return node.children.filter((child): child is XML.Node => typeof child === "object" && "name" in child)
+}
+
 function xmlChildren(node: XML.Node, name: string): Array<XML.Node> {
-	return node.children.filter(
-		(child): child is XML.Node => typeof child === "object" && "name" in child && child.name.split(":").pop() === name,
-	)
+	return xmlElements(node).filter((child) => child.name.split(":").pop() === name)
 }
 
 function sitemapLocation(entry: XML.Node): string {
 	const locations = xmlChildren(entry, "loc")
 	const location = locations[0]
 	if (locations.length !== 1 || !location) unreachable()
-	if (location.children.some((child) => typeof child === "object" && "name" in child)) unreachable()
+	if (xmlElements(location).length > 0) unreachable()
 	return location.children.filter((child) => typeof child === "string").join("")
 }
 
@@ -575,23 +577,13 @@ function parseSitemap(bytes: Uint8Array): SitemapDocument {
 }
 
 function xhtmlAnchorHrefs(html: Uint8Array): Array<string> {
-	let document: XML.Node
-	try {
-		document = XML.parse(new TextDecoder().decode(html), { compact: false })
-	} catch {
-		return unreachable()
-	}
 	const hrefs: Array<string> = []
-	const stack = [document]
+	const stack = [parseXmlDocument(new TextDecoder().decode(html))]
 	while (stack.length > 0) {
 		const node = stack.pop()
 		if (!node) break
-		const href = node.name.split(":").pop() === "a" ? node.attributes.href : undefined
-		if (href) hrefs.push(href)
-		for (let index = node.children.length - 1; index >= 0; index -= 1) {
-			const child = node.children[index]
-			if (typeof child === "object" && "name" in child) stack.push(child)
-		}
+		if (node.name.split(":").pop() === "a" && node.attributes.href) hrefs.push(node.attributes.href)
+		for (const child of xmlElements(node).toReversed()) stack.push(child)
 	}
 	return hrefs
 }
