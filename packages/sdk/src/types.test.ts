@@ -32,8 +32,8 @@ const SDK_ERROR_CODES = [
 ] as const
 
 describe("isChatErrorCode", () => {
-	test("accepts every API and SDK error code", () => {
-		for (const code of [...API_CHAT_ERROR_CODES, ...SDK_ERROR_CODES]) expect(isChatErrorCode(code), code).toBe(true)
+	test.each([...API_CHAT_ERROR_CODES, ...SDK_ERROR_CODES])("accepts the API and SDK error code %s", (code) => {
+		expect(isChatErrorCode(code)).toBe(true)
 	})
 
 	test("rejects unknown codes and non-string values", () => {

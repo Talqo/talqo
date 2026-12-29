@@ -163,19 +163,15 @@ describe("mcp server lifecycle", () => {
 		).resolves.toMatchObject({ name: "Stock" })
 	})
 
-	it("rejects a non-ASCII name instead of mangling it into underscores", async () => {
-		const agentId = await createAgent()
-		const attempts = await Promise.allSettled(
-			["Obchodník", "🔥 Shop", "库存"].map((name) =>
+	it.each(["Obchodník", "🔥 Shop", "库存"])(
+		"rejects the non-ASCII name %s instead of mangling it into underscores",
+		async (name) => {
+			const agentId = await createAgent()
+			await expect(
 				service.createServer(agentId, { name, transport: "http", url: UNREACHABLE_URL, authMode: "none" }),
-			),
-		)
-		for (const attempt of attempts) {
-			expect(attempt.status).toBe("rejected")
-			if (attempt.status !== "rejected") throw new Error("rejected attempt expected")
-			expect(attempt.reason).toBeInstanceOf(service.InvalidMcpServerNameError)
-		}
-	})
+			).rejects.toBeInstanceOf(service.InvalidMcpServerNameError)
+		},
+	)
 
 	it("rejects a reserved header name and a non-http address", async () => {
 		const agentId = await createAgent()

@@ -26,6 +26,7 @@ describe("getProblemMessage", () => {
 	})
 
 	it("maps every dashboard problem code to its translation key", () => {
+		expect(Object.keys(en.problems)).toContain("invalid-credentials")
 		for (const code of Object.keys(en.problems)) {
 			expect(getProblemMessage(problem(code), (key) => key, "Fallback")).toBe(`problems.${code}`)
 		}

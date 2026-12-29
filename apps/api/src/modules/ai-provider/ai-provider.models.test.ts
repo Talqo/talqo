@@ -53,9 +53,9 @@ const embeddingCases = modelCases.flatMap((entry) =>
 	entry.embeddingProvider ? [{ ...entry, embeddingProvider: entry.embeddingProvider }] : [],
 )
 
-const deploymentIdentityCases: Array<{ providerId: AiProviderId; settings: Record<string, string> }> = [
-	{ providerId: "azure", settings: { baseURL: "https://example.openai.azure.com" } },
-	{ providerId: "amazon-bedrock", settings: { region: "eu-central-1" } },
+const deploymentIdentityCases: Array<ModelCase> = [
+	{ providerId: "azure", settings: { baseURL: "https://example.openai.azure.com" }, textProvider: "azure.responses" },
+	{ providerId: "amazon-bedrock", settings: { region: "eu-central-1" }, textProvider: "amazon-bedrock" },
 ]
 
 function build(
@@ -145,13 +145,15 @@ describe("createProviderModel", () => {
 
 	it.each(deploymentIdentityCases)(
 		"builds $providerId models from deployment identity without static credentials",
-		({ providerId, settings }) => {
-			expect(() =>
-				createProviderModel(
-					{ providerId, role: "text", modelId: "model-id", authMode: "deployment-identity", settings },
-					{ defaultAzureCredential: () => ({ getToken: async () => null }) as never },
-				),
-			).not.toThrow()
+		({ providerId, settings, textProvider }) => {
+			const model = createProviderModel(
+				{ providerId, role: "text", modelId: "model-id", authMode: "deployment-identity", settings },
+				{ defaultAzureCredential: () => ({ getToken: async () => null }) as never },
+			)
+
+			expect(model.provider).toBe(textProvider)
+			expect(model.modelId).toBe("model-id")
+			expect("doGenerate" in model).toBe(true)
 		},
 	)
 })

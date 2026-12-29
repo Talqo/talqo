@@ -35,8 +35,8 @@
 			"packages/sdk": { "ignoreDependencies": ["@talqo/typescript-config"] }
 		}
 	},
-	"duplicates": {
-		"mode": "strict",
+	"duplication": {
+		"mode": "exact",
 		"minTokens": 70,
 		"minLines": 5,
 		"ignoreImports": true,
@@ -49,7 +49,10 @@
 			"**/dist/**",
 			"**/.turbo/**",
 			"**/.cache/**"
-		]
+		],
+		"tests": {
+			"ignore": false
+		}
 	},
 	"boundaries": {
 		"zones": [
@@ -94,14 +97,33 @@
 		"css": false,
 		"cssDeep": false
 	},
+	"lowSignalTests": {
+		"categories": ["empty-test-body", "discarded-test-result", "unguarded-assertion-loop", "duplicate-table-case"]
+	},
 	"rules": {
-		"duplicate-exports": "off",
-		"unused-dev-dependencies": "error",
-		"unused-optional-dependencies": "error",
-		"unlisted-binaries": "error",
+		"duplicate-export": "off",
+		"unused-dev-dependency": "error",
+		"unused-optional-dependency": "error",
+		"unlisted-binary": "error",
 		"re-export-cycle": "error",
 		"package-cycle": "error",
 		"added-suppression": "error",
-		"weakened-tests": "error"
+		"weakened-test": "error",
+		"dynamic-segment-name-conflict": "error",
+		"high-cognitive-complexity": "error",
+		"high-crap-score": "error",
+		"high-cyclomatic-complexity": "error",
+		"misconfigured-dependency-override": "error",
+		"route-collision": "error",
+		"unresolved-catalog-reference": "error",
+		"unresolved-import": "error",
+		"unused-class-member": "error",
+		"unused-enum-member": "error",
+		"unused-file": "error",
+		"test-only-file": "error",
+		"unconsumed-workspace-export": "error",
+		"unused-package-import": "error",
+		"missing-package-target": "error",
+		"low-signal-test": "error"
 	}
 }
