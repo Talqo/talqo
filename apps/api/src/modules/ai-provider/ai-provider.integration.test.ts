@@ -211,7 +211,7 @@ describe("AI provider management", () => {
 			await tx`CREATE SCHEMA migration_fixture`
 			await tx`SET LOCAL search_path TO migration_fixture`
 			await tx`CREATE TABLE ai_provider_config (id text, revision int, text_config jsonb, embedding_config jsonb, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now())`
-			await tx`INSERT INTO ai_provider_config (id, revision, text_config, embedding_config) VALUES ('singleton', 7, ${tx.json(text)}, ${tx.json(embedding)})`
+			await tx`INSERT INTO ai_provider_config (id, revision, text_config, embedding_config) VALUES ('singleton', 7, ${JSON.stringify(text)}::jsonb, ${JSON.stringify(embedding)}::jsonb)`
 			for (const statement of migration
 				.replaceAll('"public".', '"migration_fixture".')
 				.split("--> statement-breakpoint")) {

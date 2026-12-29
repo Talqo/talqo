@@ -1,8 +1,18 @@
-import { jsonb } from "@/db/jsonb.ts"
 import { agent } from "@/modules/agent/agent.schema.ts"
 import { embed } from "@/modules/embed/embed.schema.ts"
 import { sql } from "drizzle-orm"
-import { boolean, check, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core"
+import {
+	boolean,
+	check,
+	index,
+	integer,
+	jsonb,
+	pgEnum,
+	pgTable,
+	text,
+	timestamp,
+	uniqueIndex,
+} from "drizzle-orm/pg-core"
 
 import type { MessagePart } from "./conversation.messages.ts"
 
@@ -98,10 +108,7 @@ export const message = pgTable(
 			.notNull()
 			.references(() => generationAttempt.id, { onDelete: "cascade" }),
 		role: messageRole("role").notNull(),
-		parts: jsonb("parts")
-			.$type<Array<MessagePart>>()
-			.notNull()
-			.default(sql`'[]'::jsonb`),
+		parts: jsonb("parts").$type<Array<MessagePart>>().notNull().default([]),
 		outcome: messageOutcome("outcome").notNull(),
 		createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
 		updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
