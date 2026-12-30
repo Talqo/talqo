@@ -18,16 +18,17 @@ let host: HTMLDivElement | undefined
 let root: Root | undefined
 
 function setSystemTheme(theme: "light" | "dark") {
-	window.matchMedia = (query: string) => ({
-		matches: theme === "dark" && query === "(prefers-color-scheme: dark)",
-		media: query,
-		onchange: null,
-		addListener: () => {},
-		removeListener: () => {},
-		addEventListener: () => {},
-		removeEventListener: () => {},
-		dispatchEvent: () => false,
-	})
+	window.matchMedia = (query: string) =>
+		({
+			matches: theme === "dark" && query === "(prefers-color-scheme: dark)",
+			media: query,
+			onchange: null,
+			addListener: () => {},
+			removeListener: () => {},
+			addEventListener: () => {},
+			removeEventListener: () => {},
+			dispatchEvent: () => false,
+		}) as MediaQueryList
 }
 
 function themeButton(label: string): HTMLButtonElement {
@@ -64,25 +65,39 @@ afterEach(async () => {
 	window.matchMedia = originalMatchMedia
 })
 
-test("resolves the initial theme from valid storage or the system preference", () => {
+test("resolves the initial theme from storage or the system preference without persisting it", () => {
 	const cases = [
 		{ stored: "light", system: "dark", expected: "light" },
 		{ stored: "dark", system: "light", expected: "dark" },
 		{ stored: "invalid", system: "dark", expected: "dark" },
+		{ stored: null, system: "dark", expected: "dark" },
+		{ stored: null, system: "light", expected: "light" },
 	] as const
 
 	for (const { stored, system, expected } of cases) {
 		setSystemTheme(system)
-		window.localStorage.setItem("talqo-theme", stored)
+		if (stored === null) {
+			window.localStorage.removeItem("talqo-theme")
+		} else {
+			window.localStorage.setItem("talqo-theme", stored)
+		}
+		applyTheme(getInitialTheme())
 		expect(getInitialTheme()).toBe(expected)
+		expect(document.documentElement.classList.contains("dark")).toBe(expected === "dark")
+		expect(window.localStorage.getItem("talqo-theme")).toBe(stored)
 	}
 })
 
-test("applies and persists the initial theme and each toggle", async () => {
-	setSystemTheme("light")
+test("uses the system preference on first visit, then toggles and persists an explicit choice", async () => {
+	setSystemTheme("dark")
 	applyTheme(getInitialTheme())
 	await renderThemeToggle()
 
+	expect(document.documentElement.classList.contains("dark")).toBe(true)
+	expect(window.localStorage.getItem("talqo-theme")).toBeNull()
+	expect(themeButton(t("header.toLightTheme"))).toBeDefined()
+
+	await act(async () => themeButton(t("header.toLightTheme")).click())
 	expect(themeButton(t("header.toDarkTheme"))).toBeDefined()
 	expect(document.documentElement.classList.contains("dark")).toBe(false)
 	expect(window.localStorage.getItem("talqo-theme")).toBe("light")
@@ -91,9 +106,4 @@ test("applies and persists the initial theme and each toggle", async () => {
 	expect(themeButton(t("header.toLightTheme"))).toBeDefined()
 	expect(document.documentElement.classList.contains("dark")).toBe(true)
 	expect(window.localStorage.getItem("talqo-theme")).toBe("dark")
-
-	await act(async () => themeButton(t("header.toLightTheme")).click())
-	expect(themeButton(t("header.toDarkTheme"))).toBeDefined()
-	expect(document.documentElement.classList.contains("dark")).toBe(false)
-	expect(window.localStorage.getItem("talqo-theme")).toBe("light")
 })
