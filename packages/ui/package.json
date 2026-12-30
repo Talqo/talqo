@@ -15,10 +15,10 @@
 	},
 	"dependencies": {
 		"@base-ui/react": "1.10.0",
-		"@fontsource-variable/inter": "5.3.2",
+		"@fontsource-variable/inter": "6.0.1",
 		"class-variance-authority": "0.7.1",
 		"clsx": "2.1.1",
-		"lucide-react": "1.94.0",
+		"lucide-react": "1.96.0",
 		"react": "19.3.1",
 		"react-dom": "19.3.1",
 		"react-markdown": "10.1.0",
@@ -30,10 +30,10 @@
 		"@talqo/typescript-config": "workspace:*",
 		"@types/react": "19.3.4",
 		"@types/react-dom": "19.3.0",
-		"i18next-cli": "1.99.1",
+		"i18next-cli": "1.100.0",
 		"shadcn": "4.24.1",
 		"tailwindcss": "4.3.5",
 		"typescript": "7.1.2",
-		"vite": "8.4.4"
+		"vite": "8.4.6"
 	}
 }

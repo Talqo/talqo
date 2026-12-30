@@ -6,11 +6,11 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./chat-transcript": "./src/chat-transcript.ts",
-		"./credentials": "./src/credentials.ts",
 		"./languages": "./src/languages.ts",
 		"./preview-channel": "./src/preview-channel.ts",
 		"./problem-codes": "./src/problem-codes.ts",
-		"./widget-appearance": "./src/widget-appearance.ts"
+		"./widget-appearance": "./src/widget-appearance.ts",
+		"./widget-icon": "./src/widget-icon.ts"
 	},
 	"scripts": {
 		"test": "bun test",

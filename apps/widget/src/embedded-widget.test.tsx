@@ -193,6 +193,9 @@ describe("visitor theme toggle", () => {
 			container.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")?.click()
 		})
 		expect(container.querySelector("button[aria-label='Switch to dark theme']")).not.toBeNull()
+		expect(container.querySelector("button[aria-label='Switch to dark theme']")?.getAttribute("title")).toBe(
+			"Switch to dark theme",
+		)
 	})
 
 	test("is withheld when the operator disables it", () => {
@@ -632,5 +635,31 @@ describe("EmbeddedWidget resize", () => {
 		await openChat() // close
 		await openChat() // reopen
 		expect(panel()?.style.width).toBe("520px")
+	})
+})
+
+describe("launcher icon", () => {
+	const icon = '<svg xmlns="http://www.w3.org/2000/svg"/>'
+
+	test("renders the operator's icon as an image, never inline markup", () => {
+		const container = render(<EmbeddedWidget appearance={{ icon }} isAvailable />)
+
+		const image = launcherButton(container).querySelector("img")
+		expect(image?.getAttribute("src")).toStartWith("data:image/svg+xml,")
+		expect(launcherButton(container).querySelector("svg")).toBeNull()
+	})
+
+	test("falls back to the default mark when the icon fails to load", async () => {
+		const container = render(<EmbeddedWidget appearance={{ icon }} isAvailable />)
+
+		await act(async () => launcherButton(container).querySelector("img")?.dispatchEvent(new Event("error")))
+
+		expect(launcherButton(container).querySelector("img")).toBeNull()
+	})
+
+	test("ignores an icon that is not SVG markup", () => {
+		const container = render(<EmbeddedWidget appearance={{ icon: "<script></script>" }} isAvailable />)
+
+		expect(launcherButton(container).querySelector("img")).toBeNull()
 	})
 })

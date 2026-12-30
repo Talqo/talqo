@@ -33,10 +33,8 @@ describe("errorText", () => {
 		["chat-unavailable", "chatUnavailable"],
 	] as const satisfies ReadonlyArray<readonly [ChatErrorCode, string]>
 
-	test("maps every SDK error code to its own message key", () => {
-		for (const [code, key] of cases) {
-			expect(errorText({ code } satisfies ChatError, translate)).toBe(`t:${key}`)
-		}
+	test.each(cases)("maps %s to its own message key", (code, key) => {
+		expect(errorText({ code } satisfies ChatError, translate)).toBe(`t:${key}`)
 	})
 })
 
@@ -48,15 +46,11 @@ describe("outcomeText", () => {
 		["interrupted", "outcomeInterrupted"],
 	] as const satisfies ReadonlyArray<readonly [ChatMessage["outcome"], string]>
 
-	test("labels every terminal failure outcome", () => {
-		for (const [outcome, key] of cases) {
-			expect(outcomeText(outcome, translate)).toBe(`t:${key}`)
-		}
+	test.each(cases)("labels the %s outcome", (outcome, key) => {
+		expect(outcomeText(outcome, translate)).toBe(`t:${key}`)
 	})
 
-	test("has no label for non-terminal or successful outcomes", () => {
-		for (const outcome of ["pending", "streaming", "completed"] as const) {
-			expect(outcomeText(outcome, translate)).toBeUndefined()
-		}
+	test.each(["pending", "streaming", "completed"] as const)("has no label for the %s outcome", (outcome) => {
+		expect(outcomeText(outcome, translate)).toBeUndefined()
 	})
 })

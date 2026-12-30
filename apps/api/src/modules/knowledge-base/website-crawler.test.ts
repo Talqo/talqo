@@ -117,12 +117,32 @@ describe("website sitemaps", () => {
 		expect(paths(pages)).toEqual(["/a", "/b?x=1&y=2"])
 	})
 
+	it("reads namespaced sitemap indexes and locations with attributes and CDATA", async () => {
+		const { dependencies } = fakeCrawler({
+			"/root.xml": xml(`<sm:sitemapindex xmlns:sm="http://www.sitemaps.org/schemas/sitemap/0.9">
+				<sm:sitemap><sm:loc>https://example.test/pages.xml</sm:loc></sm:sitemap>
+			</sm:sitemapindex>`),
+			"/pages.xml": xml(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+				<url><loc xml:space="preserve"> <![CDATA[https://example.test/a?x=1&]]><!-- URL text continues --><?crawler ignore?>y=2 </loc></url>
+				<url><loc>https://example.test/b</loc></url>
+			</urlset>`),
+			"/a?x=1&y=2": html("A"),
+			"/b": html("B"),
+		})
+
+		const pages = await crawlWebsite("https://example.test/root.xml", dependencies)
+
+		expect(paths(pages)).toEqual(["/a?x=1&y=2", "/b"])
+	})
+
 	it("rejects malformed and non-sitemap XML documents", async () => {
 		for (const document of [
 			"<urlset><url>",
 			"<urlset><url></urlset>",
 			"<not-a-sitemap><loc>https://example.test/a</loc></not-a-sitemap>",
 			"<!DOCTYPE urlset [<!ENTITY xxe SYSTEM 'file:///etc/passwd'>]><urlset><url><loc>&xxe;</loc></url></urlset>",
+			"<!DOCTYPE urlset [<!ENTITY page 'https://example.test/a'>]><urlset><url><loc>&page;</loc></url></urlset>",
+			"<urlset/><urlset/>",
 		]) {
 			const { dependencies, requests } = fakeCrawler({ "/root.xml": xml(document) })
 			await expect(crawlWebsite("https://example.test/root.xml", dependencies)).rejects.toMatchObject({
@@ -180,6 +200,8 @@ describe("website sitemaps", () => {
 		for (const document of [
 			"<urlset><url><lastmod>2020-01-01</lastmod></url></urlset>",
 			"<urlset><url><loc><nested/></loc></url></urlset>",
+			"<urlset><url><loc>https://example.test/a<nested/></loc></url></urlset>",
+			"<urlset><url><loc>https://example.test/a</loc><loc>https://example.test/b</loc></url></urlset>",
 		]) {
 			const { dependencies } = fakeCrawler({ "/root.xml": xml(document) })
 			await expect(crawlWebsite("https://example.test/root.xml", dependencies)).rejects.toMatchObject({
@@ -333,6 +355,90 @@ describe("website sitemaps", () => {
 })
 
 describe("website breadth-first crawling", () => {
+	it("discovers anchors in document order with decoded attributes and preserves the original HTML", async () => {
+		const content = `<A HREF="/docs/a?x=1&amp;y=2">Café<a href="/docs/b">B</a>
+			<a>Missing</a><a href="">Empty</a><a href="/docs/b#again">Duplicate</a>`
+		const { dependencies } = fakeCrawler({
+			"/docs/": html(content),
+			"/docs/a?x=1&y=2": html("A"),
+			"/docs/b": html("B"),
+		})
+
+		const pages = await crawlWebsite("https://example.test/docs/", dependencies)
+
+		expect(paths(pages)).toEqual(["/docs/", "/docs/a?x=1&y=2", "/docs/b"])
+		expect(pages[0]?.html).toEqual(new TextEncoder().encode(content))
+	})
+
+	it.each(["iframe", "noembed", "noframes", "plaintext", "script/", "style/"])(
+		"does not discover markup inside HTML <%s>",
+		async (tag) => {
+			const { dependencies, requests } = fakeCrawler({
+				"/docs/": html(`<a href="/docs/real">Real</a><${tag}><a href="/docs/fake">Text</a>`),
+				"/docs/real": html("Real"),
+				"/docs/fake": html("Not a link"),
+			})
+
+			const pages = await crawlWebsite("https://example.test/docs/", dependencies)
+
+			expect(paths(pages)).toEqual(["/docs/", "/docs/real"])
+			expect(requests).not.toContain("/docs/fake")
+		},
+	)
+
+	it("discovers links after abruptly closed comments and HTML comment closing sequences", async () => {
+		const { dependencies } = fakeCrawler({
+			"/docs/": html(`<!--><a href="/docs/a">A</a><!---><a href="/docs/b">B</a>
+				<!-- <a href="/docs/fake">Hidden</a> --!><a href="/docs/c">C</a>`),
+			"/docs/a": html("A"),
+			"/docs/b": html("B"),
+			"/docs/c": html("C"),
+			"/docs/fake": html("Not a link"),
+		})
+
+		const pages = await crawlWebsite("https://example.test/docs/", dependencies)
+
+		expect(paths(pages)).toEqual(["/docs/", "/docs/a", "/docs/b", "/docs/c"])
+	})
+
+	it("discovers foreign-content links without interpreting CDATA as markup", async () => {
+		const { dependencies, requests } = fakeCrawler({
+			"/docs/": html(`<svg><![CDATA[<a href="/docs/fake">Text</a>]]>
+				<a href="/docs/svg">SVG</a><foreignObject><a href="/docs/html">HTML</a></foreignObject></svg>
+				<math><mtext><a href="/docs/math">MathML</a></mtext></math>
+				</svg></math><iframe><a href="/docs/fake">Text</a></iframe>`),
+			"/docs/svg": html("SVG"),
+			"/docs/html": html("HTML"),
+			"/docs/math": html("MathML"),
+			"/docs/fake": html("Not a link"),
+		})
+
+		const pages = await crawlWebsite("https://example.test/docs/", dependencies)
+
+		expect(paths(pages)).toEqual(["/docs/", "/docs/svg", "/docs/html", "/docs/math"])
+		expect(requests).not.toContain("/docs/fake")
+	})
+
+	it("uses XML parsing rules for XHTML responses", async () => {
+		const content = `<?xml version="1.0"?>
+			<html xmlns="http://www.w3.org/1999/xhtml"><body>
+				<?fixture > <a href="/docs/fake"/> ?>
+				<![CDATA[<a href="/docs/fake">Text</a>]]>
+				<script src="/app.js"/><a href="/docs/real?x=1&amp;y=2">Real</a>
+			</body></html>`
+		const { dependencies, requests } = fakeCrawler({
+			"/docs/": new Response(content, { headers: { "Content-Type": "application/xhtml+xml; charset=utf-8" } }),
+			"/docs/real?x=1&y=2": html("Real"),
+			"/docs/fake": html("Not a link"),
+		})
+
+		const pages = await crawlWebsite("https://example.test/docs/", dependencies)
+
+		expect(paths(pages)).toEqual(["/docs/", "/docs/real?x=1&y=2"])
+		expect(requests).not.toContain("/docs/fake")
+		expect(pages[0]?.html).toEqual(new TextEncoder().encode(content))
+	})
+
 	it("deduplicates fragments and enforces origin and path scope", async () => {
 		const { dependencies, requests } = fakeCrawler({
 			"/docs": html(`<a href="/docs/a#one">one</a><a href="/docs/a#two">two</a>

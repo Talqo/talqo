@@ -33,6 +33,7 @@ export const embedFormSchema = z.object({
 	theme: z.enum(WIDGET_THEMES),
 	themeToggle: z.boolean(),
 	language: z.enum(SUPPORTED_LANGUAGES),
+	icon: z.string().nullable(),
 })
 
 export type EmbedFormValues = z.infer<typeof embedFormSchema>
@@ -46,6 +47,7 @@ export const EMBED_FORM_DEFAULTS: Omit<EmbedFormValues, "name"> = {
 	theme: DEFAULT_WIDGET_APPEARANCE.theme,
 	themeToggle: DEFAULT_WIDGET_APPEARANCE.themeToggle,
 	language: DEFAULT_WIDGET_APPEARANCE.language,
+	icon: DEFAULT_WIDGET_APPEARANCE.icon,
 }
 
 /** The form is flat under each scheme; the API takes a nested appearance object. */
@@ -58,6 +60,7 @@ export function toAppearance(values: EmbedFormValues): WidgetAppearance {
 		theme: values.theme,
 		themeToggle: values.themeToggle,
 		language: values.language,
+		icon: values.icon,
 	}
 }
 
@@ -83,5 +86,6 @@ export function toFormValues(embed: Pick<Embed, "appearance" | "name">): EmbedFo
 		themeToggle: embed.appearance.themeToggle,
 		// The API widens `language` on read, so a since-dropped one opens on the default.
 		language: isSupportedLanguage(language) ? language : DEFAULT_WIDGET_APPEARANCE.language,
+		icon: embed.appearance.icon,
 	}
 }

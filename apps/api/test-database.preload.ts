@@ -1,7 +1,7 @@
+import { SQL } from "bun"
 import { afterAll, mock, spyOn } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import path from "node:path"
-import postgres from "postgres"
 
 // Keeps request logs out of test output; wide-event tests inject their own sink.
 await mock.module("@/http/wide-event-stdout.ts", () => ({
@@ -14,7 +14,7 @@ if (!templateUrl || !uploadRoot) throw new Error("Run integration tests with bun
 
 const template = new URL(templateUrl)
 const database = `talqo_file_${crypto.randomUUID().replaceAll("-", "")}`
-const admin = postgres(templateUrl, { database: "postgres", max: 1 })
+const admin = new SQL(templateUrl, { database: "postgres", max: 1 })
 try {
 	// A killed run cannot drop its database, so reclaim ones left idle by earlier runs.
 	const stale = await admin<Array<{ datname: string }>>`
@@ -42,7 +42,7 @@ process.env.TALQO_UPLOAD_DIR = uploadDirectory
 afterAll(async () => {
 	const { sql } = await import("./src/db/client.ts")
 	await sql.end()
-	const cleanup = postgres(templateUrl, { database: "postgres", max: 1 })
+	const cleanup = new SQL(templateUrl, { database: "postgres", max: 1 })
 	try {
 		await cleanup`DROP DATABASE ${cleanup(database)} WITH (FORCE)`
 	} finally {

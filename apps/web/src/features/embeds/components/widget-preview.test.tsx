@@ -34,6 +34,7 @@ const appearance: WidgetAppearance = {
 	theme: "system",
 	themeToggle: true,
 	language: "en",
+	icon: null,
 }
 
 const defaultProps: Parameters<typeof WidgetPreview>[0] = {
