@@ -293,7 +293,10 @@ for (const disconnect of ["closes", "stays open"] as const) {
 			if (frame.type === "cancel" && disconnect === "closes") ws.close()
 		})
 		try {
-			const { transport, input, events } = await startedTurn(server.url.origin, { cancelTimeoutMs: 50 })
+			const { transport, input, events } = await startedTurn(server.url.origin, {
+				// Give the server close path room so coverage instrumentation cannot race the local timeout.
+				cancelTimeoutMs: disconnect === "closes" ? 1000 : 50,
+			})
 
 			await expect(transport.cancelResponse(input)).rejects.toThrow("cancel-failed")
 			await expect(events.next()).rejects.toThrow("cancel-failed")
