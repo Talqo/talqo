@@ -16,7 +16,7 @@ void init({
 		order: ["localStorage", "navigator"],
 		lookupLocalStorage: LANGUAGE_STORAGE_KEY,
 		caches: [],
-		convertDetectedLanguage: (language: string) => language.toLowerCase().split(/[-_]/)[0],
+		convertDetectedLanguage: (language: string) => language.toLowerCase().replace(/[-_].*$/, ""),
 	},
 	resources: {
 		en: { translation: en },

@@ -1,15 +1,9 @@
-import { changeLanguage } from "i18next"
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react"
-import { getI18n } from "react-i18next"
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo } from "react"
+import { useTranslation } from "react-i18next"
 
 import { type DashboardLanguage, isDashboardLanguage } from "./languages"
 
 export const LANGUAGE_STORAGE_KEY = "talqo-language"
-
-function currentLanguage(): DashboardLanguage {
-	const language = getI18n()?.resolvedLanguage
-	return isDashboardLanguage(language) ? language : "en"
-}
 
 const LanguageContext = createContext<{
 	language: DashboardLanguage
@@ -17,13 +11,16 @@ const LanguageContext = createContext<{
 } | null>(null)
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-	const [language, setLanguageState] = useState<DashboardLanguage>(currentLanguage)
+	const { i18n } = useTranslation()
+	const language: DashboardLanguage = isDashboardLanguage(i18n.resolvedLanguage) ? i18n.resolvedLanguage : "en"
 
-	const setLanguage = useCallback((next: DashboardLanguage) => {
-		setLanguageState(next)
-		window.localStorage.setItem(LANGUAGE_STORAGE_KEY, next)
-		void changeLanguage(next)
-	}, [])
+	const setLanguage = useCallback(
+		(next: DashboardLanguage) => {
+			window.localStorage.setItem(LANGUAGE_STORAGE_KEY, next)
+			void i18n.changeLanguage(next)
+		},
+		[i18n],
+	)
 
 	useEffect(() => {
 		document.documentElement.lang = language

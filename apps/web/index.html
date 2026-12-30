@@ -9,6 +9,7 @@
 		<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0a0a" />
 		<title>Talqo</title>
 		<script>
+			// Keep in sync with getInitialTheme and applyTheme in src/lib/use-theme.tsx.
 			try {
 				var theme = localStorage.getItem("talqo-theme")
 				var dark = theme === "dark" || (theme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches)
