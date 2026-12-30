@@ -1802,6 +1802,42 @@ describe("createChatClient", () => {
 		}
 	})
 
+	test("stops recovering a website-tool send the server never accepted", async () => {
+		const storage = createMemoryStorage()
+		const key = createChatStorageKey("https://api.example.test", "embed")
+		await storage.setItem(
+			key,
+			JSON.stringify({
+				version: 1,
+				credential: "credential",
+				pending: { requestId: "request", text: "Update the page", clientTools: true },
+			}),
+		)
+		let loads = 0
+		const client = createChatClient({
+			apiUrl: "https://api.example.test",
+			embedToken: "embed",
+			storage,
+			recoveryDelays: [0],
+			transport: baseTransport({
+				loadSession: async () => {
+					loads += 1
+					throw new ChatTransportError({ code: "chat-session-unauthorized", status: 401 })
+				},
+			}),
+		})
+		try {
+			await client.initialize()
+			await waitForSnapshot(client, () => client.getSnapshot().notices.includes("recovery-unavailable"))
+
+			expect(loads).toBe(1)
+			expect(await storage.getItem(key)).toBeNull()
+			expect(client.getSnapshot().messages.at(-1)).toMatchObject({ text: "Update the page", outcome: "interrupted" })
+		} finally {
+			client.dispose()
+		}
+	})
+
 	test("resubmits a stored pending message with its original identity and hides its site context", async () => {
 		const storage = createMemoryStorage()
 		const pending = { requestId: "request", text: "Site context:\nCurrent page path: /account\n\n---\nhello" }
