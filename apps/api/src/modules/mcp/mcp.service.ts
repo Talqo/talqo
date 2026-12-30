@@ -450,6 +450,15 @@ async function exchangeOAuthCode(
 	}
 }
 
+function attemptMatches(pending: McpOAuthPending | undefined, input: OAuthCallbackInput): pending is McpOAuthPending {
+	return (
+		pending !== undefined &&
+		input.state === pending.state &&
+		pending.userId === input.userId &&
+		pending.sessionTokenHash === input.sessionTokenHash
+	)
+}
+
 export async function handleMcpOAuthCallback(
 	agentId: string,
 	serverId: string,
@@ -459,13 +468,7 @@ export async function handleMcpOAuthCallback(
 	const row = await repo.find(serverId)
 	if (row?.agentId !== agentId) return
 	const pending = oauthPendingOf(vault, row)
-	if (
-		!pending ||
-		input.state !== pending.state ||
-		pending.userId !== input.userId ||
-		pending.sessionTokenHash !== input.sessionTokenHash
-	)
-		return
+	if (!attemptMatches(pending, input)) return
 	// Claim the attempt by bumping the generation: a concurrent callback then fails its own claim.
 	const claimed = await repo.updateOAuth(
 		serverId,
