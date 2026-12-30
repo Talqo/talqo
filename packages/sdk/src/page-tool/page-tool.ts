@@ -346,6 +346,7 @@ export function createPageTool(options: {
 			root.addEventListener("toggle", releaseChatDialogs, { capture: true, signal: lifetime.signal })
 		panel = document.createElement("div")
 		panel.lang = options.language === "cs" ? "cs" : "en"
+		panel.setAttribute("translate", "no")
 		const shadow = panel.attachShadow({ mode: "open" })
 		const style = document.createElement("style")
 		style.textContent = pageToolStyles

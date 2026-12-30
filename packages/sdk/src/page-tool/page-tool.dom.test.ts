@@ -280,6 +280,20 @@ test("declines an approved action without dispatching it", async () => {
 	page.dispose()
 })
 
+test("labels the localized page controls and opts them out of browser translation", async () => {
+	buttonFixture()
+	const page = newPage({ language: "cs" })
+	const pending = pendingApproval(toolsFor(page))
+	await Bun.sleep(10)
+	const panel = document.body.querySelector<HTMLElement>("div:last-child")!
+	expect(panel.lang).toBe("cs")
+	expect(panel.getAttribute("translate")).toBe("no")
+	const root = panel.shadowRoot!
+	;[...root.querySelectorAll("button")].find((button) => button.textContent === "Zrušit")?.click()
+	expect(await pending).toMatchObject({ status: "declined" })
+	page.dispose()
+})
+
 test("adopts the palette when the theme root mounts late and follows its changes", async () => {
 	buttonFixture()
 	const page = newPage({ themeRoot: () => document.querySelector<HTMLElement>("[data-palette]") })
