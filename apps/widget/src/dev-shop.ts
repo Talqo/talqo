@@ -58,6 +58,46 @@ function applySearch(container: Element, value: string) {
 		article.hidden = !article.dataset.product?.includes(search)
 }
 
+type RegisterTool = (tool: {
+	name: string
+	description: string
+	inputSchema: Record<string, unknown>
+	execute(input: Record<string, unknown>): Promise<string>
+}) => Promise<unknown>
+
+function registerFindProductTool(): void {
+	const context = (document as { modelContext?: unknown }).modelContext
+	if (
+		typeof context !== "object" ||
+		context === null ||
+		!("registerTool" in context) ||
+		typeof context.registerTool !== "function"
+	)
+		return
+	void (context as { registerTool: RegisterTool })
+		.registerTool({
+			name: "find_product",
+			description: "Find a product in the demo shop catalog by name",
+			inputSchema: {
+				type: "object",
+				properties: { query: { type: "string", description: "Product name to search for" } },
+				required: ["query"],
+				additionalProperties: false,
+			},
+			execute: async (input) => {
+				const query = (typeof input.query === "string" ? input.query : "").toLowerCase()
+				const products = [...document.querySelectorAll<HTMLElement>("#shop-page article[data-product]")]
+					.filter((article) => article.dataset.product?.includes(query))
+					.map((article) => ({
+						name: article.querySelector("h2")?.textContent ?? "",
+						available: !article.querySelector("button:disabled"),
+					}))
+				return JSON.stringify(products)
+			},
+		})
+		.catch(() => undefined)
+}
+
 if (currentPage === "catalog") {
 	page.innerHTML = `<h1>Talqo demo shop</h1><label>Search products <input type="search" id="product-search"></label>
 <article data-product="everyday t-shirt"><h2>Everyday T-shirt</h2><p>Soft cotton. ${money(PRICE)}.</p><a href="${url("product")}">View Everyday T-shirt</a></article>
@@ -65,6 +105,7 @@ if (currentPage === "catalog") {
 	page.querySelector<HTMLInputElement>("#product-search")?.addEventListener("input", (event) => {
 		if (event.target instanceof HTMLInputElement) applySearch(page, event.target.value)
 	})
+	registerFindProductTool()
 } else if (currentPage === "product") {
 	page.innerHTML = `<h1>Everyday T-shirt</h1><p>Soft cotton. ${money(PRICE)} each.</p>
 <form id="product-form"><label>Size <select name="size"><option>Small</option><option>Medium</option><option>Large</option></select></label>
