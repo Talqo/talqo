@@ -13,7 +13,7 @@ const { ThemeProvider } = await import("@/lib/use-theme")
 const { createRootRoute, createRoute, createRouter, createMemoryHistory, RouterProvider, Outlet } =
 	await import("@tanstack/react-router")
 const { PageHeader } = await import("@/components/page-header")
-const { t } = await import("i18next")
+const { changeLanguage, t } = await import("i18next")
 
 let harness: ReturnType<typeof createTestHarness> | undefined
 
@@ -23,6 +23,7 @@ afterEach(async () => {
 	mock.restore()
 	window.localStorage.removeItem("talqo-language")
 	document.documentElement.lang = "en"
+	await changeLanguage("en")
 })
 
 type SessionMock = {
@@ -464,6 +465,7 @@ test("clears protected caches when access is revoked before the role refetch com
 
 test("reflects the stored dashboard language on the document", async () => {
 	window.localStorage.setItem("talqo-language", "cs")
+	await changeLanguage()
 	mockSignedInAdmin()
 	await renderPage(<h1>{t("account.heading")}</h1>)
 	expect(document.documentElement.lang).toBe("cs")

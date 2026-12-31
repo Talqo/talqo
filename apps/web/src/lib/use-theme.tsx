@@ -14,7 +14,6 @@ export function getInitialTheme(): Theme {
 
 export function applyTheme(theme: Theme) {
 	document.documentElement.classList.toggle("dark", theme === "dark")
-	window.localStorage.setItem(STORAGE_KEY, theme)
 }
 
 const ThemeContext = createContext<{ theme: Theme; toggleTheme: () => void } | null>(null)
@@ -26,6 +25,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 		setTheme((previous) => {
 			const next = previous === "dark" ? "light" : "dark"
 			applyTheme(next)
+			window.localStorage.setItem(STORAGE_KEY, next)
 			return next
 		})
 	}, [])

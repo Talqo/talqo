@@ -20,6 +20,7 @@
 		"@tanstack/react-query": "^5.109.0",
 		"@tanstack/react-router": "1.172.1",
 		"i18next": "^27.2.17",
+		"i18next-browser-languagedetector": "8.3.2",
 		"lucide-react": "1.96.0",
 		"react": "19.3.1",
 		"react-dom": "19.3.1",

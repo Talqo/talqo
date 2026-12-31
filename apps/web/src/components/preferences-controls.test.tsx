@@ -10,6 +10,19 @@ await import("@/lib/i18n")
 
 const { LanguageSelect } = await import("./preferences-controls")
 const { LanguageProvider } = await import("@/lib/use-language")
+
+const originalLanguages = window.navigator.languages
+const originalLanguage = window.navigator.language
+
+function setBrowserLanguages(languages: Array<string>) {
+	Object.defineProperty(window.navigator, "languages", { value: languages, configurable: true })
+	Object.defineProperty(window.navigator, "language", { value: languages[0] ?? "en", configurable: true })
+}
+
+function restoreBrowserLanguages() {
+	Object.defineProperty(window.navigator, "languages", { value: originalLanguages, configurable: true })
+	Object.defineProperty(window.navigator, "language", { value: originalLanguage, configurable: true })
+}
 const { createRoot } = await import("react-dom/client")
 const { act } = await import("react")
 const { default: i18n } = await import("i18next")
@@ -59,9 +72,33 @@ beforeEach(async () => {
 afterEach(async () => {
 	await unmountLanguageSelect()
 	window.localStorage.removeItem("talqo-language")
+	restoreBrowserLanguages()
 	document.documentElement.lang = "en"
 	await i18n.changeLanguage("en")
 })
+
+test.each([
+	{ stored: null, languages: ["de-DE", "cs-CZ"], expected: "cs" },
+	{ stored: null, languages: ["en-GB"], expected: "en" },
+	{ stored: null, languages: [], expected: "en" },
+	{ stored: "en", languages: ["cs"], expected: "en" },
+	{ stored: "unsupported", languages: ["cs-CZ", "en"], expected: "cs" },
+] as const)(
+	"resolves stored language first, then browser languages, then English",
+	async ({ stored, languages, expected }) => {
+		if (stored === null) {
+			window.localStorage.removeItem("talqo-language")
+		} else {
+			window.localStorage.setItem("talqo-language", stored)
+		}
+		setBrowserLanguages([...languages])
+
+		await i18n.changeLanguage()
+
+		expect(i18n.resolvedLanguage).toBe(expected)
+		expect(window.localStorage.getItem("talqo-language")).toBe(stored)
+	},
+)
 
 test.each([
 	{ stored: "cs", language: "cs", label: "Čeština", displayed: "CS" },
@@ -70,6 +107,7 @@ test.each([
 	"initializes the selector and document from storage, rejecting unknown languages",
 	async ({ stored, language, label, displayed }) => {
 		window.localStorage.setItem("talqo-language", stored)
+		await i18n.changeLanguage()
 		await renderLanguageSelect()
 
 		expect(document.documentElement.lang).toBe(language)
