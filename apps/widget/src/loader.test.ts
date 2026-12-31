@@ -133,13 +133,13 @@ describe("widget loader", () => {
 
 	test("sizes the launcher from the configured size", () => {
 		const launcher = boot(() => fakeClient({ theme: "light", position: "bottom-right", launcherSize: "large" }))
-		expect(launcher.style.getPropertyValue("--talqo-loader-size")).toBe("3.5rem")
-		expect(launcher.style.getPropertyValue("--talqo-loader-mark-size")).toBe("2rem")
+		expect(launcher.style.getPropertyValue("--talqo-loader-size")).toBe("56px")
+		expect(launcher.style.getPropertyValue("--talqo-loader-mark-size")).toBe("32px")
 	})
 
 	test("defaults the launcher to medium for an unknown size", () => {
 		const launcher = boot(() => fakeClient({ theme: "light", position: "bottom-right", launcherSize: "huge" }))
-		expect(launcher.style.getPropertyValue("--talqo-loader-size")).toBe("2.75rem")
+		expect(launcher.style.getPropertyValue("--talqo-loader-size")).toBe("44px")
 	})
 
 	test("mounts the chat on click and tears it down after a remount", async () => {

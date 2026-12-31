@@ -14,6 +14,13 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+	--spacing: 4px;
+	--text-xs: 12px;
+	--text-sm: 14px;
+	--breakpoint-sm: 640px;
+}
+
 @theme inline {
 	--color-background: var(--talqo-background);
 	--color-foreground: var(--talqo-foreground);
@@ -154,7 +161,7 @@
 
 .talqo-widget [data-slot="markdown"] pre {
 	margin: 0.5em 0;
-	padding: 0.5rem 0.75rem;
+	padding: 8px 12px;
 	overflow-x: auto;
 	border-radius: var(--talqo-radius-surface);
 	background: color-mix(in srgb, var(--talqo-foreground) 8%, transparent);
