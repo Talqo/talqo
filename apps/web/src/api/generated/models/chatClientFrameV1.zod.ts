@@ -6,14 +6,15 @@
  */
 import * as zod from 'zod';
 import { ClientToolManifest } from './clientToolManifest.zod';
+import { WebMcpToolManifest } from './webMcpToolManifest.zod';
 
 export const chatClientFrameV1OneTextMin = 1;
 
-export const chatClientFrameV1ThreeToolCallIdMax = 256;
-
 export const chatClientFrameV1FourToolCallIdMax = 256;
 
-export const chatClientFrameV1FourErrorMax = 4096;
+export const chatClientFrameV1FiveToolCallIdMax = 256;
+
+export const chatClientFrameV1FiveErrorMax = 4096;
 
 
 
@@ -24,22 +25,28 @@ export const ChatClientFrameV1 = zod.union([zod.object({
   "requestId": zod.uuid(),
   "text": zod.string().min(chatClientFrameV1OneTextMin),
   "tools": ClientToolManifest,
+  "webMcpTools": WebMcpToolManifest.optional(),
   "pageSession": zod.uuid().optional()
 }),zod.object({
   "version": zod.literal(1),
   "type": zod.enum(['resume']),
   "credential": zod.uuid(),
+  "webMcpTools": WebMcpToolManifest.optional(),
   "pageSession": zod.uuid()
 }),zod.object({
   "version": zod.literal(1),
+  "type": zod.enum(['webmcp-tools']),
+  "tools": WebMcpToolManifest
+}),zod.object({
+  "version": zod.literal(1),
   "type": zod.enum(['tool-result']),
-  "toolCallId": zod.string().max(chatClientFrameV1ThreeToolCallIdMax),
+  "toolCallId": zod.string().max(chatClientFrameV1FourToolCallIdMax),
   "output": zod.unknown()
 }),zod.object({
   "version": zod.literal(1),
   "type": zod.enum(['tool-error']),
-  "toolCallId": zod.string().max(chatClientFrameV1FourToolCallIdMax),
-  "error": zod.string().max(chatClientFrameV1FourErrorMax)
+  "toolCallId": zod.string().max(chatClientFrameV1FiveToolCallIdMax),
+  "error": zod.string().max(chatClientFrameV1FiveErrorMax)
 }),zod.object({
   "version": zod.literal(1),
   "type": zod.enum(['cancel'])

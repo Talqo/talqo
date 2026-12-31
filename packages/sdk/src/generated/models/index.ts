@@ -15,3 +15,4 @@ export * from './embedScheme.zod';
 export * from './getChatSession200.zod';
 export * from './messagePart.zod';
 export * from './problemDetails.zod';
+export * from './webMcpToolManifest.zod';

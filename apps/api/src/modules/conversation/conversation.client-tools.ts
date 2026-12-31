@@ -4,6 +4,7 @@ import { jsonSchema, type ModelMessage, tool, type ToolExecutionOptions } from "
 
 export const PAGE_TOOL_NAME = "talqo_page"
 export const CLIENT_TOOL_LIMIT = 8
+export const WEBMCP_TOOL_LIMIT = 32
 const CLIENT_TOOL_CALL_LIMIT = 16
 const PAGE_TOOL_CALL_LIMIT = 64
 export const TOOL_PAYLOAD_BYTES = 262_144
@@ -13,6 +14,7 @@ const TOOL_NAME_HASH_CHARACTERS = 32
 
 type ClientToolDefinition = {
 	name: string
+	displayName?: string
 	description?: string
 	inputSchema: Record<string, unknown>
 	outputSchema?: Record<string, unknown>
@@ -39,20 +41,33 @@ export type ClientToolChannel = {
 	interrupt(): void
 	accept(result: ClientToolResult): void
 	resumePage(): void
+	replaceWebMcp(definitions: Array<ClientToolDefinition>): void
+	setWebMcpEnabled(enabled: boolean): void
+	clearWebMcp(): void
 }
 
 export function createClientToolChannel(
 	definitions: Array<ClientToolDefinition>,
 	dispatch: (request: ClientToolRequest) => void,
 	maxContextCharacters: number,
+	webMcpDefinitions: Array<ClientToolDefinition> = [],
 ): ClientToolChannel {
 	const pending = new Map<
 		string,
-		{ name: string; resolve(value: unknown): void; reject(error: Error): void; cleanup(): void }
+		{
+			name: string
+			websiteAction: boolean
+			resolve(value: unknown): void
+			reject(error: Error): void
+			cleanup(): void
+		}
 	>()
 	const received = new Map<string, string>()
 	let calls = 0
 	let customCalls = 0
+	let webMcpEnabled = false
+	let pendingWebMcp: Array<ClientToolDefinition> | undefined
+	const webMcpModelNames = new Set<string>()
 	const controller = new AbortController()
 	function interrupt() {
 		controller.abort(new Error("Client connection interrupted"))
@@ -63,9 +78,16 @@ export function createClientToolChannel(
 		pending.clear()
 	}
 	const binding: ToolBinding = { names: new Map(), tools: {} }
-	for (const definition of definitions) {
+	function register(definition: ClientToolDefinition, websiteAction: boolean): string | undefined {
 		const name = `client_${new Bun.CryptoHasher("sha256").update(definition.name).digest("hex").slice(0, TOOL_NAME_HASH_CHARACTERS)}`
-		binding.names.set(name, { source: "client", serverName: "", toolName: definition.name })
+		if (binding.names.has(name)) return undefined
+		binding.names.set(name, {
+			source: "client",
+			serverName: "",
+			toolName: definition.name,
+			...(websiteAction && { websiteAction: true }),
+			...(definition.displayName && { displayName: definition.displayName }),
+		})
 		binding.tools[name] = tool({
 			// Page text is untrusted: quote it so the model reads it as data, not instructions.
 			description: definition.description
@@ -75,8 +97,7 @@ export function createClientToolChannel(
 			strict: definition.strict,
 			inputExamples: definition.inputExamples,
 			execute: async (input: unknown, options: ToolExecutionOptions<unknown>) => {
-				if (definition.name !== PAGE_TOOL_NAME && ++customCalls > CLIENT_TOOL_CALL_LIMIT)
-					throw new Error("Client tool call limit reached")
+				if (!websiteAction && ++customCalls > CLIENT_TOOL_CALL_LIMIT) throw new Error("Client tool call limit reached")
 				if (++calls > PAGE_TOOL_CALL_LIMIT) throw new Error("Client tool call limit reached")
 				if (controller.signal.aborted) throw new Error("Client connection interrupted")
 				if (Buffer.byteLength(JSON.stringify(input)) > TOOL_PAYLOAD_BYTES) throw new Error("Tool input too large")
@@ -90,7 +111,7 @@ export function createClientToolChannel(
 						reject(new Error("Tool execution cancelled"))
 					}
 					const cleanup = () => abortSignal?.removeEventListener("abort", abort)
-					pending.set(toolCallId, { name: definition.name, resolve, reject, cleanup })
+					pending.set(toolCallId, { name: definition.name, websiteAction, resolve, reject, cleanup })
 					abortSignal?.addEventListener("abort", abort, { once: true })
 					try {
 						dispatch({
@@ -109,7 +130,25 @@ export function createClientToolChannel(
 				})
 			},
 		})
+		return name
 	}
+	function applyWebMcp(replacements: Array<ClientToolDefinition>) {
+		clearWebMcp()
+		for (const definition of replacements) {
+			const name = register(definition, true)
+			if (name) webMcpModelNames.add(name)
+		}
+	}
+	function clearWebMcp() {
+		pendingWebMcp = undefined
+		for (const name of webMcpModelNames) {
+			binding.names.delete(name)
+			delete binding.tools[name]
+		}
+		webMcpModelNames.clear()
+	}
+	for (const definition of definitions) register(definition, definition.name === PAGE_TOOL_NAME)
+	applyWebMcp(webMcpDefinitions)
 	return {
 		binding,
 		signal: controller.signal,
@@ -120,10 +159,23 @@ export function createClientToolChannel(
 			return calls > 0
 		},
 		interrupt,
+		replaceWebMcp(replacements: Array<ClientToolDefinition>) {
+			// A replacement can arrive before the service enables WebMCP for this agent; apply the latest one on enable.
+			if (!webMcpEnabled) {
+				pendingWebMcp = replacements
+				return
+			}
+			applyWebMcp(replacements)
+		},
+		setWebMcpEnabled(enabled: boolean) {
+			webMcpEnabled = enabled
+			if (enabled && pendingWebMcp) applyWebMcp(pendingWebMcp)
+		},
+		clearWebMcp,
 		resumePage() {
 			let interruptedCustomCall = false
 			for (const [toolCallId, call] of pending) {
-				if (call.name !== PAGE_TOOL_NAME) {
+				if (!call.websiteAction) {
 					interruptedCustomCall = true
 					continue
 				}

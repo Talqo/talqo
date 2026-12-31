@@ -33,7 +33,13 @@ import { createProviderModel } from "./ai-provider.models.ts"
 import { getProviderDefinition, PROVIDER_DEFINITIONS } from "./ai-provider.registry.ts"
 
 export type { AiProviderId } from "./ai-provider.registry.ts"
-type ToolIdentity = { serverName: string; toolName: string; source?: "client" | "mcp" }
+export type ToolIdentity = {
+	serverName: string
+	toolName: string
+	source?: "client" | "mcp"
+	websiteAction?: boolean
+	displayName?: string
+}
 export type ToolEvent =
 	| { identity: ToolIdentity; toolCallId: string; toolName: string; input: unknown; type: "tool-start" }
 	| {
@@ -44,7 +50,7 @@ export type ToolEvent =
 			errorText?: string
 			type: "tool-end"
 	  }
-export type ToolBinding = { names: Map<string, ToolIdentity>; tools: ToolSet }
+export type ToolBinding = { names: Map<string, ToolIdentity>; tools: ToolSet; refresh?: () => void | Promise<void> }
 type PrepareTextOperationInput = {
 	maxOutputTokens: number
 	messages: Array<ModelMessage>
@@ -120,6 +126,31 @@ function splitInstructions(messages: Array<ModelMessage>) {
 /** MCP servers answer failures inside a successful result envelope. */
 function isErrorOutput(output: unknown) {
 	return output !== null && typeof output === "object" && (output as { isError?: unknown }).isError === true
+}
+
+function isWebsiteActionCall(tools: ToolBinding | undefined, toolName: string): boolean {
+	const entry = tools?.names.get(toolName)
+	return entry?.source === "client" && (entry.websiteAction === true || entry.toolName === "talqo_page")
+}
+
+function createStepLimiter(tools: ToolBinding | undefined) {
+	let usedWebsiteAction = false
+	return ({ steps }: { steps: ReadonlyArray<{ toolCalls: ReadonlyArray<{ toolName: string }> }> }): boolean => {
+		// Latch while the name is still advertised; a later replacement may retire it.
+		usedWebsiteAction ||= steps.some((step) => step.toolCalls.some((call) => isWebsiteActionCall(tools, call.toolName)))
+		return steps.length >= (usedWebsiteAction ? MAX_PAGE_TOOL_STEPS : MAX_TOOL_STEPS)
+	}
+}
+
+function refreshStep(tools: ToolBinding | undefined) {
+	if (!tools?.refresh) return {}
+	// The SDK re-reads the tools object after this hook. Keep a regression test for replacements.
+	return {
+		prepareStep: async () => {
+			await tools.refresh?.()
+			return { activeTools: Object.keys(tools.tools) }
+		},
+	}
 }
 
 export function createAiProviderService(dependencies: ServiceDependencies) {
@@ -313,17 +344,10 @@ export function createAiProviderService(dependencies: ServiceDependencies) {
 				maxRetries: 2,
 				streamRetries: 0,
 				abortSignal: signal,
-				stopWhen: ({ steps }) => {
-					const usedPage = steps.some((step) =>
-						step.toolCalls.some((call) => {
-							const entry = tools?.names.get(call.toolName)
-							return entry?.source === "client" && entry.toolName === "talqo_page"
-						}),
-					)
-					return steps.length >= (usedPage ? MAX_PAGE_TOOL_STEPS : MAX_TOOL_STEPS)
-				},
+				stopWhen: createStepLimiter(tools),
 				onError: () => undefined,
 				...(tools && { tools: tools.tools }),
+				...refreshStep(tools),
 				onAbort: abort,
 				onToolExecutionStart: async ({ toolCall }) => {
 					// Execution can run ahead of fullStream; wait for the ordered call to become durable.

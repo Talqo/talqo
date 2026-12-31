@@ -78,6 +78,11 @@ function waitForRelease(signal: AbortSignal, pendingStreams: Array<PendingStream
 }
 
 function answerFor(messages: Array<ChatMessage>): { chunks: Array<string>; delayed: boolean } {
+	const webmcpResult = messages.find(
+		(message) =>
+			message.role === "tool" && typeof message.content === "string" && message.content.includes("everyday T-shirt"),
+	)
+	if (webmcpResult) return { chunks: ["Found the Everyday T-shirt."], delayed: false }
 	const latest = text(messages.at(-1))
 	if (messages.at(-1)?.role === "tool" || latest === "Remember the page result") {
 		const output = messages.find(
@@ -123,12 +128,15 @@ function streamCompletion(
 		(message) => message.role === "user" && text(message).startsWith("Buy two large T-shirts"),
 	)
 	const order = ordering ? orderAction(messages) : undefined
+	const asksForWebmcp = text(messages.at(-1)) === "Find the everyday T-shirt"
 	let clientTool: NonNullable<CompletionRequest["tools"]>[number] | undefined
 	if (ordering && order?.input != null)
 		clientTool = tools?.find((entry) => entry.function.description?.includes("Observe and operate"))
 	else if (asksForPage)
 		clientTool = tools?.find((entry) => entry.function.description?.includes("Read the host page title"))
+	else if (asksForWebmcp) clientTool = tools?.find((entry) => entry.function.description?.includes("find_product"))
 	if (asksForPage && !clientTool) throw new Error("The SDK client tool manifest did not reach the provider")
+	if (asksForWebmcp && !clientTool) throw new Error("The WebMCP tool manifest did not reach the provider")
 	const stockTool = asksForPage ? tools?.find((entry) => entry.function.name.endsWith("get_stock_level")) : undefined
 	let answer: ReturnType<typeof answerFor>
 	if (order?.answer) answer = { chunks: [order.answer], delayed: false }
@@ -146,7 +154,7 @@ function streamCompletion(
 								type: "function",
 								function: {
 									name: clientTool.function.name,
-									arguments: JSON.stringify(order?.input ?? {}),
+									arguments: JSON.stringify(order?.input ?? (asksForWebmcp ? { query: "everyday T-shirt" } : {})),
 								},
 							},
 						]

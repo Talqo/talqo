@@ -20,9 +20,13 @@ export default defineConfig({
 	fullyParallel: true,
 	outputDir: "test-results",
 	projects: [
-		{ name: "chromium", use: { ...devices["Desktop Chrome"] } },
-		{ name: "firefox", use: { ...devices["Desktop Firefox"] } },
-		{ name: "webkit", use: { ...devices["Desktop Safari"] } },
+		{
+			name: "chromium",
+			use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--enable-features=WebMCPv2"] } },
+		},
+		// WebMCP needs Chromium; the spec registers via document.modelContext, absent elsewhere.
+		{ name: "firefox", testIgnore: /webmcp\.spec\.ts/, use: { ...devices["Desktop Firefox"] } },
+		{ name: "webkit", testIgnore: /webmcp\.spec\.ts/, use: { ...devices["Desktop Safari"] } },
 	],
 	reporter: isCI ? [["line"], ["html", { open: "never" }]] : "list",
 	retries: isCI ? CI_RETRIES : 0,

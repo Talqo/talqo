@@ -77,9 +77,9 @@ function validateDefinition(name: string, definition: ToolSet[string]): void {
 	validateFields(name, definition)
 }
 
-export function captureClientTools(definitions: ToolSet = {}): ClientToolRegistry {
+export function captureClientTools(definitions: ToolSet = {}, limit = CLIENT_TOOL_LIMIT): ClientToolRegistry {
 	const registry = new Map(Object.entries(definitions).map(([name, definition]) => [name, { ...definition }]))
-	if (registry.size > CLIENT_TOOL_LIMIT) throw new Error("Register at most 8 client tools")
+	if (registry.size > limit) throw new Error(`Register at most ${limit} client tools`)
 	for (const [name, definition] of registry) validateDefinition(name, definition)
 	let manifest: Promise<ClientToolManifest> | undefined
 	async function resolveManifest(): Promise<ClientToolManifest> {

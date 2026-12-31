@@ -78,6 +78,16 @@ function annotateChatEvent(c: Context<ChatEnv>, event: ChatEvent, counts: ToolCo
 	else if (event.type === "part") annotateToolEvent(c, event.part, counts)
 }
 
+function hasValidOrigin(origin: string | undefined): boolean {
+	if (!origin) return true
+	try {
+		const url = new URL(origin)
+		return ["http:", "https:"].includes(url.protocol) && url.origin === origin
+	} catch {
+		return false
+	}
+}
+
 function parseClientFrame(data: string): ClientFrame | undefined {
 	try {
 		const parsed = chatClientFrameSchema.safeParse(JSON.parse(data))
@@ -121,14 +131,7 @@ export function createConversationRoutes(
 		if (c.req.header("upgrade")?.toLowerCase() !== "websocket")
 			return problemResponse(c, PROBLEM_CODES.INVALID_REQUEST, HTTP_STATUS.BAD_REQUEST)
 		const origin = c.req.header("origin")
-		if (origin) {
-			try {
-				const url = new URL(origin)
-				if (!["http:", "https:"].includes(url.protocol) || url.origin !== origin) throw new Error("Invalid origin")
-			} catch {
-				return problemResponse(c, PROBLEM_CODES.INVALID_REQUEST, HTTP_STATUS.BAD_REQUEST)
-			}
-		}
+		if (!hasValidOrigin(origin)) return problemResponse(c, PROBLEM_CODES.INVALID_REQUEST, HTTP_STATUS.BAD_REQUEST)
 		const peer = peerSource(c)
 		const normalized = resolveClientNetwork(
 			peer.peerAddress,
@@ -143,6 +146,7 @@ export function createConversationRoutes(
 		let pageConnection: ReturnType<typeof createPageConnection> | undefined
 		let socketSender: ((message: string) => void) | undefined
 		let resuming = false
+		let pendingResumeWebMcp: Extract<ClientFrame, { type: "webmcp-tools" }>["tools"] | undefined
 		let resumeCancellationRequested = false
 		let started = false
 		let ownsTurn = false
@@ -180,7 +184,10 @@ export function createConversationRoutes(
 		function frameLimit(): number {
 			return started
 				? TOOL_PAYLOAD_BYTES + FRAME_ENVELOPE_BYTES
-				: env.TALQO_CHAT_MAX_INPUT_CHARACTERS * MAX_JSON_BYTES_PER_CODE_POINT + MANIFEST_BYTES + FRAME_ENVELOPE_BYTES
+				: env.TALQO_CHAT_MAX_INPUT_CHARACTERS * MAX_JSON_BYTES_PER_CODE_POINT +
+						MANIFEST_BYTES +
+						MANIFEST_BYTES +
+						FRAME_ENVELOPE_BYTES
 		}
 
 		function sendTurnFrame(ws: ChatSocket, message: unknown): void {
@@ -200,9 +207,12 @@ export function createConversationRoutes(
 						networkHash,
 						clientTools: channel,
 						cancellationSignal: cancellation.signal,
-						clientManifestFingerprint: frame.tools.length
-							? new Bun.CryptoHasher("sha256").update(JSON.stringify(frame.tools)).digest("hex")
-							: undefined,
+						clientManifestFingerprint:
+							frame.tools.length || frame.webMcpTools?.length
+								? new Bun.CryptoHasher("sha256")
+										.update(JSON.stringify({ tools: frame.tools, webMcpTools: frame.webMcpTools }))
+										.digest("hex")
+								: undefined,
 					},
 					(message) => {
 						if (message.type === "terminal" || message.type === "error") terminal = true
@@ -223,10 +233,10 @@ export function createConversationRoutes(
 			}
 		}
 
-		function isPageStartRejected(frame: StartFrame): boolean {
+		function isStartRejected(frame: StartFrame): boolean {
 			if (started) return true
 			if (!frame.pageSession) return false
-			return pageConnections.has(frame.pageSession) || !frame.tools.some((tool) => tool.name === "talqo_page")
+			return pageConnections.has(frame.pageSession)
 		}
 
 		function registerPageSession(frame: StartFrame, ws: ChatSocket): void {
@@ -245,17 +255,18 @@ export function createConversationRoutes(
 		}
 
 		function createTurnChannel(frame: StartFrame, ws: ChatSocket): void {
-			if (!frame.tools.length) return
+			if (!frame.tools.length && !frame.webMcpTools?.length && !frame.pageSession) return
 			channel = createClientToolChannel(
 				frame.tools,
 				(message) => sendTurnFrame(ws, message),
 				env.TALQO_CHAT_MAX_INPUT_CHARACTERS,
+				frame.webMcpTools ?? [],
 			)
 			pageConnection?.setChannel(channel)
 		}
 
 		function startTurn(frame: StartFrame, ws: ChatSocket): void {
-			if (isPageStartRejected(frame)) {
+			if (isStartRejected(frame)) {
 				failFrame(ws)
 				return
 			}
@@ -298,26 +309,33 @@ export function createConversationRoutes(
 			const send = (message: string) => ws.send(message)
 			socketSender = send
 			clearTimeout(deadline)
+			async function prepareResume(conn: NonNullable<typeof connection>): Promise<boolean> {
+				await activeService().authorizePageResume(frame.credential, embedToken)
+				if (frame.webMcpTools) conn.channel?.replaceWebMcp(frame.webMcpTools)
+				if (resumeCancellationRequested) conn.cancel()
+				return !(closed || terminal)
+			}
+			function attachResumedSocket(conn: NonNullable<typeof connection>): boolean {
+				return conn.attach(
+					send,
+					() => {
+						terminal = true
+						completion.resolve()
+						ws.close(SOCKET_NORMAL_CLOSE)
+					},
+					() => ws.close(SOCKET_NORMAL_CLOSE),
+				)
+			}
 			void (async () => {
 				try {
-					await activeService().authorizePageResume(frame.credential, embedToken)
-					if (resumeCancellationRequested) connection.cancel()
-					if (closed || terminal) return
-					const attached = connection.attach(
-						send,
-						() => {
-							terminal = true
-							completion.resolve()
-							ws.close(SOCKET_NORMAL_CLOSE)
-						},
-						() => ws.close(SOCKET_NORMAL_CLOSE),
-					)
-					if (!attached) {
+					if (!(await prepareResume(connection))) return
+					if (!attachResumedSocket(connection)) {
 						failFrame(ws)
 						return
 					}
 					pageConnection = connection
 					channel = connection.channel
+					if (pendingResumeWebMcp) channel?.replaceWebMcp(pendingResumeWebMcp)
 				} catch {
 					failFrame(ws)
 				} finally {
@@ -325,6 +343,21 @@ export function createConversationRoutes(
 					if (!pageConnection) completion.resolve()
 				}
 			})()
+		}
+
+		function replaceWebMcpTools(frame: Extract<ClientFrame, { type: "webmcp-tools" }>, ws: ChatSocket): void {
+			if (cancellation.signal.aborted) return
+			// The resumed channel attaches only after authorization; keep the latest frame until then.
+			if (!channel && resuming) {
+				pendingResumeWebMcp = frame.tools
+				return
+			}
+			try {
+				if (!channel) throw new Error("No client tools")
+				channel.replaceWebMcp(frame.tools)
+			} catch {
+				failFrame(ws)
+			}
 		}
 
 		function acceptToolFrame(
@@ -360,12 +393,19 @@ export function createConversationRoutes(
 			return true
 		}
 
+		function detachSocketOrInterruptChannel(): boolean {
+			if (detachPageSocket()) return true
+			channel?.interrupt()
+			return false
+		}
+
 		function handleClientFrame(frame: ClientFrame, ws: ChatSocket): void {
 			if (frame.type === "start") startTurn(frame, ws)
 			else if (frame.type === "resume") resumeTurn(frame, ws)
 			else if (!started) failFrame(ws)
 			else if (isStalePageFrame()) return
 			else if (frame.type === "cancel") cancelTurn()
+			else if (frame.type === "webmcp-tools") replaceWebMcpTools(frame, ws)
 			else acceptToolFrame(frame, ws)
 		}
 
@@ -396,14 +436,11 @@ export function createConversationRoutes(
 			onClose() {
 				closed = true
 				clearTimeout(deadline)
-				if (!detachPageSocket()) {
-					clearTimeout(timeout)
-					channel?.interrupt()
-				}
+				if (!detachSocketOrInterruptChannel()) clearTimeout(timeout)
 				if (!ownsTurn) completion.resolve()
 			},
 			onError() {
-				if (!detachPageSocket()) channel?.interrupt()
+				detachSocketOrInterruptChannel()
 			},
 		}).catch((error: unknown) => {
 			completion.resolve()

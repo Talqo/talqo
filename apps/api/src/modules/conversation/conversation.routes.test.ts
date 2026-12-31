@@ -195,6 +195,49 @@ describe("public conversation routes", () => {
 			await server.stop(true)
 		}
 	})
+	it("buffers a WebMCP replacement sent while a resume is authorizing", async () => {
+		const authorizing = Promise.withResolvers<void>()
+		const authorized = Promise.withResolvers<void>()
+		const { app, calls, release } = routes("late-error", async () => {
+			authorizing.resolve()
+			await authorized.promise
+		})
+		const server = serve(app)
+		type SentFragment = {
+			binding: { names: Map<string, { toolName: string }> }
+			setWebMcpEnabled(enabled: boolean): void
+		}
+		type SentInput = { clientTools?: SentFragment }
+		const pageSession = crypto.randomUUID()
+		try {
+			await startPageTurn(server.url.origin, pageSession)
+			const resumed = connect(server.url.origin, { version: 1, type: "resume", pageSession, credential: CREDENTIAL })
+			await authorizing.promise
+			resumed.socket.send(
+				JSON.stringify({
+					version: 1,
+					type: "webmcp-tools",
+					tools: [{ name: "webmcp_2_checkout", inputSchema: { type: "object" } }],
+				}),
+			)
+			await Bun.sleep(10)
+			authorized.resolve()
+			await resumed.accepted
+			const channel = (calls[0] as SentInput).clientTools
+			if (!channel) throw new Error("Expected a client tool channel")
+			channel.setWebMcpEnabled(true)
+			expect([...channel.binding.names.values()].map((identity) => identity.toolName)).toEqual([
+				"talqo_page",
+				"webmcp_2_checkout",
+			])
+			release()
+			expect(await resumed.closed).toBe(1000)
+		} finally {
+			authorized.resolve()
+			release()
+			await server.stop(true)
+		}
+	})
 	it("cancels a running turn and closes once the turn settles", async () => {
 		const { app, release } = routes("late-error")
 		const server = serve(app)
@@ -287,6 +330,20 @@ describe("public conversation routes", () => {
 		}
 	})
 
+	it("counts displayName characters by code point, like the SDK truncation", () => {
+		const frame = {
+			version: 1,
+			type: "webmcp-tools",
+			tools: [{ name: "webmcp_1_search", displayName: "🔍".repeat(128), inputSchema: { type: "object" } }],
+		}
+		// 128 astral code points are 256 UTF-16 units but valid after code-point truncation.
+		expect(chatClientFrameSchema.safeParse(frame).success).toBe(true)
+		expect(
+			chatClientFrameSchema.safeParse({ ...frame, tools: [{ ...frame.tools[0], displayName: "🔍".repeat(129) }] })
+				.success,
+		).toBe(false)
+	})
+
 	it("requires a JSON tool output within the payload limit", () => {
 		const frame = { version: 1, type: "tool-result", toolCallId: "call" }
 		expect(chatClientFrameSchema.safeParse({ ...frame, output: null }).success).toBe(true)
@@ -333,7 +390,6 @@ describe("public conversation routes", () => {
 
 	it.each([
 		{ version: 1, type: "cancel" },
-		{ ...START, pageSession: crypto.randomUUID() },
 		{ ...START, credential: undefined },
 		{ ...START, requestId: "11111111-1111-1111-8111-111111111111" },
 		{ ...START, tools: Array.from({ length: 9 }, (_, index) => ({ name: `tool${index}`, inputSchema: {} })) },
@@ -344,6 +400,46 @@ describe("public conversation routes", () => {
 			expect(await connect(server.url.origin, frame).closed).toBe(1008)
 			expect(calls).toBeEmpty()
 		} finally {
+			await server.stop(true)
+		}
+	})
+
+	it("accepts a resumable WebMCP start and applies mid-turn replacements", async () => {
+		const { app, calls, release } = routes("late-error")
+		const server = serve(app)
+		type SentFragment = {
+			binding: { names: Map<string, { displayName?: string; toolName: string }> }
+			setWebMcpEnabled(enabled: boolean): void
+		}
+		type SentInput = { clientTools?: SentFragment }
+		try {
+			const turn = connect(server.url.origin, {
+				...START,
+				pageSession: crypto.randomUUID(),
+				webMcpTools: [{ name: "webmcp_1_search", displayName: "search_products", inputSchema: { type: "object" } }],
+			})
+			await turn.accepted
+			const channel = (calls[0] as SentInput).clientTools
+			if (!channel) throw new Error("Expected a client tool channel")
+			expect([...channel.binding.names.values()].map((identity) => identity.toolName)).toEqual(["webmcp_1_search"])
+			expect([...channel.binding.names.values()][0]).toMatchObject({
+				displayName: "search_products",
+				websiteAction: true,
+			})
+			channel.setWebMcpEnabled(true)
+			turn.socket.send(
+				JSON.stringify({
+					version: 1,
+					type: "webmcp-tools",
+					tools: [{ name: "webmcp_2_checkout", inputSchema: { type: "object" } }],
+				}),
+			)
+			await Bun.sleep(10)
+			expect([...channel.binding.names.values()].map((identity) => identity.toolName)).toEqual(["webmcp_2_checkout"])
+			release()
+			expect(await turn.closed).toBe(1000)
+		} finally {
+			release()
 			await server.stop(true)
 		}
 	})
@@ -435,6 +531,28 @@ describe("public conversation routes", () => {
 			release()
 			await server.stop(true)
 		}
+	})
+
+	it("rejects socket upgrades with an invalid Origin header", async () => {
+		const app = new OpenAPIHono().route(
+			"/chat",
+			createConversationRoutes(undefined, () => ({
+				peerAddress: undefined,
+				forwardedFor: undefined,
+			})),
+		)
+		for (const origin of ["not a url", "ftp://example.com", "https://example.com/path"]) {
+			const response = await app.request("/chat/embed/socket", {
+				headers: { Upgrade: "websocket", Origin: origin },
+			})
+			expect(response.status).toBe(400)
+			expect(await response.json()).toMatchObject({ code: "invalid-request" })
+		}
+		const valid = await app.request("/chat/embed/socket", {
+			headers: { Upgrade: "websocket", Origin: "https://example.com" },
+		})
+		expect(valid.status).toBe(400)
+		expect(await valid.json()).toMatchObject({ code: "chat-client-address-unavailable" })
 	})
 
 	it("rejects a socket upgrade when no trustworthy peer address exists", async () => {

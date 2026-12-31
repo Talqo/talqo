@@ -639,7 +639,7 @@
 	},
 	"pageControl": {
 		"connectedTools": "Connected tools",
-		"description": "Let the agent browse pages, fill forms, and complete tasks on your website.",
+		"description": "Let the agent browse pages, fill forms, use actions provided by your website, and complete tasks.",
 		"instructions": "When to ask for approval",
 		"instructionsRequired": "Enter approval instructions, up to {{max}} characters.",
 		"restoreDefaults": "Restore defaults",

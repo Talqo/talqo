@@ -1,6 +1,6 @@
 import type { ToolSet } from "ai"
 
-import type { ClientToolManifest, MessagePart, ProblemDetails } from "./generated/models"
+import type { ClientToolManifest, MessagePart, ProblemDetails, WebMcpToolManifest } from "./generated/models"
 import type { AsyncStorage } from "./storage.ts"
 
 export type ChatConfiguration = {
@@ -9,6 +9,7 @@ export type ChatConfiguration = {
 	/** Requires an enabled embed and a usable text provider. */
 	readonly isAvailable: boolean
 	readonly pageControl?: { readonly enabled: boolean }
+	readonly webmcp?: { readonly enabled: boolean }
 }
 
 export type ChatMessageRole = "user" | "assistant"
@@ -127,6 +128,7 @@ export type ChatTransport = {
 			requestId: string
 			credential: string
 			tools?: ClientToolManifest
+			webMcpTools?: WebMcpToolManifest
 			pageSession?: string
 			resume?: boolean
 		},

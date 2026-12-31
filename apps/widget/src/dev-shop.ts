@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { registerFindProductTool } from "./dev-shop-tool"
+
 const MAX_QUANTITY = 10
 const PRICE = 25
 const STANDARD_DELIVERY = 3
@@ -65,6 +67,7 @@ if (currentPage === "catalog") {
 	page.querySelector<HTMLInputElement>("#product-search")?.addEventListener("input", (event) => {
 		if (event.target instanceof HTMLInputElement) applySearch(page, event.target.value)
 	})
+	registerFindProductTool()
 } else if (currentPage === "product") {
 	page.innerHTML = `<h1>Everyday T-shirt</h1><p>Soft cotton. ${money(PRICE)} each.</p>
 <form id="product-form"><label>Size <select name="size"><option>Small</option><option>Medium</option><option>Large</option></select></label>

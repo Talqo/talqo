@@ -144,18 +144,23 @@ function validateMessage(input: SendInput): void {
 	requireUuid(input.requestId, new InvalidChatInputError("Request ID is invalid"))
 }
 
-function pageApprovalInstructions(
+function websiteActionInstructions(
 	clientTools: SendInput["clientTools"],
 	pageControl: { enabled: boolean; approvalInstructions: string },
 ): string | undefined {
 	if (!clientTools) return undefined
-	for (const [name, identity] of clientTools.binding.names) {
-		if (identity.toolName !== PAGE_TOOL_NAME) continue
-		if (pageControl.enabled) return pageControl.approvalInstructions
-		clientTools.binding.names.delete(name)
-		delete clientTools.binding.tools[name]
+	if (!pageControl.enabled) {
+		clientTools.clearWebMcp()
+		for (const [name, identity] of clientTools.binding.names) {
+			if (identity.toolName !== PAGE_TOOL_NAME) continue
+			clientTools.binding.names.delete(name)
+			delete clientTools.binding.tools[name]
+		}
+		return undefined
 	}
-	return undefined
+	clientTools.setWebMcpEnabled(true)
+	// WebMCP tools can appear mid-task, after the prompt is composed; the rules must be present from the start.
+	return pageControl.approvalInstructions
 }
 
 function isActiveStatus(
@@ -303,47 +308,106 @@ function completedToolPart(
 			}
 }
 
-function mergeClientTools(
+function addClientTool(
+	tools: aiProvider.ToolBinding,
+	clientTools: ClientToolChannel,
+	publicMessages: Array<ModelMessage>,
+	name: string,
+	identity: aiProvider.ToolIdentity,
+): void {
+	// MCP identities carry no source; anything already bound that is not a client tool keeps its name.
+	const existing = tools.names.get(name)
+	if (existing && existing.source !== "client") return
+	tools.names.set(name, identity)
+	const definition = clientTools.binding.tools[name]
+	if (!definition?.execute) throw new Error("Client tool definition missing")
+	const execute = definition.execute
+	// Browser tools receive the public transcript, not the enriched provider prompt.
+	tools.tools[name] = {
+		...definition,
+		execute: async (toolInput, options): Promise<unknown> => {
+			const output: unknown = await execute(toolInput, { ...options, messages: publicMessages })
+			return output
+		},
+	}
+}
+
+function isStaleClientTool(
+	name: string,
+	identity: aiProvider.ToolIdentity,
+	boundNames: ClientToolChannel["binding"]["names"],
+): boolean {
+	return identity.source === "client" && !boundNames.has(name)
+}
+
+function syncClientTools(
 	tools: aiProvider.ToolBinding,
 	clientTools: ClientToolChannel,
 	publicMessages: Array<ModelMessage>,
 ): void {
-	for (const [name, identity] of clientTools.binding.names) {
-		if (tools.names.has(name)) throw new InvalidChatInputError("Tool name collision")
-		tools.names.set(name, identity)
-		const definition = clientTools.binding.tools[name]
-		if (!definition?.execute) throw new Error("Client tool definition missing")
-		const execute = definition.execute
-		// Browser tools receive the public transcript, not the enriched provider prompt.
-		tools.tools[name] = {
-			...definition,
-			execute: async (toolInput, options): Promise<unknown> => {
-				const output: unknown = await execute(toolInput, { ...options, messages: publicMessages })
-				return output
-			},
-		}
+	for (const [name, identity] of tools.names) {
+		if (!isStaleClientTool(name, identity, clientTools.binding.names)) continue
+		tools.names.delete(name)
+		delete tools.tools[name]
 	}
+	for (const [name, identity] of clientTools.binding.names)
+		addClientTool(tools, clientTools, publicMessages, name, identity)
 }
 
-async function createGenerationTools(input: {
-	clientTools: ClientToolChannel | undefined
-	connection: mcp.OpenTools | undefined
-	publicMessages: Array<ModelMessage>
-}): Promise<{ toolDefinitions: string; tools: aiProvider.ToolBinding }> {
-	const tools: aiProvider.ToolBinding = input.connection
-		? { names: new Map(input.connection.names), tools: { ...input.connection.tools } }
-		: { names: new Map(), tools: {} }
-	if (input.clientTools) mergeClientTools(tools, input.clientTools, input.publicMessages)
-	if (Object.keys(tools.tools).length === 0) return { tools, toolDefinitions: "" }
-	const toolDefinitions = JSON.stringify(
+async function serializeToolDefinitions(definitions: aiProvider.ToolBinding["tools"]): Promise<string> {
+	if (Object.keys(definitions).length === 0) return ""
+	return JSON.stringify(
 		await Promise.all(
-			Object.entries(tools.tools).map(async ([name, definition]) => {
+			Object.entries(definitions).map(async ([name, definition]) => {
 				const inputSchema: unknown = await asSchema(definition.inputSchema).jsonSchema
 				return { name, description: definition.description, inputSchema, inputExamples: definition.inputExamples }
 			}),
 		),
 	)
-	return { tools, toolDefinitions }
+}
+
+function snapshotTools(tools: aiProvider.ToolBinding) {
+	return { names: new Map(tools.names), tools: { ...tools.tools } }
+}
+
+function restoreTools(tools: aiProvider.ToolBinding, snapshot: ReturnType<typeof snapshotTools>): void {
+	// generateText holds the original tools object; restore it in place so the advertised set stays in sync.
+	tools.names.clear()
+	for (const [name, identity] of snapshot.names) tools.names.set(name, identity)
+	for (const name of Object.keys(tools.tools)) delete tools.tools[name]
+	Object.assign(tools.tools, snapshot.tools)
+}
+
+async function createGenerationTools(input: {
+	clientTools: ClientToolChannel | undefined
+	connection: mcp.OpenTools | undefined
+	maxInputCharacters: number
+	promptCharacters: number
+	publicMessages: Array<ModelMessage>
+}): Promise<{ toolDefinitions: () => string; tools: aiProvider.ToolBinding }> {
+	const tools: aiProvider.ToolBinding = input.connection
+		? { names: new Map(input.connection.names), tools: { ...input.connection.tools } }
+		: { names: new Map(), tools: {} }
+	const clientTools = input.clientTools
+	if (clientTools) syncClientTools(tools, clientTools, input.publicMessages)
+	let toolDefinitions = await serializeToolDefinitions(tools.tools)
+	if (clientTools) {
+		let applied = snapshotTools(tools)
+		let appliedDefinitions = toolDefinitions
+		tools.refresh = async () => {
+			syncClientTools(tools, clientTools, input.publicMessages)
+			const refreshed = await serializeToolDefinitions(tools.tools)
+			// A mid-task replacement must not push the assembled input past the limit; keep the last fitting set.
+			if (input.promptCharacters + Array.from(refreshed).length <= input.maxInputCharacters) {
+				applied = snapshotTools(tools)
+				appliedDefinitions = refreshed
+			} else {
+				restoreTools(tools, applied)
+			}
+			toolDefinitions = appliedDefinitions
+		}
+	}
+	return { tools, toolDefinitions: () => toolDefinitions }
 }
 
 function combineAbortSignals(
@@ -547,7 +611,7 @@ async function streamGeneration(input: {
 			state: "input-available",
 			toolMetadata: {
 				source: toolEvent.identity.source ?? "mcp",
-				displayName: toolEvent.identity.toolName,
+				displayName: toolEvent.identity.displayName ?? toolEvent.identity.toolName,
 				serverName: toolEvent.identity.serverName,
 			},
 		})
@@ -878,8 +942,14 @@ export function createConversationService(dependencies: Dependencies) {
 			connection = await openGenerationTools(agent.id, signal, annotate)
 			signal.throwIfAborted()
 			const publicMessages = baseMessages.filter((message) => message.role !== "system")
-			const generationTools = await createGenerationTools({ clientTools, connection, publicMessages })
-			toolDefinitions = generationTools.toolDefinitions
+			const generationTools = await createGenerationTools({
+				clientTools,
+				connection,
+				maxInputCharacters: dependencies.maxInputCharacters,
+				promptCharacters: Array.from(promptText(messages)).length,
+				publicMessages,
+			})
+			toolDefinitions = generationTools.toolDefinitions()
 			if (Array.from(promptText(messages) + toolDefinitions).length > dependencies.maxInputCharacters)
 				throw new aiProvider.ProviderContextLimitError("Tool definitions exceed the input limit")
 			signal.throwIfAborted()
@@ -911,6 +981,8 @@ export function createConversationService(dependencies: Dependencies) {
 				state: stream,
 				tools: generationTools.tools,
 			})
+			// Finalize against the tool set the model last saw, which refresh may have replaced.
+			toolDefinitions = generationTools.toolDefinitions()
 		} catch (error) {
 			stream.outcome = failedOutcome(stream.outcome, signal.aborted, stream.terminalObserved)
 			publicError = publicFailure(error, messages.length)
@@ -960,7 +1032,7 @@ export function createConversationService(dependencies: Dependencies) {
 			const currentEmbed = await embedService.getEmbedByToken(input.embedToken)
 			if (currentEmbed.isDisabled) throw new EmbedDisabledError()
 			const agent = await agentService.getAgent(currentEmbed.agentId)
-			const approvalInstructions = pageApprovalInstructions(input.clientTools, agent.pageControl)
+			const approvalInstructions = websiteActionInstructions(input.clientTools, agent.pageControl)
 			if (Array.from(input.text).length > dependencies.maxInputCharacters) throw new ConversationTooLongError()
 			const conversationId = requireUuid(
 				input.credential,

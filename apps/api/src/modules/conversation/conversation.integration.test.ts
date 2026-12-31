@@ -4,7 +4,11 @@ import type { ModelMessage, ToolExecutionOptions } from "ai"
 import { app } from "@/app.ts"
 import { sql } from "@/db/client.ts"
 import * as agent from "@/modules/agent/agent.service.ts"
-import { type AiProviderId, ProviderContextLimitError } from "@/modules/ai-provider/ai-provider.service.ts"
+import {
+	type AiProviderId,
+	ProviderContextLimitError,
+	type ToolBinding,
+} from "@/modules/ai-provider/ai-provider.service.ts"
 import * as embed from "@/modules/embed/embed.service.ts"
 import * as identity from "@/modules/identity/identity.service.ts"
 import * as knowledgeRepository from "@/modules/knowledge-base/knowledge-base.repository.ts"
@@ -124,6 +128,7 @@ function customService(
 		messages: Array<ModelMessage>
 		signal: AbortSignal
 		timeoutMs: number
+		tools?: ToolBinding
 	}) => AsyncIterable<
 		| { model: string; provider: AiProviderId; type: "start" }
 		| { text: string; type: "text" }
@@ -135,20 +140,20 @@ function customService(
 				usage: usage.ProviderUsage
 		  }
 	>,
-	policy: { dailyLimit?: number; concurrencyLimit?: number } = {},
+	policy: { dailyLimit?: number; concurrencyLimit?: number; maxInputCharacters?: number } = {},
 	beforeAccept?: (attempt: number) => Promise<void>,
 ) {
 	return createConversationService({
 		dailyLimit: policy.dailyLimit ?? 100,
 		concurrencyLimit: policy.concurrencyLimit ?? 2,
-		maxInputCharacters: 400_000,
+		maxInputCharacters: policy.maxInputCharacters ?? 400_000,
 		maxOutputTokens: 100,
 		timeoutMs: 10_000,
 		...(beforeAccept && { beforeAccept }),
 		prepare: async (input) => ({
 			provider: "openai-compatible",
 			model: "fake-model",
-			invoke: (signal) => generate({ ...input, signal }),
+			invoke: (signal, tools) => generate({ ...input, signal, tools }),
 		}),
 	})
 }
@@ -215,6 +220,7 @@ describe("structured tool history", () => {
 			],
 			() => {},
 			400_000,
+			[{ name: "webmcp_1_search", displayName: "search_products", inputSchema: {} }],
 		)
 		const instance = service()
 		const turn = await instance.service.send({
@@ -227,7 +233,7 @@ describe("structured tool history", () => {
 		})
 		await turn.done
 		expect([...channel.binding.names.values()].map((tool) => tool.toolName)).toEqual(
-			enabled ? ["talqo_page", "custom_lookup"] : ["custom_lookup"],
+			enabled ? ["talqo_page", "custom_lookup", "webmcp_1_search"] : ["custom_lookup"],
 		)
 		const instructions = instance.prompts[0]?.find((message) => message.role === "system")?.content
 		expect(instructions).toBeDefined()
@@ -247,6 +253,93 @@ describe("structured tool history", () => {
 		await expect(instance.service.authorizePageResume(CREDENTIAL_1, createdEmbed.embedToken)).rejects.toBeInstanceOf(
 			SessionUnauthorizedError,
 		)
+	})
+	it("includes saved approval instructions for WebMCP-only website actions", async () => {
+		const { createdAgent, createdEmbed } = await fixture()
+		await agent.updateAgent(createdAgent.id, {
+			...createdAgent,
+			pageControl: { enabled: true, approvalInstructions: "Ask before every form submission." },
+		})
+		const channel = createClientToolChannel([], () => {}, 400_000, [
+			{ name: "webmcp_1_search", inputSchema: { type: "object" } },
+		])
+		const instance = service()
+		const turn = await instance.service.send({
+			embedToken: createdEmbed.embedToken,
+			credential: CREDENTIAL_1,
+			networkHash: "network",
+			requestId: REQUEST_1,
+			text: "Use this website",
+			clientTools: channel,
+		})
+		await turn.done
+		expect([...channel.binding.names.values()].map((bound) => bound.toolName)).toEqual(["webmcp_1_search"])
+		const instructions = instance.prompts[0]?.find((message) => message.role === "system")?.content
+		expect(instructions).toBeDefined()
+		expect(instructions?.includes("Ask before every form submission.")).toBe(true)
+	})
+	it("keeps the last fitting tool set when a refresh would exceed the input limit", async () => {
+		const { createdAgent, createdEmbed } = await fixture()
+		await agent.updateAgent(createdAgent.id, {
+			...createdAgent,
+			pageControl: { enabled: true, approvalInstructions: "Ask before submitting." },
+		})
+		const channel = createClientToolChannel([{ name: "lookup", inputSchema: { type: "object" } }], () => {}, 400_000, [
+			{ name: "webmcp_1_search", inputSchema: { type: "object" } },
+		])
+		const seen: Array<Array<string>> = []
+		const advertised: Array<Array<string>> = []
+		const events: Array<ChatEvent> = []
+		const instance = customService(
+			async function* ({ tools }) {
+				if (!tools?.refresh) throw new Error("Expected a tool refresh hook")
+				const advertisedTools = tools.tools
+				channel.replaceWebMcp([{ name: "webmcp_2_checkout", inputSchema: { type: "object" } }])
+				await tools.refresh()
+				seen.push([...tools.names.values()].map((bound) => bound.toolName))
+				advertised.push(Object.keys(advertisedTools))
+				channel.replaceWebMcp([
+					{
+						name: "webmcp_3_huge",
+						inputSchema: {
+							type: "object",
+							properties: { query: { type: "string", description: "x".repeat(5000) } },
+						},
+					},
+				])
+				await tools.refresh()
+				seen.push([...tools.names.values()].map((bound) => bound.toolName))
+				advertised.push(Object.keys(advertisedTools))
+				yield { type: "text", text: "answer" } as const
+				yield {
+					type: "finish",
+					outcome: "completed" as const,
+					provider: "openai-compatible" as const,
+					model: "fake-model",
+					usage: { inputTokens: 8, outputTokens: 2 },
+				} as const
+			},
+			{ maxInputCharacters: 4000 },
+		)
+		const turn = await instance.send(
+			{
+				embedToken: createdEmbed.embedToken,
+				credential: CREDENTIAL_1,
+				networkHash: "network",
+				requestId: REQUEST_1,
+				text: "hello",
+				clientTools: channel,
+			},
+			(event) => events.push(event),
+		)
+		await turn.done
+		expect(seen).toEqual([
+			["lookup", "webmcp_2_checkout"],
+			["lookup", "webmcp_2_checkout"],
+		])
+		expect(advertised[0]).toHaveLength(2)
+		expect(advertised[1]).toEqual(advertised[0])
+		expect(events).toContainEqual({ version: 1, type: "terminal", outcome: "completed" })
 	})
 	it("migrates existing text without changing message identity or losing empty messages", async () => {
 		const migration = await Bun.file(new URL("../../../drizzle/0017_rich_rawhide_kid.sql", import.meta.url)).text()

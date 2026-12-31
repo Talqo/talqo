@@ -20,6 +20,7 @@ import {
 	createResilientStorage,
 	readChatStorageRecord,
 } from "./storage.ts"
+import { createWebMcpTools } from "./webmcp.ts"
 import {
 	canStorePageContinuation,
 	createWebSocketChatTransport,
@@ -251,13 +252,18 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	let tools = captureClientTools(customTools)
 	let pageTool: ReturnType<typeof createPageTool> | undefined
 	let pageStorageUnavailable = false
+	let webMcpActive = false
+	const webMcp = createWebMcpTools({ reservedNames: [...Object.keys(customTools), PAGE_TOOL_NAME] })
 	if (options.transport && tools.size) throw new Error("Client tools require the WebSocket transport")
 	const transport =
 		options.transport ??
-		createWebSocketChatTransport({
-			manifest: () => tools.manifest(),
-			execute: (request, signal) => tools.execute(request, signal),
-		})
+		createWebSocketChatTransport(
+			{
+				manifest: () => tools.manifest(),
+				execute: (request, signal) => tools.execute(request, signal),
+			},
+			{ webMcpTools: webMcp },
+		)
 
 	const storage = createResilientStorage(
 		options.storage ?? {
@@ -607,7 +613,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	}
 
 	function readPageTurn(): PageContinuation | undefined {
-		return pageTool ? readPageContinuation(options.apiUrl, options.embedToken) : undefined
+		return pageTool || webMcpActive ? readPageContinuation(options.apiUrl, options.embedToken) : undefined
 	}
 
 	function matchesCurrentSession(continuation: PageContinuation | undefined): continuation is PageContinuation {
@@ -626,6 +632,15 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		return true
 	}
 
+	function activateWebMcp(wantsPageTool: boolean, enabled: boolean | undefined): void {
+		if (wantsPageTool && !pageStorageUnavailable && enabled === true) webMcpActive = webMcp.activate()
+	}
+
+	function resumeOrRecoverSession(): void {
+		if (resumePageTurn()) return
+		if (activeGenerationId !== undefined || pendingMessage !== undefined) beginSessionRecoveryPolling()
+	}
+
 	async function loadInitialState(controller: AbortController): Promise<void> {
 		const [loadedConfiguration, serialized] = await Promise.all([
 			transport.loadConfiguration(context(controller.signal)),
@@ -636,10 +651,10 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		pageStorageUnavailable = wantsPageTool && !canStorePageContinuation()
 		if (loadedConfiguration.isAvailable) await restoreStoredSession(serialized, controller.signal)
 		if (wantsPageTool) installPageTool(loadedConfiguration)
+		activateWebMcp(wantsPageTool, loadedConfiguration.webmcp?.enabled)
 		initialization = "ready"
 		publish()
-		if (resumePageTurn()) return
-		if (activeGenerationId !== undefined || pendingMessage !== undefined) beginSessionRecoveryPolling()
+		resumeOrRecoverSession()
 	}
 
 	async function initialize(): Promise<void> {
@@ -692,11 +707,15 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	}
 
 	function newPageSession(): string | undefined {
-		return pageTool ? randomUUID() : undefined
+		return pageTool || webMcpActive ? randomUUID() : undefined
 	}
 
 	function pageSessionFor(continuation: PageContinuation | undefined): string | undefined {
 		return continuation?.pageSession ?? newPageSession()
+	}
+
+	function freshPending(text: string, requestId: string): ChatStorageRecord["pending"] {
+		return { requestId, text, ...((tools.size > 0 || webMcpActive) && { clientTools: true }) }
 	}
 
 	function beginSend(text: string, continuation?: PageContinuation): SendState {
@@ -706,7 +725,8 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		const requestId = continuation?.requestId ?? randomUUID()
 		const pageSession = pageSessionFor(continuation)
 		const controller = new AbortController()
-		if (!continuation) pendingMessage = { requestId, text, ...(tools.size && { clientTools: true }) }
+		// A continuation replays the pending record created by the original send.
+		if (!continuation) pendingMessage = freshPending(text, requestId)
 		generation = "sending"
 		const record: ChatStorageRecord = {
 			version: CHAT_STORAGE_VERSION,
@@ -879,6 +899,21 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		}
 	}
 
+	function appendUserMessage(state: SendState, text: string, continuation?: PageContinuation): void {
+		if (continuation) return
+		messages = [
+			...messages,
+			{
+				id: state.localUserId,
+				role: "user",
+				text,
+				parts: [{ type: "text", text }],
+				createdAt: now().toISOString(),
+				outcome: "pending",
+			},
+		]
+	}
+
 	async function sendText(text: string, continuation?: PageContinuation): Promise<void> {
 		requireReadyToSend()
 		requireIdleSend()
@@ -887,19 +922,9 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		try {
 			await state.send.persisted
 			const manifest = await tools.manifest()
+			const webMcpManifest = webMcpActive ? await webMcp.manifest() : undefined
 			state.send.controller.signal.throwIfAborted()
-			if (!continuation)
-				messages = [
-					...messages,
-					{
-						id: state.localUserId,
-						role: "user",
-						text,
-						parts: [{ type: "text", text }],
-						createdAt: now().toISOString(),
-						outcome: "pending",
-					},
-				]
+			appendUserMessage(state, text, continuation)
 			error = undefined
 			publish()
 			state.send.dispatched = true
@@ -909,6 +934,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 				requestId: state.requestId,
 				credential: state.credential,
 				tools: manifest,
+				webMcpTools: webMcpManifest,
 				pageSession: state.pageSession,
 				resume: continuation !== undefined,
 			})
@@ -1127,6 +1153,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		dispose() {
 			if (disposed) return
 			disposed = true
+			webMcp.dispose()
 			pageTool?.dispose()
 			initializationController?.abort(new Error("Chat client disposed"))
 			activeSend?.controller.abort(new Error("Chat client disposed"))

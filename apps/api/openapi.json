@@ -1374,6 +1374,9 @@
               "tools": {
                 "$ref": "#/components/schemas/ClientToolManifest"
               },
+              "webMcpTools": {
+                "$ref": "#/components/schemas/WebMcpToolManifest"
+              },
               "pageSession": {
                 "type": "string",
                 "format": "uuid"
@@ -1408,6 +1411,9 @@
                 "type": "string",
                 "format": "uuid"
               },
+              "webMcpTools": {
+                "$ref": "#/components/schemas/WebMcpToolManifest"
+              },
               "pageSession": {
                 "type": "string",
                 "format": "uuid"
@@ -1418,6 +1424,32 @@
               "type",
               "credential",
               "pageSession"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "number",
+                "enum": [
+                  1
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "webmcp-tools"
+                ]
+              },
+              "tools": {
+                "$ref": "#/components/schemas/WebMcpToolManifest"
+              }
+            },
+            "required": [
+              "version",
+              "type",
+              "tools"
             ],
             "additionalProperties": false
           },
@@ -1515,6 +1547,10 @@
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]{1,64}$"
             },
+            "displayName": {
+              "type": "string",
+              "minLength": 1
+            },
             "description": {
               "type": "string"
             },
@@ -1546,6 +1582,51 @@
           "additionalProperties": false
         },
         "maxItems": 8
+      },
+      "WebMcpToolManifest": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "displayName": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": {
+              "type": "string"
+            },
+            "inputSchema": {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            "outputSchema": {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            "strict": {
+              "type": "boolean"
+            },
+            "inputExamples": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "input": {}
+                }
+              }
+            }
+          },
+          "required": [
+            "name",
+            "inputSchema"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 32
       },
       "ChatServerFrameV1": {
         "anyOf": [
@@ -2368,6 +2449,17 @@
             "required": [
               "enabled"
             ]
+          },
+          "webmcp": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "enabled"
+            ]
           }
         },
         "required": [
@@ -2375,7 +2467,8 @@
           "name",
           "appearance",
           "isAvailable",
-          "pageControl"
+          "pageControl",
+          "webmcp"
         ]
       },
       "AgentFile": {

@@ -55,6 +55,7 @@ type EmbedConfiguration = {
 	isAvailable: boolean
 	name: string
 	pageControl?: { readonly enabled: boolean }
+	webmcp?: { readonly enabled: boolean }
 }
 
 function isPageControl(value: unknown): value is { readonly enabled: boolean } | undefined {
@@ -67,7 +68,8 @@ function isEmbedConfiguration(value: unknown): value is EmbedConfiguration {
 		typeof value.name === "string" &&
 		typeof value.isAvailable === "boolean" &&
 		isRecord(value.appearance) &&
-		isPageControl(value.pageControl)
+		isPageControl(value.pageControl) &&
+		isPageControl(value.webmcp)
 	)
 }
 
@@ -126,6 +128,7 @@ export function createChatHttpClient(
 				appearance: configuration.appearance,
 				isAvailable: configuration.isAvailable,
 				pageControl: configuration.pageControl,
+				webmcp: configuration.webmcp,
 			}
 		},
 		async loadSession(input) {

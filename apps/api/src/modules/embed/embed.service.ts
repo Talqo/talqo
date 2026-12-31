@@ -28,6 +28,7 @@ export type Embed = {
 
 type EmbedConfig = {
 	pageControl: { enabled: boolean }
+	webmcp: { enabled: boolean }
 	appearance: WidgetAppearance
 	isAvailable: boolean
 	name: string
@@ -206,6 +207,7 @@ export async function getConfigByToken(embedToken: string, annotate: Annotate = 
 		appearance,
 		isAvailable,
 		pageControl: { enabled: agent.pageControl.enabled },
+		webmcp: { enabled: true },
 		updatedAt: new Date(Math.max(row.updatedAt.getTime(), agent.updatedAt.getTime())),
 	}
 }

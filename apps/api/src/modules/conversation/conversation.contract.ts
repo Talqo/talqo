@@ -9,11 +9,13 @@ import {
 	MANIFEST_BYTES,
 	TOOL_DESCRIPTION_CHARACTERS,
 	TOOL_PAYLOAD_BYTES,
+	WEBMCP_TOOL_LIMIT,
 } from "./conversation.client-tools.ts"
 import { CONVERSATION_AGENT_FILTER_MAX, CONVERSATION_PAGE_MAX } from "./conversation.service.ts"
 
 const requestIdSchema = z.uuid({ version: "v4" })
 const TOOL_CALL_ID_CHARACTERS = 256
+const DISPLAY_NAME_CHARACTERS = 128
 const jsonValueSchema = z.json()
 // zod-to-openapi cannot expand z.json(), so keep its recursive schema out of generation.
 const toolOutputSchema = z
@@ -111,24 +113,31 @@ const sendBody = z.object({
 })
 const cancelBody = z.object({ generationId: z.uuid({ version: "v4" }).optional() })
 const embedParams = z.object({ embedToken: z.string().openapi({ param: { name: "embedToken", in: "path" } }) })
-const clientToolManifestSchema = z
-	.array(
-		z.strictObject({
-			name: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
-			description: z
-				.string()
-				.refine((value) => Array.from(value).length <= TOOL_DESCRIPTION_CHARACTERS)
-				.optional(),
-			inputSchema: z.record(z.string(), z.unknown()),
-			outputSchema: z.record(z.string(), z.unknown()).optional(),
-			strict: z.boolean().optional(),
-			inputExamples: z.array(z.object({ input: z.unknown() })).optional(),
-		}),
-	)
-	.max(CLIENT_TOOL_LIMIT)
-	.refine((tools) => new Set(tools.map((tool) => tool.name)).size === tools.length)
-	.refine((tools) => Buffer.byteLength(JSON.stringify(tools)) <= MANIFEST_BYTES)
-	.openapi("ClientToolManifest")
+const clientToolItemSchema = z.strictObject({
+	name: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+	displayName: z
+		.string()
+		.min(1)
+		.refine((value) => Array.from(value).length <= DISPLAY_NAME_CHARACTERS)
+		.optional(),
+	description: z
+		.string()
+		.refine((value) => Array.from(value).length <= TOOL_DESCRIPTION_CHARACTERS)
+		.optional(),
+	inputSchema: z.record(z.string(), z.unknown()),
+	outputSchema: z.record(z.string(), z.unknown()).optional(),
+	strict: z.boolean().optional(),
+	inputExamples: z.array(z.object({ input: z.unknown() })).optional(),
+})
+function boundedManifest(max: number) {
+	return z
+		.array(clientToolItemSchema)
+		.max(max)
+		.refine((tools) => new Set(tools.map((tool) => tool.name)).size === tools.length)
+		.refine((tools) => Buffer.byteLength(JSON.stringify(tools)) <= MANIFEST_BYTES)
+}
+const clientToolManifestSchema = boundedManifest(CLIENT_TOOL_LIMIT).openapi("ClientToolManifest")
+const webMcpToolManifestSchema = boundedManifest(WEBMCP_TOOL_LIMIT).openapi("WebMcpToolManifest")
 export const chatClientFrameSchema = z
 	.discriminatedUnion("type", [
 		z.strictObject({
@@ -137,13 +146,20 @@ export const chatClientFrameSchema = z
 			credential: z.uuid(),
 			...sendBody.shape,
 			tools: clientToolManifestSchema,
+			webMcpTools: webMcpToolManifestSchema.optional(),
 			pageSession: z.uuid().optional(),
 		}),
 		z.strictObject({
 			version: z.literal(1),
 			type: z.literal("resume"),
 			credential: z.uuid(),
+			webMcpTools: webMcpToolManifestSchema.optional(),
 			pageSession: z.uuid(),
+		}),
+		z.strictObject({
+			version: z.literal(1),
+			type: z.literal("webmcp-tools"),
+			tools: webMcpToolManifestSchema,
 		}),
 		z.strictObject({
 			version: z.literal(1),
