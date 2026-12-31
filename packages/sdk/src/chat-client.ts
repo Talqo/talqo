@@ -461,7 +461,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		)
 	}
 
-	function clientToolUnauthorized(cause: unknown): boolean {
+	function clientToolRecoveryDenied(cause: unknown): boolean {
 		return (
 			pendingMessage?.clientTools === true &&
 			cause instanceof ChatTransportError &&
@@ -483,11 +483,13 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 	): Promise<boolean> {
 		if (controller.signal.aborted) return true
 		if (isChatSessionUnauthorized(cause)) poll.sessionUnauthorized = true
-		if (clientToolUnauthorized(cause)) {
-			// A 401 proves the server never recorded this credential; polling cannot recover it.
+		if (pendingMessage?.clientTools === true && isChatSessionUnauthorized(cause)) {
+			// That 401 proves the server never recorded this credential; polling cannot recover it.
+			// Other 401s (e.g. a proxy challenge) do not, so they keep polling below.
 			await exhaustRecovery(true)
 			return true
 		}
+		if (clientToolRecoveryDenied(cause)) return false
 		if (isDefiniteRejection(cause)) {
 			await rejectRecoveryAttempt(attempted, cause.detail)
 			return true
