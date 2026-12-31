@@ -1845,7 +1845,7 @@ describe("createChatClient", () => {
 		}
 	})
 
-	test("keeps polling a website-tool send on a non-session 401 and retains its credential", async () => {
+	test("keeps polling a website-tool send on a non-session 401, then drops its credential", async () => {
 		const { client, storage, key, loads } = await restoredClientToolsClient(async () => {
 			throw new ChatTransportError({ code: "invalid-response", status: 401 })
 		})
@@ -1854,7 +1854,7 @@ describe("createChatClient", () => {
 			await waitForSnapshot(client, () => client.getSnapshot().notices.includes("recovery-unavailable"))
 
 			expect(loads()).toBe(65)
-			expect(readChatStorageRecord(await storage.getItem(key))).toEqual({ version: 1, credential: "credential" })
+			expect(await storage.getItem(key)).toBeNull()
 		} finally {
 			client.dispose()
 		}

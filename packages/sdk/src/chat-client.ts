@@ -465,7 +465,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		return pendingMessage?.clientTools === true && isChatSessionUnauthorized(cause)
 	}
 
-	function clientToolRecoveryDenied(cause: unknown): boolean {
+	function clientToolUnauthorized(cause: unknown): boolean {
 		return (
 			pendingMessage?.clientTools === true &&
 			cause instanceof ChatTransportError &&
@@ -492,7 +492,10 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 			await exhaustRecovery(true)
 			return true
 		}
-		if (clientToolRecoveryDenied(cause)) return false
+		if (clientToolUnauthorized(cause)) {
+			poll.sessionUnauthorized = true
+			return false
+		}
 		if (isDefiniteRejection(cause)) {
 			await rejectRecoveryAttempt(attempted, cause.detail)
 			return true
