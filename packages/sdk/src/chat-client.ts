@@ -484,8 +484,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 		if (controller.signal.aborted) return true
 		if (isChatSessionUnauthorized(cause)) poll.sessionUnauthorized = true
 		if (pendingMessage?.clientTools === true && isChatSessionUnauthorized(cause)) {
-			// That 401 proves the server never recorded this credential; polling cannot recover it.
-			// Other 401s (e.g. a proxy challenge) do not, so they keep polling below.
+			// Only this 401 proves the server never recorded the credential.
 			await exhaustRecovery(true)
 			return true
 		}
