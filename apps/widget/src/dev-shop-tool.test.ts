@@ -44,11 +44,13 @@ describe("registerFindProductTool", () => {
 		expect(registered?.name).toBe("find_product")
 		if (!registered) throw new Error("Tool was not registered")
 		await expect(registered.execute({ query: "everyday" })).resolves.toBe(
-			`[{"name":"Everyday T-shirt","available":true}]`,
+			`{"query":"everyday","products":[{"name":"Everyday T-shirt","available":true}]}`,
 		)
-		await expect(registered.execute({ query: "canvas" })).resolves.toBe(`[{"name":"Canvas bag","available":false}]`)
+		await expect(registered.execute({ query: "canvas" })).resolves.toBe(
+			`{"query":"canvas","products":[{"name":"Canvas bag","available":false}]}`,
+		)
 		await expect(registered.execute({})).resolves.toBe(
-			`[{"name":"Everyday T-shirt","available":true},{"name":"Canvas bag","available":false},{"name":"","available":true}]`,
+			`{"query":"","products":[{"name":"Everyday T-shirt","available":true},{"name":"Canvas bag","available":false},{"name":"","available":true}]}`,
 		)
 	})
 })

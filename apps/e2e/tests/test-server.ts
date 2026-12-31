@@ -80,7 +80,7 @@ function waitForRelease(signal: AbortSignal, pendingStreams: Array<PendingStream
 function answerFor(messages: Array<ChatMessage>): { chunks: Array<string>; delayed: boolean } {
 	const webmcpResult = messages.find(
 		(message) =>
-			message.role === "tool" && typeof message.content === "string" && message.content.includes('"Everyday T-shirt"'),
+			message.role === "tool" && typeof message.content === "string" && message.content.includes("everyday T-shirt"),
 	)
 	if (webmcpResult) return { chunks: ["Found the Everyday T-shirt."], delayed: false }
 	const latest = text(messages.at(-1))

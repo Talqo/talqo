@@ -25,14 +25,14 @@ export function registerFindProductTool(): void {
 				additionalProperties: false,
 			},
 			execute: async (input) => {
-				const query = (typeof input.query === "string" ? input.query : "").toLowerCase()
+				const query = typeof input.query === "string" ? input.query : ""
 				const products = [...document.querySelectorAll<HTMLElement>("#shop-page article[data-product]")]
-					.filter((article) => article.dataset.product?.includes(query))
+					.filter((article) => article.dataset.product?.includes(query.toLowerCase()))
 					.map((article) => ({
 						name: article.querySelector("h2")?.textContent ?? "",
 						available: !article.querySelector("button:disabled"),
 					}))
-				return JSON.stringify(products)
+				return JSON.stringify({ query, products })
 			},
 		})
 		.catch(() => undefined)
