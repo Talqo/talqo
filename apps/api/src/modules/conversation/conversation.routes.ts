@@ -78,6 +78,16 @@ function annotateChatEvent(c: Context<ChatEnv>, event: ChatEvent, counts: ToolCo
 	else if (event.type === "part") annotateToolEvent(c, event.part, counts)
 }
 
+function hasValidOrigin(origin: string | undefined): boolean {
+	if (!origin) return true
+	try {
+		const url = new URL(origin)
+		return ["http:", "https:"].includes(url.protocol) && url.origin === origin
+	} catch {
+		return false
+	}
+}
+
 function parseClientFrame(data: string): ClientFrame | undefined {
 	try {
 		const parsed = chatClientFrameSchema.safeParse(JSON.parse(data))
@@ -121,14 +131,7 @@ export function createConversationRoutes(
 		if (c.req.header("upgrade")?.toLowerCase() !== "websocket")
 			return problemResponse(c, PROBLEM_CODES.INVALID_REQUEST, HTTP_STATUS.BAD_REQUEST)
 		const origin = c.req.header("origin")
-		if (origin) {
-			try {
-				const url = new URL(origin)
-				if (!["http:", "https:"].includes(url.protocol) || url.origin !== origin) throw new Error("Invalid origin")
-			} catch {
-				return problemResponse(c, PROBLEM_CODES.INVALID_REQUEST, HTTP_STATUS.BAD_REQUEST)
-			}
-		}
+		if (!hasValidOrigin(origin)) return problemResponse(c, PROBLEM_CODES.INVALID_REQUEST, HTTP_STATUS.BAD_REQUEST)
 		const peer = peerSource(c)
 		const normalized = resolveClientNetwork(
 			peer.peerAddress,

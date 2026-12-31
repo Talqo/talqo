@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { registerFindProductTool } from "./dev-shop-tool"
+
 const MAX_QUANTITY = 10
 const PRICE = 25
 const STANDARD_DELIVERY = 3
@@ -56,46 +58,6 @@ function applySearch(container: Element, value: string) {
 	const search = value.toLowerCase()
 	for (const article of container.querySelectorAll<HTMLElement>("article"))
 		article.hidden = !article.dataset.product?.includes(search)
-}
-
-type RegisterTool = (tool: {
-	name: string
-	description: string
-	inputSchema: Record<string, unknown>
-	execute(input: Record<string, unknown>): Promise<string>
-}) => Promise<unknown>
-
-function registerFindProductTool(): void {
-	const context = (document as { modelContext?: unknown }).modelContext
-	if (
-		typeof context !== "object" ||
-		context === null ||
-		!("registerTool" in context) ||
-		typeof context.registerTool !== "function"
-	)
-		return
-	void (context as { registerTool: RegisterTool })
-		.registerTool({
-			name: "find_product",
-			description: "Find a product in the demo shop catalog by name",
-			inputSchema: {
-				type: "object",
-				properties: { query: { type: "string", description: "Product name to search for" } },
-				required: ["query"],
-				additionalProperties: false,
-			},
-			execute: async (input) => {
-				const query = (typeof input.query === "string" ? input.query : "").toLowerCase()
-				const products = [...document.querySelectorAll<HTMLElement>("#shop-page article[data-product]")]
-					.filter((article) => article.dataset.product?.includes(query))
-					.map((article) => ({
-						name: article.querySelector("h2")?.textContent ?? "",
-						available: !article.querySelector("button:disabled"),
-					}))
-				return JSON.stringify(products)
-			},
-		})
-		.catch(() => undefined)
 }
 
 if (currentPage === "catalog") {
