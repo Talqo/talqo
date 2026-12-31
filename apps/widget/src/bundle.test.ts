@@ -56,7 +56,7 @@ describe("built embed bundle", () => {
 		expect(chat).toContain("--tw-spacing:4px")
 		expect(chat).toContain("--tw-text-xs:12px")
 		expect(chat).toContain("--tw-text-sm:14px")
-		expect(chat).toContain("width>=640px")
+		expect(chat).toMatch(/width\s*>=\s*640px/)
 		for (const file of ["widget.js", "widget-chat.js"]) {
 			const code = readFileSync(new URL(`../dist/${file}`, import.meta.url), "utf8")
 			expect(code).not.toMatch(/[0-9.]+rem\b/)
