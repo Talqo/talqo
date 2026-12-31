@@ -21,11 +21,14 @@ afterEach(() => {
 })
 
 describe("registerFindProductTool", () => {
-	test("does nothing without a usable model context", () => {
+	test("does nothing without a usable model context", async () => {
 		for (const value of [undefined, null, {}, { registerTool: "nope" }]) {
 			setModelContext(value)
 			expect(() => registerFindProductTool()).not.toThrow()
 		}
+		setModelContext({ registerTool: () => undefined })
+		registerFindProductTool()
+		await Bun.sleep(0)
 	})
 
 	test("registers find_product and searches the catalog", async () => {
@@ -41,6 +44,7 @@ describe("registerFindProductTool", () => {
 			},
 		})
 		registerFindProductTool()
+		await Bun.sleep(0)
 		expect(registered?.name).toBe("find_product")
 		if (!registered) throw new Error("Tool was not registered")
 		await expect(registered.execute({ query: "everyday" })).resolves.toBe(

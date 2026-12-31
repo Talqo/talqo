@@ -393,6 +393,12 @@ export function createConversationRoutes(
 			return true
 		}
 
+		function detachSocketOrInterruptChannel(): boolean {
+			if (detachPageSocket()) return true
+			channel?.interrupt()
+			return false
+		}
+
 		function handleClientFrame(frame: ClientFrame, ws: ChatSocket): void {
 			if (frame.type === "start") startTurn(frame, ws)
 			else if (frame.type === "resume") resumeTurn(frame, ws)
@@ -430,14 +436,11 @@ export function createConversationRoutes(
 			onClose() {
 				closed = true
 				clearTimeout(deadline)
-				if (!detachPageSocket()) {
-					clearTimeout(timeout)
-					channel?.interrupt()
-				}
+				if (!detachSocketOrInterruptChannel()) clearTimeout(timeout)
 				if (!ownsTurn) completion.resolve()
 			},
 			onError() {
-				if (!detachPageSocket()) channel?.interrupt()
+				detachSocketOrInterruptChannel()
 			},
 		}).catch((error: unknown) => {
 			completion.resolve()

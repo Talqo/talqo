@@ -533,6 +533,28 @@ describe("public conversation routes", () => {
 		}
 	})
 
+	it("rejects socket upgrades with an invalid Origin header", async () => {
+		const app = new OpenAPIHono().route(
+			"/chat",
+			createConversationRoutes(undefined, () => ({
+				peerAddress: undefined,
+				forwardedFor: undefined,
+			})),
+		)
+		for (const origin of ["not a url", "ftp://example.com", "https://example.com/path"]) {
+			const response = await app.request("/chat/embed/socket", {
+				headers: { Upgrade: "websocket", Origin: origin },
+			})
+			expect(response.status).toBe(400)
+			expect(await response.json()).toMatchObject({ code: "invalid-request" })
+		}
+		const valid = await app.request("/chat/embed/socket", {
+			headers: { Upgrade: "websocket", Origin: "https://example.com" },
+		})
+		expect(valid.status).toBe(400)
+		expect(await valid.json()).toMatchObject({ code: "chat-client-address-unavailable" })
+	})
+
 	it("rejects a socket upgrade when no trustworthy peer address exists", async () => {
 		const app = new OpenAPIHono().route(
 			"/chat",
