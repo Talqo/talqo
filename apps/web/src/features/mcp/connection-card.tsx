@@ -228,16 +228,21 @@ function RemoveConnection({ agentId, server }: { agentId: string; server: McpSer
 
 function ReconnectConnection({ agentId, server }: { agentId: string; server: McpServer }) {
 	const { t } = useTranslation()
-	const start = useStartMcpOAuth()
-
-	async function connect(): Promise<void> {
-		const started = await start.mutateAsync({ agentId, serverId: server.id }).catch(() => undefined)
-		if (started) window.location.assign(started.data.authorizationUrl)
-	}
+	const start = useStartMcpOAuth({
+		mutation: {
+			onSuccess: (started) => window.location.assign(started.data.authorizationUrl),
+		},
+	})
 
 	return (
 		<>
-			<Button type="button" variant="outline" size="sm" disabled={start.isPending} onClick={() => void connect()}>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				disabled={start.isPending}
+				onClick={() => start.mutate({ agentId, serverId: server.id })}
+			>
 				{start.isPending ? t("mcp.oauthConnecting") : t("mcp.oauthReconnectAccount")}
 			</Button>
 			{start.error && (

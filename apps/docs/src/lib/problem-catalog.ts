@@ -263,7 +263,7 @@ export const PROBLEMS = [
 	},
 	{
 		code: "mcp-oauth-failed",
-		title: "Account connection could not be started",
+		title: "OAuth sign-in could not be started",
 		status: "400",
 		meaning: "The authorization service could not be reached, or its details do not match the connection.",
 		guidance: "Check the server address, then try connecting again.",

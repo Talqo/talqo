@@ -11,7 +11,7 @@ Talqo is an AI agent for any website. It can answer from configured context or c
 
 ## What we never compromise on
 
-- **Our operators are not technical.** Most run an e-shop. No internal jargon in UI copy, defaults must work with zero configuration, and destructive actions need plain-language confirmation plus one recovery step.
+- **Our operators should not need technical knowledge.** Keep standard terms recognizable and explain them in plain language. Avoid internal jargon. Defaults must work with zero configuration, and destructive actions need plain-language confirmation plus one recovery step.
 - **Simple wins.** If a feature needs a second concept to explain, cut it rather than adding a setting or a flag.
 - **Self-hostable means no lock-in.** No required external SaaS and no vendor lock-in.
 - **No feature is demo-grade.** Every feature works end to end, with tests and error handling, before you call it done.

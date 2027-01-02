@@ -1,7 +1,5 @@
 # MCP OAuth
 
-Status: implemented.
-
 ## Scope
 
 An operator connects an agent to an OAuth-protected HTTP MCP server. The authorization belongs to that connection and serves all chat clients; website visitors do not authorize individually.
@@ -16,7 +14,7 @@ Client ID Metadata Documents, device authorization, client credentials grants, c
 
 ```text
 Existing connection dialog
-  Authentication: Connect an account
+  Authentication: OAuth (sign in)
   Add or save
 External service: approve or deny
   On approval: save, return to Tools, and discover tools
@@ -26,9 +24,9 @@ Sign in before saving an OAuth connection. Until approval, setup is temporary an
 
 Show one status per connection. Authorized connections use the existing Connected or Unreachable status. Expired authorization uses Needs reconnecting with a Reconnect action. There is no separate account status.
 
-Disabling retains authorization. Delete is the only removal action and removes configuration, credentials, and pending attempts. Deletion does not promise external grant revocation.
+Disabling retains authorization. Delete is the only removal action. Deleting a connection or agent removes its configuration, credentials, and pending attempts, but does not revoke the external grant.
 
-Deleting the connection or agent removes credentials and attempts. Changing endpoint or authentication mode invalidates authorization; renaming or selecting tools does not.
+Changing endpoint or authentication mode invalidates authorization; renaming or selecting tools does not.
 
 ## Integration and persistence
 
@@ -71,5 +69,3 @@ Use a local OAuth/MCP fixture with the real client. No live credentials or paid 
 - Service integration: separate authorization-server origin, resource binding, secret masking, authenticated tool execution, expiry, and refresh after provider reload.
 - Concurrency and access: rotated-token preservation, stale-write rejection after deletion or edit, unauthorized management, and callback validation above.
 - Existing HTTP and stdio behavior remains covered.
-
-Follow repository checks for the changed code. Correct the old MCP design's shipping status only after implementation; update architecture documentation only if shared transport ownership changes.

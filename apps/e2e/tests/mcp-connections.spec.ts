@@ -99,15 +99,6 @@ async function startOAuthFixtures() {
 				.end(json({ client_id: "e2e-client", client_secret: "e2e-secret", redirect_uris: body.redirect_uris ?? [] }))
 			return
 		}
-		if (url.pathname === "/authorize") {
-			const redirectUri = url.searchParams.get("redirect_uri") ?? ""
-			const stateParam = url.searchParams.get("state") ?? ""
-			const target = state.deny
-				? `${redirectUri}?error=access_denied&state=${stateParam}`
-				: `${redirectUri}?code=code-1&state=${stateParam}`
-			response.writeHead(302, { Location: target }).end()
-			return
-		}
 		if (url.pathname === "/token" && request.method === "POST") {
 			await readBody(request)
 			response

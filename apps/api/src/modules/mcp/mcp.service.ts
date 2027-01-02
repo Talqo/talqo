@@ -362,8 +362,7 @@ function cleanOrigin(originHeader: string | undefined): string | undefined {
 
 function validatedOrigin(originHeader: string | undefined, fallbackOrigin: string): string {
 	const url = new URL(cleanOrigin(originHeader) ?? fallbackOrigin)
-	if (env.NODE_ENV === "production" && url.protocol !== "https:")
-		throw new McpOAuthError("Account connection requires HTTPS")
+	if (env.NODE_ENV === "production" && url.protocol !== "https:") throw new McpOAuthError("OAuth requires HTTPS")
 	return url.origin
 }
 
@@ -376,8 +375,7 @@ export async function startMcpOAuth(
 	const existing = await ownedRow(agentId, serverId)
 	const origin = validatedOrigin(input.origin, input.fallbackOrigin)
 	const target = configuration ? { ...existing, ...httpColumns(serverId, configuration) } : existing
-	if (target.authMode !== "oauth" || !target.url)
-		throw new McpOAuthError("This connection does not use account authorization")
+	if (target.authMode !== "oauth" || !target.url) throw new McpOAuthError("This connection does not use OAuth")
 	const state = generateOpaqueToken()
 	const redirectUri = `${origin}/api/agents/${agentId}/mcp-servers/${serverId}/oauth/callback`
 	const pending: McpOAuthPending = {
@@ -412,7 +410,7 @@ export async function startMcpOAuth(
 		})
 		await repo.updateOAuth(serverId, { oauthPending: null }, stored.oauthConfigGeneration)
 		await repo.removeOAuthDraft(serverId, stored.oauthConfigGeneration)
-		throw new McpOAuthError("Account connection could not be started. Check the connection and try again")
+		throw new McpOAuthError("OAuth sign-in could not be started. Check the server address and try again")
 	}
 	return { authorizationUrl: captured.authorizationUrl.href }
 }
