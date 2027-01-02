@@ -7,7 +7,7 @@ const MIN_WIDTH = 280
 const MIN_HEIGHT = 320
 const RESIZE_MARGIN = 32
 const EXPANDED_WIDTH = 448
-const EXPANDED_HEIGHT = 560
+const EXPANDED_HEIGHT = 640
 
 type PanelSize = { width: number; height: number }
 
@@ -65,8 +65,7 @@ export function useResizablePanel(
 		if (sizeKey && !resizing) savePanelSize(sizeKey, preferredSize)
 	}, [sizeKey, preferredSize, resizing])
 
-	const size =
-		resizable && preferredSize ? clampPanelSize(preferredSize.width, preferredSize.height, heightMargin) : null
+	const size = preferredSize ? clampPanelSize(preferredSize.width, preferredSize.height, heightMargin) : null
 
 	function toggleExpanded() {
 		setSize((current) => (current ? null : clampPanelSize(EXPANDED_WIDTH, EXPANDED_HEIGHT, heightMargin)))
@@ -110,5 +109,5 @@ export function useResizablePanel(
 		window.addEventListener("pointercancel", handleEnd)
 	}
 
-	return { size, resizable, startResize, resizeBy, toggleExpanded, resizing }
+	return { size, resizable, startResize, resizeBy, toggleExpanded }
 }

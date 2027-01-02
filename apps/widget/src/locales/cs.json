@@ -43,6 +43,7 @@
 	"recovering": "Obnovování odpovědi…",
 	"recoveryUnavailable": "Obnovení odpovědi není dostupné. Zobrazuje se částečný obsah.",
 	"resetChatSize": "Obnovit velikost chatu",
+	"resizeChat": "Změnit velikost chatu",
 	"responseComplete": "Odpověď dokončena.",
 	"retry": "Zkusit znovu",
 	"retryAfter": "Zkuste to znovu po {{reset}}.",
