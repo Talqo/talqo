@@ -1,5 +1,5 @@
 import { db } from "@/db/client.ts"
-import { and, asc, eq, gt, lt, or, sql } from "drizzle-orm"
+import { and, asc, eq, gt, isNull, lt, or, sql } from "drizzle-orm"
 
 import type { McpServerRow, NewMcpServer } from "./mcp.schema.ts"
 
@@ -73,10 +73,14 @@ export async function updateOAuth(
 	id: string,
 	patch: Partial<McpServerRow>,
 	generation: number,
-	revision?: number,
+	expected: Pick<Partial<McpServerRow>, "revision" | "oauthTokens"> = {},
 ): Promise<McpServerRow | undefined> {
 	const conditions = [eq(mcpServer.id, id), eq(mcpServer.oauthConfigGeneration, generation)]
-	if (revision !== undefined) conditions.push(eq(mcpServer.revision, revision))
+	if (expected.revision !== undefined) conditions.push(eq(mcpServer.revision, expected.revision))
+	if (expected.oauthTokens !== undefined)
+		conditions.push(
+			expected.oauthTokens === null ? isNull(mcpServer.oauthTokens) : eq(mcpServer.oauthTokens, expected.oauthTokens),
+		)
 	const [row] = await db
 		.update(mcpServer)
 		.set({ ...patch, updatedAt: new Date() })

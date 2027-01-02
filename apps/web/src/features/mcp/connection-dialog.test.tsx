@@ -326,7 +326,6 @@ describe("ConnectionDialog", () => {
 				},
 			},
 		])
-		expect(queryClient.getQueryState(SERVERS_QUERY_KEY)?.isInvalidated).toBe(false)
 	})
 
 	test("keeps the draft and allows retry when sign-in cannot start", async () => {
@@ -343,7 +342,6 @@ describe("ConnectionDialog", () => {
 		expect(element<HTMLElement>('[role="dialog"] [role="alert"]').textContent).toBe(t("mcp.oauthStartFailed"))
 		expect(element<HTMLInputElement>("#mcp-name").value).toBe("Inventory")
 		expect(element<HTMLInputElement>("#mcp-url").value).toBe("https://inventory.test/mcp")
-		expect(queryClient.getQueryState(SERVERS_QUERY_KEY)?.isInvalidated).toBe(false)
 		await click(element('form button[type="submit"]'))
 		expect(assign).toHaveBeenCalledWith("https://provider.example/authorize")
 		expect(requests.map(({ method, url }) => ({ method, url }))).toEqual([

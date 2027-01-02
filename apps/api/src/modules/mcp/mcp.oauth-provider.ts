@@ -18,6 +18,10 @@ export function oauthPendingOf(vault: Vault, row: McpServerRow): McpOAuthPending
 	return decryptFrom<McpOAuthPending>(vault, row, row.oauthPending, "oauth-pending")
 }
 
+export function oauthClientInformationOf(vault: Vault, row: McpServerRow): OAuthClientInformation | undefined {
+	return decryptFrom<OAuthClientInformation>(vault, row, row.oauthClientInfo, "oauth-client-info")
+}
+
 function decryptFrom<T>(
 	vault: Vault,
 	row: McpServerRow,
@@ -36,7 +40,6 @@ function decryptFrom<T>(
 async function clearStoredTokens(
 	vault: Vault,
 	row: McpServerRow,
-	generation: number,
 	failedTokens: OAuthTokens | undefined,
 ): Promise<void> {
 	const stored = decryptFrom<OAuthTokens>(vault, row, row.oauthTokens, "oauth-tokens")
@@ -44,7 +47,8 @@ async function clearStoredTokens(
 		stored &&
 		failedTokens &&
 		(stored.access_token !== failedTokens.access_token || stored.refresh_token !== failedTokens.refresh_token)
-	if (!rotated) await repo.updateOAuth(row.id, { oauthTokens: null }, generation)
+	if (!rotated)
+		await repo.updateOAuth(row.id, { oauthTokens: null }, row.oauthConfigGeneration, { oauthTokens: row.oauthTokens })
 }
 
 async function invalidateStoredCredentials(
@@ -56,10 +60,12 @@ async function invalidateStoredCredentials(
 	const fresh = await repo.find(row.id)
 	if (fresh?.oauthConfigGeneration !== row.oauthConfigGeneration) return
 	if (scope === "tokens") {
-		await clearStoredTokens(vault, fresh, row.oauthConfigGeneration, tokens)
+		await clearStoredTokens(vault, fresh, tokens)
 		return
 	}
-	await repo.updateOAuth(row.id, { oauthClientInfo: null, oauthTokens: null }, row.oauthConfigGeneration)
+	await repo.updateOAuth(row.id, { oauthClientInfo: null, oauthTokens: null }, row.oauthConfigGeneration, {
+		oauthTokens: fresh.oauthTokens,
+	})
 }
 
 /**
@@ -80,9 +86,7 @@ export function createOAuthProvider(context: {
 	async function storedClientInformation(): Promise<OAuthClientInformation | undefined> {
 		if (pending) return pending.clientInformation
 		const fresh = await repo.find(row.id)
-		return fresh
-			? decryptFrom<OAuthClientInformation>(vault, fresh, fresh.oauthClientInfo, "oauth-client-info")
-			: undefined
+		return fresh ? oauthClientInformationOf(vault, fresh) : undefined
 	}
 
 	async function updatePending(patch: Partial<McpOAuthPending>): Promise<void> {

@@ -3,6 +3,7 @@ import type { Annotation } from "@/http/wide-event.ts"
 import { app } from "@/app.ts"
 import { env } from "@/config/env.ts"
 import { db, sql } from "@/db/client.ts"
+import { createCredentialVault } from "@/lib/credential-vault.ts"
 import { hashOpaqueToken } from "@/lib/opaque-token.ts"
 import * as agent from "@/modules/agent/agent.service.ts"
 import * as identity from "@/modules/identity/identity.service.ts"
@@ -11,6 +12,7 @@ import { beforeEach, describe, expect, it, spyOn } from "bun:test"
 import { eq } from "drizzle-orm"
 import { createHash } from "node:crypto"
 
+import * as repository from "./mcp.repository.ts"
 import { mcpServer } from "./mcp.schema.ts"
 import * as service from "./mcp.service.ts"
 
@@ -1128,6 +1130,75 @@ describe("oauth connections", () => {
 				.from(mcpServer)
 				.where(eq(mcpServer.id, retried.id))
 			expect(after?.pending).toBeNull()
+		} finally {
+			await fixture.stop()
+		}
+	})
+
+	it("keeps tokens rotated after a failed refresh reads the stored credentials", async () => {
+		const fixture = createOAuthFixture()
+		try {
+			const agentId = await createAgent()
+			const { cookie } = await oauthSession()
+			const created = await service.createServer(agentId, {
+				authMode: "oauth",
+				name: "Concurrent refresh tools",
+				transport: "http",
+				url: fixture.mcpUrl(),
+			})
+			const { authorizationUrl } = await authorizeViaHttp(agentId, created.id, cookie)
+			await callbackViaHttp(agentId, created.id, cookie, await approveAtProvider(authorizationUrl))
+			fixture.state.validAccessToken = "revoked"
+			fixture.state.rejectRefresh = true
+			const updateOAuth = repository.updateOAuth
+			using _ = spyOn(repository, "updateOAuth").mockImplementation(async (...args) => {
+				if (args[1].oauthTokens === null) {
+					fixture.state.rejectRefresh = false
+					await refreshAfterRevocation(agentId, fixture.state)
+				}
+				return updateOAuth(...args)
+			})
+			const opened = await service.openTools(agentId, new AbortController().signal)
+			try {
+				expect(await service.getServer(agentId, created.id)).toMatchObject({ needsAuthorization: false })
+				expect(opened.degradedServers).toBe(0)
+				expect(await runOnlyTool(opened)).toEqual({ authorization: `Bearer ${fixture.state.validAccessToken}` })
+			} finally {
+				await opened.close()
+			}
+		} finally {
+			await fixture.stop()
+		}
+	})
+
+	it("re-registers unreadable client credentials when reconnecting", async () => {
+		const fixture = createOAuthFixture()
+		try {
+			const agentId = await createAgent()
+			const { cookie } = await oauthSession()
+			const created = await service.createServer(agentId, {
+				authMode: "oauth",
+				name: "Recover account tools",
+				transport: "http",
+				url: fixture.mcpUrl(),
+			})
+			const { authorizationUrl } = await authorizeViaHttp(agentId, created.id, cookie)
+			await callbackViaHttp(agentId, created.id, cookie, await approveAtProvider(authorizationUrl))
+			const oldVault = createCredentialVault(Buffer.alloc(32, 2).toString("base64url"), "talqo:mcp-credentials:v1")
+			await db
+				.update(mcpServer)
+				.set({
+					oauthClientInfo: oldVault.encrypt(
+						{ client_id: "old-client", client_secret: "old-secret" },
+						{ purpose: "oauth-client-info", serverId: created.id },
+					),
+					oauthTokens: null,
+				})
+				.where(eq(mcpServer.id, created.id))
+			const reconnected = await authorizeViaHttp(agentId, created.id, cookie)
+			expect(fixture.state.registerCalls).toBe(2)
+			await callbackViaHttp(agentId, created.id, cookie, await approveAtProvider(reconnected.authorizationUrl))
+			expect(await service.getServer(agentId, created.id)).toMatchObject({ needsAuthorization: false, isWorking: true })
 		} finally {
 			await fixture.stop()
 		}

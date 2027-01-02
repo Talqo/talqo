@@ -1,6 +1,5 @@
 import type { Annotate } from "@/http/wide-event.ts"
 import type { CredentialSecretMap } from "@/lib/credential-vault.ts"
-import type { OAuthClientInformation } from "@ai-sdk/mcp"
 
 import { env } from "@/config/env.ts"
 import { ApiError, PROBLEM_CODES } from "@/http/problem.ts"
@@ -23,7 +22,12 @@ import type {
 } from "./mcp.types.ts"
 
 import { discoverTools, oauthFetch, openTools as openServerTools } from "./mcp.client.ts"
-import { createBackgroundProvider, createOAuthProvider, oauthPendingOf } from "./mcp.oauth-provider.ts"
+import {
+	createBackgroundProvider,
+	createOAuthProvider,
+	oauthClientInformationOf,
+	oauthPendingOf,
+} from "./mcp.oauth-provider.ts"
 import * as repo from "./mcp.repository.ts"
 import { MCP_SERVER_NAME_MAX_LENGTH } from "./mcp.types.ts"
 
@@ -363,14 +367,6 @@ function validatedOrigin(originHeader: string | undefined, fallbackOrigin: strin
 	return url.origin
 }
 
-function clientInformationForAttempt(
-	row: McpServerRow,
-	configuration?: McpUpdateInput,
-): OAuthClientInformation | undefined {
-	if (!row.oauthClientInfo || (configuration && endpointChanged(row, configuration))) return undefined
-	return vault.decrypt<OAuthClientInformation>(row.oauthClientInfo, { purpose: "oauth-client-info", serverId: row.id })
-}
-
 export async function startMcpOAuth(
 	agentId: string,
 	serverId: string,
@@ -385,7 +381,7 @@ export async function startMcpOAuth(
 	const state = generateOpaqueToken()
 	const redirectUri = `${origin}/api/agents/${agentId}/mcp-servers/${serverId}/oauth/callback`
 	const pending: McpOAuthPending = {
-		clientInformation: clientInformationForAttempt(existing, configuration),
+		clientInformation: configuration ? undefined : oauthClientInformationOf(vault, existing),
 		configuration,
 		expiresAt: new Date(Date.now() + OAUTH_ATTEMPT_TTL_MS).toISOString(),
 		redirectUri,
@@ -481,12 +477,9 @@ async function exchangeOAuthCode(
 			fetchFn: oauthFetch,
 			serverUrl: attempt.serverUrl,
 		})
-		const saved = await repo.updateOAuth(
-			claimed.id,
-			authorizedPatch(claimed, pending),
-			claimed.oauthConfigGeneration,
-			pending.configuration?.expectedRevision,
-		)
+		const saved = await repo.updateOAuth(claimed.id, authorizedPatch(claimed, pending), claimed.oauthConfigGeneration, {
+			revision: pending.configuration?.expectedRevision,
+		})
 		if (!saved) return false
 		await withDiscoveredTools(saved, () => {})
 		return true
