@@ -5,10 +5,12 @@ import { env } from "@/config/env.ts"
 import { ApiError, PROBLEM_CODES } from "@/http/problem.ts"
 import { HTTP_STATUS } from "@/http/status.ts"
 import { createCredentialVault } from "@/lib/credential-vault.ts"
+import { generateOpaqueToken } from "@/lib/opaque-token.ts"
 import { isForeignKeyViolation, isUniqueViolation } from "@/lib/pg-error.ts"
+import { auth } from "@ai-sdk/mcp"
 
 import type { OpenToolsResult } from "./mcp.client.ts"
-import type { McpServerPatch, McpServerRow, NewMcpServer } from "./mcp.schema.ts"
+import type { McpOAuthPending, McpServerPatch, McpServerRow, NewMcpServer } from "./mcp.schema.ts"
 import type {
 	McpCreateInput,
 	McpHttpInput,
@@ -19,13 +21,21 @@ import type {
 	McpUpdateInput,
 } from "./mcp.types.ts"
 
-import { discoverTools, openTools as openServerTools } from "./mcp.client.ts"
+import { discoverTools, oauthFetch, openTools as openServerTools } from "./mcp.client.ts"
+import {
+	createBackgroundProvider,
+	createOAuthProvider,
+	oauthClientInformationOf,
+	oauthPendingOf,
+} from "./mcp.oauth-provider.ts"
 import * as repo from "./mcp.repository.ts"
 import { MCP_SERVER_NAME_MAX_LENGTH } from "./mcp.types.ts"
 
 const KEY_CONTEXT = "talqo:mcp-credentials:v1"
 const RESERVED_HEADER_PREFIX = "mcp-"
 const URL_SCHEMES = new Set(["http:", "https:"])
+
+const OAUTH_ATTEMPT_TTL_MS = 600_000
 
 class McpServerNotFoundError extends ApiError {
 	constructor(message?: string, options?: ErrorOptions) {
@@ -62,6 +72,11 @@ export class McpStdioDisabledError extends ApiError {
 		super(PROBLEM_CODES.MCP_STDIO_DISABLED, HTTP_STATUS.FORBIDDEN, message, undefined, options)
 	}
 }
+class McpOAuthError extends ApiError {
+	constructor(message?: string, options?: ErrorOptions) {
+		super(PROBLEM_CODES.MCP_OAUTH_FAILED, HTTP_STATUS.BAD_REQUEST, message, undefined, options)
+	}
+}
 
 /** The open connection that conversation holds for one generation. */
 export type OpenTools = OpenToolsResult & { degradedServers: number }
@@ -79,6 +94,7 @@ function secretNames(map: Record<string, unknown> | null): Array<McpSecretName> 
 }
 
 function toView(row: McpServerRow): McpServerView {
+	const needsAuthorization = row.authMode === "oauth" && row.oauthTokens === null
 	return {
 		id: row.id,
 		name: row.name,
@@ -91,8 +107,9 @@ function toView(row: McpServerRow): McpServerView {
 		env: secretNames(row.env),
 		tools: row.tools,
 		toolCount: row.tools.length,
-		isWorking: row.tools.length > 0 && (row.transport !== "stdio" || env.TALQO_MCP_ALLOW_STDIO),
+		isWorking: row.tools.length > 0 && (row.transport !== "stdio" || env.TALQO_MCP_ALLOW_STDIO) && !needsAuthorization,
 		isDisabled: row.isDisabled,
+		needsAuthorization,
 		revision: row.revision,
 	}
 }
@@ -141,14 +158,18 @@ function mergeSecrets(
 
 type TransportColumns = McpServerPatch & Pick<NewMcpServer, "transport">
 
-function httpColumns(serverId: string, input: McpHttpInput, existing?: CredentialSecretMap | null): TransportColumns {
+function httpColumns(
+	serverId: string,
+	input: McpHttpInput,
+	existingHeaders?: CredentialSecretMap | null,
+): TransportColumns {
 	return {
 		transport: input.transport,
 		url: input.url,
 		authMode: input.authMode,
 		headers:
 			input.authMode === "headers"
-				? mergeSecrets(existing, serverId, input.headers, input.deleteHeaders, "header")
+				? mergeSecrets(existingHeaders, serverId, input.headers, input.deleteHeaders, "header")
 				: null,
 		command: null,
 		args: [],
@@ -189,9 +210,16 @@ function endpointChanged(existing: McpServerRow, input: McpCreateInput): boolean
 	return existing.command !== input.command || JSON.stringify(existing.args) !== JSON.stringify(input.args ?? [])
 }
 
+function backgroundAuthProviderFor(row: McpServerRow) {
+	if (row.authMode !== "oauth") return undefined
+	// Chat and discovery never register a client or start interactive authorization.
+	if (row.oauthClientInfo === null || row.oauthTokens === null) return undefined
+	return createBackgroundProvider(row, vault)
+}
+
 /** A connection works when it offered tools. A failure leaves the configuration and any snapshot alone. */
 async function withDiscoveredTools(row: McpServerRow, annotate: Annotate): Promise<McpServerRow> {
-	const discovered = await discoverTools(row, { vault })
+	const discovered = await discoverTools(row, { vault, authProviderFor: backgroundAuthProviderFor })
 	annotate({ "mcp.tools_discovered": discovered.length })
 	if (discovered.length === 0) return row
 	return (await repo.update(row.id, { tools: mergeTools(row.tools, discovered) })) ?? row
@@ -202,7 +230,9 @@ export async function listServers(agentId: string): Promise<Array<McpServerView>
 }
 
 export async function getServer(agentId: string, serverId: string): Promise<McpServerView> {
-	return toView(await ownedRow(agentId, serverId))
+	const row = await ownedRow(agentId, serverId)
+	if (row.revision === 0) throw new McpServerNotFoundError()
+	return toView(row)
 }
 
 export async function createServer(
@@ -212,19 +242,55 @@ export async function createServer(
 ): Promise<McpServerView> {
 	assertValid(input)
 	const id = crypto.randomUUID()
+	const oauth = input.transport === "http" && input.authMode === "oauth"
+	await repo.removeOAuthDrafts(agentId, input.name.trim(), new Date(Date.now() - OAUTH_ATTEMPT_TTL_MS))
+	const row = await insertServer({
+		id,
+		agentId,
+		name: input.name.trim(),
+		revision: oauth ? 0 : 1,
+		...(input.transport === "http" ? httpColumns(id, input) : stdioColumns(id, input)),
+	})
+	return toView(oauth ? row : await withDiscoveredTools(row, annotate))
+}
+
+async function insertServer(values: NewMcpServer): Promise<McpServerRow> {
 	try {
-		const row = await repo.insert({
-			id,
-			agentId,
-			name: input.name.trim(),
-			...(input.transport === "http" ? httpColumns(id, input) : stdioColumns(id, input)),
-		})
-		return toView(await withDiscoveredTools(row, annotate))
+		return await repo.insert(values)
 	} catch (error) {
-		if (isUniqueViolation(error)) throw new DuplicateMcpServerNameError(`Already named ${input.name}`)
-		if (isForeignKeyViolation(error)) throw new UnknownAgentError(`Agent ${agentId} not found`)
+		if (isUniqueViolation(error)) throw new DuplicateMcpServerNameError(`Already named ${values.name}`)
+		if (isForeignKeyViolation(error)) throw new UnknownAgentError(`Agent ${values.agentId} not found`)
 		throw error
 	}
+}
+
+type OAuthContext = { fallbackOrigin: string; origin?: string; sessionTokenHash: string; userId: string }
+type ConnectionSave = { server: McpServerView } | { authorizationUrl: string }
+
+export async function createConnection(
+	agentId: string,
+	input: McpCreateInput,
+	context: OAuthContext,
+	annotate: Annotate = () => {},
+): Promise<ConnectionSave> {
+	const server = await createServer(agentId, input, annotate)
+	return server.needsAuthorization ? startMcpOAuth(agentId, server.id, context) : { server }
+}
+
+export async function updateConnection(
+	agentId: string,
+	serverId: string,
+	input: McpUpdateInput,
+	context: OAuthContext,
+	annotate: Annotate = () => {},
+): Promise<ConnectionSave> {
+	const row = await ownedRow(agentId, serverId)
+	if (row.revision === 0) throw new McpServerNotFoundError()
+	assertValid(input)
+	if (row.revision !== input.expectedRevision) throw new RevisionConflictError()
+	if (input.transport === "http" && input.authMode === "oauth" && endpointChanged(row, input))
+		return startMcpOAuth(agentId, serverId, context, input)
+	return { server: await updateServer(agentId, serverId, input, annotate) }
 }
 
 export async function updateServer(
@@ -248,10 +314,19 @@ export async function updateServer(
 	} else if (input.tools !== undefined) {
 		tools = applySelection(existing.tools, input.tools)
 	}
+	const oauthInvalidation: Partial<McpServerRow> = {}
+	if (changed) {
+		oauthInvalidation.oauthClientInfo = null
+		oauthInvalidation.oauthConfigGeneration = existing.oauthConfigGeneration + 1
+		oauthInvalidation.oauthPending = null
+		oauthInvalidation.oauthTokens = null
+	}
+	// Guarding the invalidation on generation too keeps a concurrent OAuth start from landing on the same generation.
 	const saved = await repo.updateAtRevision(
 		serverId,
-		{ ...base, name: input.name.trim(), tools },
+		{ ...base, ...oauthInvalidation, name: input.name.trim(), tools },
 		input.expectedRevision,
+		changed ? existing.oauthConfigGeneration : undefined,
 	)
 	if (!saved) throw new RevisionConflictError("Connection changed; reload and retry")
 	return toView(await withDiscoveredTools(saved, annotate))
@@ -273,12 +348,193 @@ export async function setServerDisabled(
 	return toView((await repo.update(serverId, { isDisabled })) ?? row)
 }
 
+/** A clean http(s) origin only: origin equality rules out credentials and paths. */
+function cleanOrigin(originHeader: string | undefined): string | undefined {
+	if (!originHeader) return undefined
+	try {
+		const url = new URL(originHeader)
+		if ((url.protocol === "http:" || url.protocol === "https:") && url.origin === originHeader) return url.origin
+	} catch {
+		// Fall back to the request origin.
+	}
+	return undefined
+}
+
+function validatedOrigin(originHeader: string | undefined, fallbackOrigin: string): string {
+	const url = new URL(cleanOrigin(originHeader) ?? fallbackOrigin)
+	if (env.NODE_ENV === "production" && url.protocol !== "https:") throw new McpOAuthError("OAuth requires HTTPS")
+	return url.origin
+}
+
+export async function startMcpOAuth(
+	agentId: string,
+	serverId: string,
+	input: OAuthContext,
+	configuration?: McpUpdateInput & McpHttpInput,
+): Promise<{ authorizationUrl: string }> {
+	const existing = await ownedRow(agentId, serverId)
+	const origin = validatedOrigin(input.origin, input.fallbackOrigin)
+	const target = configuration ? { ...existing, ...httpColumns(serverId, configuration) } : existing
+	if (target.authMode !== "oauth" || !target.url) throw new McpOAuthError("This connection does not use OAuth")
+	const state = generateOpaqueToken()
+	const redirectUri = `${origin}/api/agents/${agentId}/mcp-servers/${serverId}/oauth/callback`
+	const pending: McpOAuthPending = {
+		clientInformation: configuration ? undefined : oauthClientInformationOf(vault, existing),
+		configuration,
+		expiresAt: new Date(Date.now() + OAUTH_ATTEMPT_TTL_MS).toISOString(),
+		redirectUri,
+		sessionTokenHash: input.sessionTokenHash,
+		state,
+		userId: input.userId,
+	}
+	// Storing the attempt bumps the generation, so a concurrent start invalidates this
+	// attempt's provider writes and failure cleanup instead of being overwritten by them.
+	const stored = await repo.updateOAuth(
+		serverId,
+		{
+			oauthConfigGeneration: existing.oauthConfigGeneration + 1,
+			oauthPending: vault.encrypt(pending, { purpose: "oauth-pending", serverId }),
+		},
+		existing.oauthConfigGeneration,
+	)
+	if (!stored) throw new McpOAuthError("Connection changed; reload and retry")
+	const captured: { authorizationUrl?: URL } = {}
+	const provider = createOAuthProvider({ captured, pending, redirectUri, row: stored, vault })
+	await discoverTools(target, { authProviderFor: () => provider, vault })
+	if (!captured.authorizationUrl) {
+		console.error("mcp.oauth.start_failed", {
+			agentId,
+			operation: "start",
+			serverId,
+			transport: existing.transport,
+		})
+		await repo.updateOAuth(serverId, { oauthPending: null }, stored.oauthConfigGeneration)
+		await repo.removeOAuthDraft(serverId, stored.oauthConfigGeneration)
+		throw new McpOAuthError("OAuth sign-in could not be started. Check the server address and try again")
+	}
+	return { authorizationUrl: captured.authorizationUrl.href }
+}
+
+type OAuthCallbackInput = {
+	code?: string
+	error?: string
+	iss?: string
+	sessionTokenHash: string
+	state?: string
+	userId: string
+}
+
+function connectableAttempt(
+	row: McpServerRow,
+	pending: McpOAuthPending,
+	input: OAuthCallbackInput,
+): { code: string; serverUrl: string } | undefined {
+	const serverUrl = pending.configuration?.url ?? row.url
+	if (Date.parse(pending.expiresAt) <= Date.now() || input.error !== undefined || !input.code || !serverUrl)
+		return undefined
+	return { code: input.code, serverUrl }
+}
+
+function authorizedPatch(row: McpServerRow, pending: McpOAuthPending): Partial<McpServerRow> {
+	if (!pending.tokens || !pending.clientInformation) throw new McpOAuthError("Authorization did not finish")
+	const configuration = pending.configuration
+	const patch: Partial<McpServerRow> = {
+		oauthClientInfo: vault.encrypt(pending.clientInformation, { purpose: "oauth-client-info", serverId: row.id }),
+		oauthTokens: vault.encrypt(pending.tokens, { purpose: "oauth-tokens", serverId: row.id }),
+	}
+	if (configuration) {
+		Object.assign(patch, httpColumns(row.id, configuration), {
+			name: configuration.name.trim(),
+			revision: configuration.expectedRevision + 1,
+			tools: endpointChanged(row, configuration) ? [] : applySelection(row.tools, configuration.tools ?? row.tools),
+		})
+	} else if (row.revision === 0) {
+		patch.revision = 1
+	}
+	return patch
+}
+
+async function exchangeOAuthCode(
+	agentId: string,
+	claimed: McpServerRow,
+	pending: McpOAuthPending,
+	attempt: { code: string; serverUrl: string },
+	input: OAuthCallbackInput,
+): Promise<boolean> {
+	try {
+		const provider = createOAuthProvider({
+			pending,
+			redirectUri: pending.redirectUri,
+			row: claimed,
+			vault,
+		})
+		await auth(provider, {
+			authorizationCode: attempt.code,
+			callbackIssuer: input.iss,
+			callbackState: input.state,
+			fetchFn: oauthFetch,
+			serverUrl: attempt.serverUrl,
+		})
+		const saved = await repo.updateOAuth(claimed.id, authorizedPatch(claimed, pending), claimed.oauthConfigGeneration, {
+			revision: pending.configuration?.expectedRevision,
+		})
+		if (!saved) return false
+		await withDiscoveredTools(saved, () => {})
+		return true
+	} catch (error) {
+		console.error("mcp.oauth.callback_failed", {
+			agentId,
+			category: error instanceof Error ? error.name : "unknown",
+			operation: "callback",
+			serverId: claimed.id,
+			transport: claimed.transport,
+		})
+		await repo.removeOAuthDraft(claimed.id, claimed.oauthConfigGeneration)
+		return false
+	}
+}
+
+function attemptMatches(pending: McpOAuthPending | undefined, input: OAuthCallbackInput): pending is McpOAuthPending {
+	return (
+		pending !== undefined &&
+		input.state === pending.state &&
+		pending.userId === input.userId &&
+		pending.sessionTokenHash === input.sessionTokenHash
+	)
+}
+
+export async function handleMcpOAuthCallback(
+	agentId: string,
+	serverId: string,
+	input: OAuthCallbackInput,
+): Promise<boolean> {
+	// The provider redirects here after consent; a deleted or stale connection must still land back on the dashboard.
+	const row = await repo.find(serverId)
+	if (row?.agentId !== agentId) return false
+	const pending = oauthPendingOf(vault, row)
+	if (!attemptMatches(pending, input)) return false
+	// Claim the attempt by bumping the generation: a concurrent callback then fails its own claim.
+	const claimed = await repo.updateOAuth(
+		serverId,
+		{ oauthConfigGeneration: row.oauthConfigGeneration + 1, oauthPending: null },
+		row.oauthConfigGeneration,
+	)
+	if (!claimed) return false
+	const attempt = connectableAttempt(claimed, pending, input)
+	if (!attempt) {
+		await repo.removeOAuthDraft(serverId, claimed.oauthConfigGeneration)
+		return false
+	}
+	return exchangeOAuthCode(agentId, claimed, pending, attempt, input)
+}
+
 /** Called from `conversation.run`, where an abort signal exists. Chat never fails because of MCP. */
 export async function openTools(agentId: string, signal: AbortSignal): Promise<OpenTools> {
 	const enabled = (await repo.listForAgent(agentId)).filter((row) => !row.isDisabled)
 	// A server can degrade once per colliding tool name, so count servers, not callbacks.
 	const degraded = new Set<string>()
 	const opened = await openServerTools(enabled, {
+		authProviderFor: backgroundAuthProviderFor,
 		vault,
 		signal,
 		onDegraded(row, error) {

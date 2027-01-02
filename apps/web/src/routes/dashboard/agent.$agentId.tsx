@@ -70,8 +70,9 @@ function isAgentTab(value: unknown): value is AgentTab {
 }
 
 export const Route = createFileRoute("/dashboard/agent/$agentId")({
-	validateSearch: (search: Record<string, unknown>) => ({
+	validateSearch: (search: Record<string, unknown>): { tab: AgentTab | undefined; mcpOAuth?: "failed" } => ({
 		tab: isAgentTab(search.tab) ? search.tab : undefined,
+		mcpOAuth: search.mcpOAuth === "failed" ? "failed" : undefined,
 	}),
 	beforeLoad: requirePermission("agents:read"),
 	component: AgentConfigPage,
@@ -145,7 +146,11 @@ function useAgentTab() {
 	return {
 		tab,
 		setTab: (value: AgentTab) =>
-			void navigate({ search: (prev) => ({ ...prev, tab: value }), replace: true, resetScroll: false }),
+			void navigate({
+				search: (prev) => ({ ...prev, tab: value, mcpOAuth: undefined }),
+				replace: true,
+				resetScroll: false,
+			}),
 	}
 }
 
@@ -678,6 +683,7 @@ function AgentDetailTabs(props: {
 	refetch: () => Promise<unknown>
 }) {
 	const { t } = useTranslation()
+	const { mcpOAuth } = Route.useSearch()
 	return (
 		<Tabs value={props.tab} onValueChange={(value) => isAgentTab(value) && props.setTab(value)}>
 			<TabsList>
@@ -713,6 +719,7 @@ function AgentDetailTabs(props: {
 							<h2 id="connected-tools-heading" className="text-lg font-semibold">
 								{t("pageControl.connectedTools")}
 							</h2>
+							{mcpOAuth === "failed" && <ProblemAlert message={t("mcp.oauthCallbackFailed")} />}
 							<McpConnectionsCard agentId={props.agentId} canManage={props.canManage} />
 						</section>
 					)}

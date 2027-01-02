@@ -6,6 +6,7 @@ import {
 	type UpdateMcpServerMutationError,
 	useDeleteMcpServer,
 	useSetMcpServerDisabled,
+	useStartMcpOAuth,
 	useUpdateMcpServer,
 } from "@/api/generated/mcp/mcp.ts"
 import { connectionSummary, toggledBody } from "@/features/mcp/connection-body"
@@ -114,7 +115,11 @@ function ConnectionHeader({ server }: { server: McpServer }) {
 							aria-hidden="true"
 							className={`size-2 shrink-0 rounded-full ${server.isWorking ? "bg-success" : "bg-destructive"}`}
 						/>
-						{server.isWorking ? t("mcp.statusConnected") : t("mcp.statusUnreachable")}
+						{server.needsAuthorization
+							? t("mcp.oauthReconnectRequired")
+							: server.isWorking
+								? t("mcp.statusConnected")
+								: t("mcp.statusUnreachable")}
 					</span>
 				</div>
 			</CardDescription>
@@ -125,6 +130,7 @@ function ConnectionHeader({ server }: { server: McpServer }) {
 function ConnectionHealthNotice({ server, deploymentBlocked }: { server: McpServer; deploymentBlocked: boolean }) {
 	const { t } = useTranslation()
 	if (deploymentBlocked) return <p className="text-muted-foreground text-xs">{t("mcp.stdioDisabled")}</p>
+	if (server.needsAuthorization) return null
 	if (server.isWorking) return null
 	return (
 		<p role="alert" className="text-destructive text-xs">
@@ -220,6 +226,34 @@ function RemoveConnection({ agentId, server }: { agentId: string; server: McpSer
 	)
 }
 
+function ReconnectConnection({ agentId, server }: { agentId: string; server: McpServer }) {
+	const { t } = useTranslation()
+	const start = useStartMcpOAuth({
+		mutation: {
+			onSuccess: (started) => window.location.assign(started.data.authorizationUrl),
+		},
+	})
+
+	return (
+		<>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				disabled={start.isPending}
+				onClick={() => start.mutate({ agentId, serverId: server.id })}
+			>
+				{start.isPending ? t("mcp.oauthConnecting") : t("mcp.oauthReconnectAccount")}
+			</Button>
+			{start.error && (
+				<p role="alert" className="text-destructive basis-full text-xs">
+					{getProblemMessage(start.error, t, t("mcp.oauthStartFailed"))}
+				</p>
+			)}
+		</>
+	)
+}
+
 function ConnectionManagement({
 	agentId,
 	server,
@@ -237,19 +271,22 @@ function ConnectionManagement({
 }) {
 	const { t } = useTranslation()
 	return (
-		<div className="flex items-center justify-between gap-2">
-			<div className="flex items-center gap-2">
-				<Switch
-					checked={!server.isDisabled}
-					disabled={setDisabledPending || deploymentBlocked}
-					onCheckedChange={setEnabled}
-					aria-label={t("mcp.enabledFor", { name: server.name })}
-				/>
-				<span className="text-muted-foreground text-sm">{t("mcp.enabled")}</span>
-			</div>
-			<div className="flex items-center gap-1">
-				<ConnectionDialog key={server.id} agentId={agentId} server={server} stdioAllowed={stdioAllowed} />
-				<RemoveConnection agentId={agentId} server={server} />
+		<div className="space-y-3">
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<div className="flex items-center gap-2">
+					<Switch
+						checked={!server.isDisabled}
+						disabled={setDisabledPending || deploymentBlocked}
+						onCheckedChange={setEnabled}
+						aria-label={t("mcp.enabledFor", { name: server.name })}
+					/>
+					<span className="text-muted-foreground text-sm">{t("mcp.enabled")}</span>
+				</div>
+				<div className="flex flex-wrap items-center justify-end gap-1">
+					{server.needsAuthorization && <ReconnectConnection agentId={agentId} server={server} />}
+					<ConnectionDialog key={server.id} agentId={agentId} server={server} stdioAllowed={stdioAllowed} />
+					<RemoveConnection agentId={agentId} server={server} />
+				</div>
 			</div>
 		</div>
 	)

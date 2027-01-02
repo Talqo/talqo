@@ -7,9 +7,11 @@
 import * as zod from 'zod';
 import { McpServer } from '../mcpServer.zod';
 
-export const UpdateMcpServer200 = zod.object({
+export const UpdateMcpServer200 = zod.union([zod.object({
   "server": McpServer
-})
+}),zod.object({
+  "authorizationUrl": zod.url()
+})])
 
 export type UpdateMcpServer200 = zod.input<typeof UpdateMcpServer200>;
 export type UpdateMcpServer200Output = zod.output<typeof UpdateMcpServer200>;

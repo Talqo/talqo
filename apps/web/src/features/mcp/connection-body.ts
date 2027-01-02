@@ -52,7 +52,7 @@ export type ConnectionDraft = {
 	name: string
 	transport: "http" | "stdio"
 	url: string
-	authMode: "none" | "headers"
+	authMode: "none" | "headers" | "oauth"
 	command: string
 	args: Array<ArgumentRow>
 	headers: Array<EnvVariable>

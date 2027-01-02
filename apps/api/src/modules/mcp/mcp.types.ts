@@ -39,7 +39,7 @@ export type McpUpdateInput = McpCreateInput & {
 export type McpSecretName = { hasValue: boolean; name: string }
 
 type McpTransport = "http" | "stdio"
-type McpAuthMode = "none" | "headers"
+type McpAuthMode = "none" | "headers" | "oauth"
 
 export type McpServerView = {
 	args: Array<string>
@@ -51,6 +51,7 @@ export type McpServerView = {
 	id: string
 	isDisabled: boolean
 	name: string
+	needsAuthorization: boolean
 	revision: number
 	toolCount: number
 	tools: Array<McpToolSnapshot>

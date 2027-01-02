@@ -1,7 +1,12 @@
 import type { McpServer } from "@/api/generated/models/mcpServer.zod"
 import type { TFunction } from "i18next"
 
-import { getListMcpServersQueryKey, useCreateMcpServer, useUpdateMcpServer } from "@/api/generated/mcp/mcp.ts"
+import {
+	getGetMcpServerQueryKey,
+	getListMcpServersQueryKey,
+	useCreateMcpServer,
+	useUpdateMcpServer,
+} from "@/api/generated/mcp/mcp.ts"
 import { FloatingActionButton } from "@/components/floating-action-button"
 import { RequiredMark } from "@/components/required-mark"
 import { McpArgumentsEditor } from "@/features/mcp/components/mcp-arguments-editor"
@@ -48,6 +53,8 @@ function apiError(caught: unknown, t: TFunction): string {
 			return t("mcp.errorConflict")
 		case "mcp-stdio-disabled":
 			return t("mcp.stdioDisabled")
+		case "mcp-oauth-failed":
+			return t("mcp.oauthStartFailed")
 		default:
 			return t("mcp.errorSave")
 	}
@@ -130,13 +137,8 @@ function draftFor(server?: McpServer): ConnectionDraft {
 function useConnectionSave(agentId: string, server: McpServer | undefined, t: TFunction, onSaved: () => void) {
 	const queryClient = useQueryClient()
 	const [error, setError] = useState<DraftError | null>(null)
-	// Invalidate after save so later edits use new revision.
-	const saved = async () => {
-		onSaved()
-		await queryClient.invalidateQueries({ queryKey: getListMcpServersQueryKey(agentId) })
-	}
-	const create = useCreateMcpServer({ mutation: { onSuccess: saved } })
-	const update = useUpdateMcpServer({ mutation: { onSuccess: saved } })
+	const create = useCreateMcpServer()
+	const update = useUpdateMcpServer()
 	const pending = create.isPending || update.isPending
 	const failed = (caught: unknown) => setError({ message: apiError(caught, t) })
 
@@ -146,23 +148,42 @@ function useConnectionSave(agentId: string, server: McpServer | undefined, t: TF
 		focusField(failure)
 	}
 
-	function submit(draft: ConnectionDraft): void {
+	async function submit(draft: ConnectionDraft): Promise<void> {
 		setError(null)
+		let saved: { server: McpServer } | { authorizationUrl: string }
 		if (server) {
 			const result = toEditBody(draft, server)
 			if (!result.ok) {
 				refuseDraft(draft, result.reason, false)
 				return
 			}
-			void update.mutateAsync({ agentId, serverId: server.id, data: result.body }).catch(failed)
+			try {
+				saved = (await update.mutateAsync({ agentId, serverId: server.id, data: result.body })).data
+			} catch (caught) {
+				failed(caught)
+				return
+			}
 		} else {
 			const result = toCreateBody(draft)
 			if (!result.ok) {
 				refuseDraft(draft, result.reason, true)
 				return
 			}
-			void create.mutateAsync({ agentId, data: result.body }).catch(failed)
+			try {
+				saved = (await create.mutateAsync({ agentId, data: result.body })).data
+			} catch (caught) {
+				failed(caught)
+				return
+			}
 		}
+		if ("authorizationUrl" in saved) {
+			onSaved()
+			window.location.assign(saved.authorizationUrl)
+			return
+		}
+		await queryClient.invalidateQueries({ queryKey: getListMcpServersQueryKey(agentId) })
+		if (server) await queryClient.invalidateQueries({ queryKey: getGetMcpServerQueryKey(agentId, server.id) })
+		onSaved()
 	}
 
 	return { error, setError, pending, createPending: create.isPending, submit }
@@ -291,6 +312,7 @@ function HttpAuthFields({
 					items={{
 						none: t("mcp.authNone"),
 						headers: t("mcp.authHeaders"),
+						oauth: t("mcp.authOauth"),
 					}}
 					onValueChange={(next) => {
 						if (next === null) return
@@ -298,12 +320,17 @@ function HttpAuthFields({
 						onChange({ authMode: next })
 					}}
 				>
-					<SelectTrigger id="mcp-auth" className="w-full">
+					<SelectTrigger
+						id="mcp-auth"
+						className="w-full"
+						aria-describedby={draft.authMode === "oauth" ? "mcp-auth-oauth-note" : undefined}
+					>
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
 						<SelectItem value="none">{t("mcp.authNone")}</SelectItem>
 						<SelectItem value="headers">{t("mcp.authHeaders")}</SelectItem>
+						<SelectItem value="oauth">{t("mcp.authOauth")}</SelectItem>
 					</SelectContent>
 				</Select>
 			</div>
@@ -318,6 +345,11 @@ function HttpAuthFields({
 					/>
 					{error?.field === "headers" && <FieldError field="headers" message={error.message} />}
 				</>
+			)}
+			{draft.authMode === "oauth" && (
+				<p id="mcp-auth-oauth-note" className="text-muted-foreground text-sm">
+					{t("mcp.oauthDescription")}
+				</p>
 			)}
 		</>
 	)

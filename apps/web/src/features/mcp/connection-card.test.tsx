@@ -32,6 +32,7 @@ function server(overrides: Partial<McpServer> = {}): McpServer {
 		toolCount: 0,
 		isWorking: true,
 		isDisabled: false,
+		needsAuthorization: false,
 		revision: 1,
 		...overrides,
 	}
@@ -66,6 +67,12 @@ function button(label: string): HTMLButtonElement {
 
 function queryButton(label: string): HTMLButtonElement | undefined {
 	return [...host.querySelectorAll("button")].find((candidate) => candidate.textContent === label)
+}
+
+function alertDialogButton(dialog: HTMLElement, label: string): HTMLButtonElement {
+	const found = [...dialog.querySelectorAll("button")].find((candidate) => candidate.textContent === label)
+	if (!found) throw new Error(`button ${label} not rendered`)
+	return found
 }
 
 function removeButton(): HTMLButtonElement {
@@ -284,6 +291,60 @@ describe("ConnectionCard", () => {
 		expect(queryButton(t("mcp.hideTools"))).toBeDefined()
 	})
 
+	test("shows one OAuth status and hides reconnect from readers", async () => {
+		await renderCard(server({ authMode: "oauth", isWorking: true }), true)
+		const metadata = card().querySelector("[data-slot='card-description']")
+		expect(metadata?.querySelectorAll("[aria-hidden='true']").length).toBe(1)
+		expect(metadata?.textContent).toContain(t("mcp.statusConnected"))
+		expect(queryButton(t("mcp.oauthReconnectAccount"))).toBeUndefined()
+		expect(host.querySelectorAll("button").length).toBe(2)
+
+		await renderCard(server({ authMode: "oauth", isWorking: false, needsAuthorization: true }), false)
+		expect(card().textContent).toContain(t("mcp.oauthReconnectRequired"))
+		expect(card().textContent).not.toContain(t("mcp.statusUnreachable"))
+		expect(host.querySelector("[role='alert']")).toBeNull()
+		expect(card().textContent).not.toContain(t("mcp.oauthReconnectAccount"))
+	})
+
+	test("managers get an alert when reconnect fails", async () => {
+		const requests: Array<RecordedRequest> = []
+		spyOn(globalThis, "fetch").mockImplementation((async (input: RequestInfo | URL, init?: RequestInit) => {
+			recordRequest(requests, input, init)
+			return json({ code: "mcp-oauth-failed", type: "https://docs.talqo.chat/problems#mcp-oauth-failed" }, 500)
+		}) as typeof fetch)
+
+		await renderCard(server({ authMode: "oauth", isWorking: false, needsAuthorization: true }), true)
+		await click(button(t("mcp.oauthReconnectAccount")))
+		expect(host.querySelector("[role='alert']")?.textContent).toBe(t("problems.mcp-oauth-failed"))
+
+		expect(requests.map(({ method, url }) => ({ method, url }))).toEqual([
+			{ method: "POST", url: "/api/agents/agent/mcp-servers/stock/oauth/authorize" },
+		])
+		expect(document.querySelector("[role='alertdialog']")).toBeNull()
+	})
+
+	test("shows reconnect-required status, disables actions while connecting, and redirects straight to the provider", async () => {
+		const assign = spyOn(window.location, "assign").mockImplementation(() => {})
+		const started = Promise.withResolvers<Response>()
+		spyOn(globalThis, "fetch").mockImplementation(
+			(async (_input: RequestInfo | URL, _init?: RequestInit) => started.promise) as typeof fetch,
+		)
+
+		await renderCard(server({ authMode: "oauth", isWorking: false, needsAuthorization: true }), true)
+		expect(card().textContent).toContain(t("mcp.oauthReconnectRequired"))
+		expect(card().textContent).not.toContain(t("mcp.statusUnreachable"))
+		expect(host.querySelector("[role='alert']")).toBeNull()
+		expect(button(t("mcp.oauthReconnectAccount")).disabled).toBe(false)
+
+		await click(button(t("mcp.oauthReconnectAccount")))
+		expect(button(t("mcp.oauthConnecting")).disabled).toBe(true)
+
+		await act(async () => started.resolve(json({ authorizationUrl: "https://provider.example/authorize?state=x" })))
+		await settle()
+		expect(assign).toHaveBeenCalledWith("https://provider.example/authorize?state=x")
+		expect(document.querySelector("[role='alertdialog']")).toBeNull()
+	})
+
 	test("prefers the stdio deployment notice over an unreachable alert and disables its tools", async () => {
 		await renderCard(
 			server({
@@ -364,11 +425,7 @@ describe("ConnectionCard", () => {
 		const dialog = document.querySelector<HTMLElement>("[role='alertdialog']")
 		if (!dialog) throw new Error("confirmation not rendered")
 		expect(dialog.textContent).toContain(t("mcp.removePrompt", { name: "Stock" }))
-		const confirm = [...dialog.querySelectorAll("button")].find(
-			(candidate) => candidate.textContent === t("mcp.removeConfirm"),
-		)
-		if (!confirm) throw new Error("confirm button not rendered")
-		await click(confirm)
+		await click(alertDialogButton(dialog, t("mcp.removeConfirm")))
 
 		expect(requests.map(({ method, url }) => ({ method, url }))).toEqual([
 			{ method: "DELETE", url: "/api/agents/agent/mcp-servers/stock" },
@@ -388,20 +445,12 @@ describe("ConnectionCard", () => {
 		await click(removeButton())
 		const dialog = document.querySelector<HTMLElement>("[role='alertdialog']")
 		if (!dialog) throw new Error("confirmation not rendered")
-		const confirm = [...dialog.querySelectorAll("button")].find(
-			(candidate) => candidate.textContent === t("mcp.removeConfirm"),
-		)
-		if (!confirm) throw new Error("confirm button not rendered")
-		await click(confirm)
+		await click(alertDialogButton(dialog, t("mcp.removeConfirm")))
 
 		expect(document.querySelector("[role='alertdialog'] [role='alert']")?.textContent).toBe(
 			t("problems.internal-server-error"),
 		)
-		const cancel = [...dialog.querySelectorAll("button")].find(
-			(candidate) => candidate.textContent === t("common.cancel"),
-		)
-		if (!cancel) throw new Error("cancel button not rendered")
-		await click(cancel)
+		await click(alertDialogButton(dialog, t("common.cancel")))
 		expect(document.querySelector("[role='alertdialog']")).toBeNull()
 
 		await click(removeButton())

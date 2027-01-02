@@ -40,7 +40,7 @@ export const UpdateMcpServerBody = zod.object({
   "server": zod.union([zod.object({
   "transport": zod.enum(['http']),
   "url": zod.url(),
-  "authMode": zod.enum(['none', 'headers']),
+  "authMode": zod.enum(['none', 'headers', 'oauth']),
   "headers": zod.record(zod.string(), zod.string().min(updateMcpServerBodyServerOneHeadersMinOne).max(updateMcpServerBodyServerOneHeadersMaxOne)).optional(),
   "deleteHeaders": zod.array(zod.string().min(updateMcpServerBodyServerOneDeleteHeadersItemMin).max(updateMcpServerBodyServerOneDeleteHeadersItemMax)).max(updateMcpServerBodyServerOneDeleteHeadersMax).optional()
 }),zod.object({

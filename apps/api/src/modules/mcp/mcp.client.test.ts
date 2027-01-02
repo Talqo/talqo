@@ -80,6 +80,10 @@ function serverRow(overrides: Partial<McpServerRow> & { name: string }): McpServ
 		args: [],
 		env: {},
 		tools: [],
+		oauthClientInfo: null,
+		oauthTokens: null,
+		oauthConfigGeneration: 1,
+		oauthPending: null,
 		isDisabled: false,
 		revision: 1,
 		createdAt: new Date(0),
@@ -412,6 +416,41 @@ describe("openTools", () => {
 		await openTools([row], options)
 
 		expect(connections[0]?.transport).toEqual({ type: "http", url, redirect: "error" })
+	})
+
+	it("passes an OAuth provider through without static headers", async () => {
+		const url = "https://shopify.test/mcp"
+		behaviorFor(url, { pages: [{ tools: [{ name: "lookup", inputSchema: {} }] }] })
+		const provider = { tokens: () => undefined } as never
+		const row = serverRow({
+			name: "Shopify",
+			url,
+			authMode: "oauth",
+			tools: [{ name: "lookup", description: "", enabled: true }],
+		})
+
+		await openTools([row], { ...options, authProviderFor: () => provider })
+
+		const transport = connections[0]?.transport as { authProvider?: unknown; fetch?: unknown; headers?: unknown }
+		expect(transport.authProvider).toBe(provider)
+		expect(transport.headers).toBeUndefined()
+		expect(typeof transport.fetch).toBe("function")
+	})
+
+	it("does not connect an OAuth server with no provider", async () => {
+		const row = serverRow({
+			name: "Shopify",
+			url: "https://shopify.test/mcp",
+			authMode: "oauth",
+			tools: [{ name: "lookup", description: "", enabled: true }],
+		})
+		const degraded: Array<string> = []
+
+		const result = await openTools([row], { ...options, onDegraded: ({ name }) => degraded.push(name) })
+
+		expect(result.tools).toEqual({})
+		expect(connections).toHaveLength(0)
+		expect(degraded).toEqual(["Shopify"])
 	})
 
 	it("bounds the connection timeout and disables retries", async () => {

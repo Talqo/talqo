@@ -39,6 +39,7 @@ export const PROBLEM_CODES = {
 	INVALID_INVITATION: "invalid-invitation",
 	INVALID_REQUEST: "invalid-request",
 	MALFORMED_JSON: "malformed-json",
+	MCP_OAUTH_FAILED: "mcp-oauth-failed",
 	MCP_SERVER_NOT_FOUND: "mcp-server-not-found",
 	MCP_STDIO_DISABLED: "mcp-stdio-disabled",
 	MODEL_DISCOVERY_UNSUPPORTED: "model-discovery-unsupported",

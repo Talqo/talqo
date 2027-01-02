@@ -36,12 +36,20 @@ import type {
 } from '../models/mcp/getMcpServer200.zod';
 
 import type {
+  HandleMcpOAuthCallbackParams
+} from '../models/mcp/handleMcpOAuthCallbackParams.zod';
+
+import type {
   ListMcpServers200
 } from '../models/mcp/listMcpServers200.zod';
 
 import type {
   SetMcpServerDisabled200
 } from '../models/mcp/setMcpServerDisabled200.zod';
+
+import type {
+  StartMcpOAuth200
+} from '../models/mcp/startMcpOAuth200.zod';
 
 import type {
   UpdateMcpServer200
@@ -938,3 +946,299 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       > => {
       return useMutation(getSetMcpServerDisabledMutationOptions(options), queryClient);
     }
+    export type startMcpOAuthResponse200 = {
+  data: StartMcpOAuth200
+  status: 200
+}
+
+export type startMcpOAuthResponse400 = {
+  data: ProblemDetails
+  status: 400
+}
+
+export type startMcpOAuthResponse401 = {
+  data: ProblemDetails
+  status: 401
+}
+
+export type startMcpOAuthResponse403 = {
+  data: ProblemDetails
+  status: 403
+}
+
+export type startMcpOAuthResponse404 = {
+  data: ProblemDetails
+  status: 404
+}
+
+export type startMcpOAuthResponse409 = {
+  data: ProblemDetails
+  status: 409
+}
+
+export type startMcpOAuthResponse500 = {
+  data: ProblemDetails
+  status: 500
+}
+
+export type startMcpOAuthResponseSuccess = (startMcpOAuthResponse200) & {
+  headers: Headers;
+};
+export type startMcpOAuthResponseError = (startMcpOAuthResponse400 | startMcpOAuthResponse401 | startMcpOAuthResponse403 | startMcpOAuthResponse404 | startMcpOAuthResponse409 | startMcpOAuthResponse500) & {
+  headers: Headers;
+};
+
+export const getStartMcpOAuthUrl = (agentId: string,
+    serverId: string,) => {
+
+
+
+
+  return `/api/agents/${agentId}/mcp-servers/${serverId}/oauth/authorize`
+}
+
+export const startMcpOAuth = async (agentId: string,
+    serverId: string, options?: RequestInit): Promise<startMcpOAuthResponseSuccess> => {
+
+  const res = await fetch(getStartMcpOAuthUrl(agentId,serverId),
+  {
+      credentials: 'include',
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: startMcpOAuthResponseError['data'], status?: number} = new globalThis.Error();
+    err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
+    throw err;
+  }
+  const data: startMcpOAuthResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as startMcpOAuthResponseSuccess
+}
+
+
+
+
+
+export const getStartMcpOAuthMutationKey = () => ['startMcpOAuth'] as const;
+
+export const getStartMcpOAuthMutationOptions = <TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startMcpOAuth>>, TError,StartMcpOAuthMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof startMcpOAuth>>, TError,StartMcpOAuthMutationVariables, TContext> => {
+
+const mutationKey = getStartMcpOAuthMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startMcpOAuth>>, StartMcpOAuthMutationVariables> = (props) => {
+          const {agentId,serverId} = props ?? {};
+
+          return  startMcpOAuth(agentId,serverId,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartMcpOAuthMutationResult = NonNullable<Awaited<ReturnType<typeof startMcpOAuth>>>
+
+    export type StartMcpOAuthMutationError = globalThis.Error & { info?: ProblemDetails; status?: number }
+    export type StartMcpOAuthMutationVariables = {agentId: string;serverId: string}
+
+    export const useStartMcpOAuth = <TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startMcpOAuth>>, TError,StartMcpOAuthMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startMcpOAuth>>,
+        TError,
+        StartMcpOAuthMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartMcpOAuthMutationOptions(options), queryClient);
+    }
+    export type handleMcpOAuthCallbackResponse302 = {
+  data: void
+  status: 302
+}
+
+export type handleMcpOAuthCallbackResponse400 = {
+  data: ProblemDetails
+  status: 400
+}
+
+export type handleMcpOAuthCallbackResponse401 = {
+  data: ProblemDetails
+  status: 401
+}
+
+export type handleMcpOAuthCallbackResponse403 = {
+  data: ProblemDetails
+  status: 403
+}
+
+export type handleMcpOAuthCallbackResponse404 = {
+  data: ProblemDetails
+  status: 404
+}
+
+;
+export type handleMcpOAuthCallbackResponseError = (handleMcpOAuthCallbackResponse302 | handleMcpOAuthCallbackResponse400 | handleMcpOAuthCallbackResponse401 | handleMcpOAuthCallbackResponse403 | handleMcpOAuthCallbackResponse404) & {
+  headers: Headers;
+};
+
+export type handleMcpOAuthCallbackResponse = (handleMcpOAuthCallbackResponseError)
+
+export const getHandleMcpOAuthCallbackUrl = (agentId: string,
+    serverId: string,
+    params?: HandleMcpOAuthCallbackParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/agents/${agentId}/mcp-servers/${serverId}/oauth/callback?${stringifiedParams}` : `/api/agents/${agentId}/mcp-servers/${serverId}/oauth/callback`
+}
+
+export const handleMcpOAuthCallback = async (agentId: string,
+    serverId: string,
+    params?: HandleMcpOAuthCallbackParams, options?: RequestInit): Promise<handleMcpOAuthCallbackResponse> => {
+
+  const res = await fetch(getHandleMcpOAuthCallbackUrl(agentId,serverId,params),
+  {
+      credentials: 'include',
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: handleMcpOAuthCallbackResponseError['data'], status?: number} = new globalThis.Error();
+    err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
+    throw err;
+  }
+  const data: handleMcpOAuthCallbackResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as handleMcpOAuthCallbackResponse
+}
+
+
+
+
+
+export const getHandleMcpOAuthCallbackQueryKey = (agentId: string,
+    serverId: string,
+    params?: HandleMcpOAuthCallbackParams,) => {
+    const queryKey = [
+    `/api/agents/${agentId}/mcp-servers/${serverId}/oauth/callback`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof handleMcpOAuthCallback>>, globalThis.Error & { info?: void | ProblemDetails; status?: number }>;
+    }
+
+
+export const getHandleMcpOAuthCallbackQueryOptions = <TData = Awaited<ReturnType<typeof handleMcpOAuthCallback>>, TError = globalThis.Error & { info?: void | ProblemDetails; status?: number }>(agentId: string,
+    serverId: string,
+    params?: HandleMcpOAuthCallbackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof handleMcpOAuthCallback>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getHandleMcpOAuthCallbackQueryKey(agentId,serverId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof handleMcpOAuthCallback>>> = ({ signal }) => handleMcpOAuthCallback(agentId,serverId,params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: agentId !== null && agentId !== undefined && serverId !== null && serverId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof handleMcpOAuthCallback>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof handleMcpOAuthCallback>>, TError> }
+}
+
+export type HandleMcpOAuthCallbackQueryResult = NonNullable<Awaited<ReturnType<typeof handleMcpOAuthCallback>>>
+export type HandleMcpOAuthCallbackQueryError = globalThis.Error & { info?: void | ProblemDetails; status?: number }
+
+
+export function useHandleMcpOAuthCallback<TData = Awaited<ReturnType<typeof handleMcpOAuthCallback>>, TError = globalThis.Error & { info?: void | ProblemDetails; status?: number }>(
+ agentId: string,
+    serverId: string,
+    params: undefined |  HandleMcpOAuthCallbackParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof handleMcpOAuthCallback>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof handleMcpOAuthCallback>>,
+          TError,
+          Awaited<ReturnType<typeof handleMcpOAuthCallback>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof handleMcpOAuthCallback>>, TError> }
+export function useHandleMcpOAuthCallback<TData = Awaited<ReturnType<typeof handleMcpOAuthCallback>>, TError = globalThis.Error & { info?: void | ProblemDetails; status?: number }>(
+ agentId: string,
+    serverId: string,
+    params?: HandleMcpOAuthCallbackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof handleMcpOAuthCallback>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof handleMcpOAuthCallback>>,
+          TError,
+          Awaited<ReturnType<typeof handleMcpOAuthCallback>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof handleMcpOAuthCallback>>, TError> }
+export function useHandleMcpOAuthCallback<TData = Awaited<ReturnType<typeof handleMcpOAuthCallback>>, TError = globalThis.Error & { info?: void | ProblemDetails; status?: number }>(
+ agentId: string,
+    serverId: string,
+    params?: HandleMcpOAuthCallbackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof handleMcpOAuthCallback>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof handleMcpOAuthCallback>>, TError> }
+export function useHandleMcpOAuthCallback<TData = Awaited<ReturnType<typeof handleMcpOAuthCallback>>, TError = globalThis.Error & { info?: void | ProblemDetails; status?: number }>(
+ agentId: string,
+    serverId: string,
+    params?: HandleMcpOAuthCallbackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof handleMcpOAuthCallback>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof handleMcpOAuthCallback>>, TError> } {
+
+  const queryOptions = getHandleMcpOAuthCallbackQueryOptions(agentId,serverId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof handleMcpOAuthCallback>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+

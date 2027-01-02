@@ -1,4 +1,5 @@
-import type { CredentialSecretMap } from "@/lib/credential-vault.ts"
+import type { CredentialEnvelope, CredentialSecretMap } from "@/lib/credential-vault.ts"
+import type { OAuthClientInformation, OAuthTokens } from "@ai-sdk/mcp"
 
 import { agent } from "@/modules/agent/agent.schema.ts"
 import { sql } from "drizzle-orm"
@@ -15,10 +16,22 @@ import {
 	uniqueIndex,
 } from "drizzle-orm/pg-core"
 
-import type { McpToolSnapshot } from "./mcp.types.ts"
+import type { McpHttpInput, McpToolSnapshot, McpUpdateInput } from "./mcp.types.ts"
 
 export const mcpTransportEnum = pgEnum("mcp_transport", ["http", "stdio"])
-export const mcpAuthModeEnum = pgEnum("mcp_auth_mode", ["none", "headers"])
+export const mcpAuthModeEnum = pgEnum("mcp_auth_mode", ["none", "headers", "oauth"])
+
+export type McpOAuthPending = {
+	clientInformation?: OAuthClientInformation
+	configuration?: McpUpdateInput & McpHttpInput
+	expiresAt: string
+	redirectUri: string
+	sessionTokenHash: string
+	state: string
+	tokens?: OAuthTokens
+	userId: string
+	verifier?: string
+}
 
 export const mcpServer = pgTable(
 	"mcp_server",
@@ -45,6 +58,10 @@ export const mcpServer = pgTable(
 			.$type<Array<McpToolSnapshot>>()
 			.notNull()
 			.default(sql`'[]'::jsonb`),
+		oauthClientInfo: jsonb("oauth_client_info").$type<CredentialEnvelope>(),
+		oauthTokens: jsonb("oauth_tokens").$type<CredentialEnvelope>(),
+		oauthConfigGeneration: integer("oauth_config_generation").notNull().default(1),
+		oauthPending: jsonb("oauth_pending").$type<CredentialEnvelope>(),
 		isDisabled: boolean("is_disabled").notNull().default(false),
 		revision: integer("revision").notNull().default(1),
 		createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
@@ -69,10 +86,20 @@ export const mcpServer = pgTable(
 		check(
 			"mcp_server_auth_fields_check",
 			sql`(
-				(${table.authMode} IS NULL OR ${table.authMode} = 'none')
-					AND ${table.headers} IS NULL
-			) OR (
-				${table.authMode} IS NOT DISTINCT FROM 'headers' AND ${table.headers} IS NOT NULL
+				(
+					(${table.authMode} IS NULL OR ${table.authMode} = 'none')
+						AND ${table.headers} IS NULL
+				) OR (
+					${table.authMode} IS NOT DISTINCT FROM 'headers' AND ${table.headers} IS NOT NULL
+				) OR (
+					${table.authMode}::text IS NOT DISTINCT FROM 'oauth' AND ${table.headers} IS NULL
+				)
+			) AND (
+				${table.authMode}::text IS NOT DISTINCT FROM 'oauth'
+				OR (
+					${table.oauthClientInfo} IS NULL
+					AND ${table.oauthTokens} IS NULL
+				)
 			)`,
 		),
 	],

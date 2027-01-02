@@ -31,7 +31,7 @@ const secretNameSchema = z.object({ name: z.string(), hasValue: z.boolean() })
 const httpServerSchema = z.strictObject({
 	transport: z.literal("http"),
 	url: z.url(),
-	authMode: z.enum(["none", "headers"]),
+	authMode: z.enum(["none", "headers", "oauth"]),
 	headers: secretRecordSchema.optional(),
 })
 
@@ -68,7 +68,8 @@ const serverResponseSchema = z
 		name: z.string(),
 		transport: z.enum(["http", "stdio"]),
 		url: z.string().nullable(),
-		authMode: z.enum(["none", "headers"]).nullable(),
+		authMode: z.enum(["none", "headers", "oauth"]).nullable(),
+		needsAuthorization: z.boolean(),
 		command: z.string().nullable(),
 		args: z.array(z.string()),
 		headers: z.array(secretNameSchema),
@@ -96,12 +97,18 @@ const authRequired = problemResponse([PROBLEM_CODES.AUTHENTICATION_REQUIRED])
 const forbidden = problemResponse([PROBLEM_CODES.PERMISSION_DENIED, PROBLEM_CODES.MCP_STDIO_DISABLED])
 const notFound = problemResponse([PROBLEM_CODES.AGENT_NOT_FOUND, PROBLEM_CODES.MCP_SERVER_NOT_FOUND])
 const serverError = problemResponse([PROBLEM_CODES.INTERNAL_SERVER_ERROR])
+const oauthAuthorizeResponseSchema = z.object({
+	authorizationUrl: z.url(),
+})
+export const serverSaveSchema = z.union([serverDetailSchema, oauthAuthorizeResponseSchema])
+
 const domain = {
 	400: problemResponse([
 		PROBLEM_CODES.INVALID_REQUEST,
 		PROBLEM_CODES.MALFORMED_JSON,
 		PROBLEM_CODES.INVALID_MCP_SERVER_URL,
 		PROBLEM_CODES.INVALID_MCP_SERVER_NAME,
+		PROBLEM_CODES.MCP_OAUTH_FAILED,
 	]),
 	401: authRequired,
 	403: forbidden,
@@ -134,7 +141,10 @@ export const createMcpServerRoute = createRoute({
 		body: { required: true, content: { "application/json": { schema: createRequestSchema } } },
 	},
 	responses: {
-		201: { content: { "application/json": { schema: serverDetailSchema } }, description: "Connection created" },
+		201: {
+			content: { "application/json": { schema: serverSaveSchema } },
+			description: "Connection created or sign-in required to finish saving",
+		},
 		...domain,
 		413: payloadTooLargeResponse,
 	},
@@ -164,7 +174,10 @@ export const updateMcpServerRoute = createRoute({
 		body: { required: true, content: { "application/json": { schema: updateRequestSchema } } },
 	},
 	responses: {
-		200: { content: { "application/json": { schema: serverDetailSchema } }, description: "Connection updated" },
+		200: {
+			content: { "application/json": { schema: serverSaveSchema } },
+			description: "Connection updated or sign-in required to finish saving",
+		},
 		...domain,
 		413: payloadTooLargeResponse,
 	},
@@ -180,6 +193,46 @@ export const deleteMcpServerRoute = createRoute({
 	responses: {
 		204: noContentResponse,
 		...domain,
+	},
+})
+
+export const startMcpOAuthRoute = createRoute({
+	...access.agent(roles.AgentPermission.AgentManage),
+	method: "post",
+	path: "/{serverId}/oauth/authorize",
+	operationId: "startMcpOAuth",
+	tags: ["MCP"],
+	request: { params: serverParamsSchema },
+	responses: {
+		200: {
+			content: { "application/json": { schema: oauthAuthorizeResponseSchema } },
+			description: "Authorization started",
+		},
+		...domain,
+	},
+})
+
+export const handleMcpOAuthCallbackRoute = createRoute({
+	...access.agent(roles.AgentPermission.AgentManage),
+	method: "get",
+	path: "/{serverId}/oauth/callback",
+	operationId: "handleMcpOAuthCallback",
+	tags: ["MCP"],
+	request: {
+		params: serverParamsSchema,
+		query: z.object({
+			code: z.string().optional(),
+			error: z.string().optional(),
+			iss: z.string().optional(),
+			state: z.string().optional(),
+		}),
+	},
+	responses: {
+		302: { description: "Redirected to the agent dashboard" },
+		400: problemResponse([PROBLEM_CODES.INVALID_REQUEST]),
+		401: authRequired,
+		403: forbidden,
+		404: notFound,
 	},
 })
 

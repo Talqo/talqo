@@ -45,7 +45,7 @@ Copy says `bunx`, the runtime's own package runner, rather than `npx`. Bun dispa
 
 Spawning an operator-chosen program is not a privilege escalation: the operator already runs arbitrary code on the machine they deploy Talqo to. The residual risks are resource use and orphaned processes, addressed below.
 
-**Auth has two HTTP modes, environment for stdio.** For HTTP servers, `none` covers internal servers such as a DBHub instance on the operator's network; `headers` covers a static `Authorization: Bearer`, an `X-API-Key`, or any other fixed request header. OAuth was removed during implementation: no authorization flow completed a round trip, so only `none` and `headers` shipped.
+**Auth has two HTTP modes, environment for stdio.** For HTTP servers, `none` covers internal servers such as a DBHub instance on the operator's network; `headers` covers a static `Authorization: Bearer`, an `X-API-Key`, or any other fixed request header. OAuth shipped later (see `2026-12-27-mcp-oauth-design.md`).
 
 stdio has no auth mode. The specification states that stdio servers retrieve credentials from the environment, so the environment map is the credential mechanism, and OAuth has no stdio analogue. For a stdio row, `auth_mode`, `headers`, and both OAuth columns are null, enforced by a check constraint rather than convention.
 

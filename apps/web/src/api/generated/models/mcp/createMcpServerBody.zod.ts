@@ -28,7 +28,7 @@ export const CreateMcpServerBody = zod.object({
   "server": zod.union([zod.object({
   "transport": zod.enum(['http']),
   "url": zod.url(),
-  "authMode": zod.enum(['none', 'headers']),
+  "authMode": zod.enum(['none', 'headers', 'oauth']),
   "headers": zod.record(zod.string(), zod.string().min(createMcpServerBodyServerOneHeadersMinOne).max(createMcpServerBodyServerOneHeadersMaxOne)).optional()
 }),zod.object({
   "transport": zod.enum(['stdio']),
