@@ -1860,6 +1860,25 @@ describe("createChatClient", () => {
 		}
 	})
 
+	test("retains the credential when a transient 401 is followed by other failures", async () => {
+		let attempt = 0
+		const { client, storage, key, loads } = await restoredClientToolsClient(async () => {
+			attempt += 1
+			throw attempt === 1
+				? new ChatTransportError({ code: "invalid-response", status: 401 })
+				: new Error("connection lost")
+		})
+		try {
+			await client.initialize()
+			await waitForSnapshot(client, () => client.getSnapshot().notices.includes("recovery-unavailable"))
+
+			expect(loads()).toBe(65)
+			expect(readChatStorageRecord(await storage.getItem(key))).toEqual({ version: 1, credential: "credential" })
+		} finally {
+			client.dispose()
+		}
+	})
+
 	test("resubmits a stored pending message with its original identity and hides its site context", async () => {
 		const storage = createMemoryStorage()
 		const pending = { requestId: "request", text: "Site context:\nCurrent page path: /account\n\n---\nhello" }
