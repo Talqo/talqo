@@ -1,3 +1,5 @@
+import type { Context } from "hono"
+
 import { env } from "@/config/env.ts"
 import { HTTP_STATUS } from "@/http/status.ts"
 import { annotate, annotator } from "@/http/wide-event.ts"
@@ -9,21 +11,28 @@ import { getCookie } from "hono/cookie"
 import {
 	createMcpServerRoute,
 	deleteMcpServerRoute,
-	disconnectMcpOAuthRoute,
 	getMcpServerRoute,
 	handleMcpOAuthCallbackRoute,
 	listMcpServersRoute,
 	serverDetailSchema,
 	serverListSchema,
+	serverSaveSchema,
 	setMcpServerDisabledRoute,
 	startMcpOAuthRoute,
 	updateMcpServerRoute,
 } from "./mcp.contract.ts"
 import * as service from "./mcp.service.ts"
 
-/**
- * Probe failure is a body field, not a status. Only these are hard errors.
- */
+function oauthContext(c: Context<{ Variables: { user: identity.PublicUser } }>) {
+	const token = getCookie(c, identity.SESSION_COOKIE) ?? ""
+	return {
+		fallbackOrigin: new URL(c.req.url).origin,
+		origin: c.req.header("origin"),
+		sessionTokenHash: hashOpaqueToken(token),
+		userId: c.get("user").id,
+	}
+}
+
 const serversRoutes = new OpenAPIHono()
 	.openapi(listMcpServersRoute, async (c) => {
 		const servers = await service.listServers(c.req.valid("param").agentId)
@@ -33,9 +42,9 @@ const serversRoutes = new OpenAPIHono()
 		const { agentId } = c.req.valid("param")
 		const { name, server } = c.req.valid("json")
 		annotate(c, { "mcp.transport": server.transport })
-		const created = await service.createServer(agentId, { name, ...server }, annotator(c))
-		annotate(c, { "mcp.server.id": created.id })
-		return c.json(serverDetailSchema.parse({ server: created }), HTTP_STATUS.CREATED)
+		const created = await service.createConnection(agentId, { name, ...server }, oauthContext(c), annotator(c))
+		if ("server" in created) annotate(c, { "mcp.server.id": created.server.id })
+		return c.json(serverSaveSchema.parse(created), HTTP_STATUS.CREATED)
 	})
 	.openapi(getMcpServerRoute, async (c) => {
 		const { agentId, serverId } = c.req.valid("param")
@@ -46,13 +55,14 @@ const serversRoutes = new OpenAPIHono()
 		const { agentId, serverId } = c.req.valid("param")
 		const { name, server, expectedRevision, tools } = c.req.valid("json")
 		annotate(c, { "mcp.transport": server.transport })
-		const updated = await service.updateServer(
+		const updated = await service.updateConnection(
 			agentId,
 			serverId,
 			{ name, ...server, expectedRevision, tools },
+			oauthContext(c),
 			annotator(c),
 		)
-		return c.json(serverDetailSchema.parse({ server: updated }), HTTP_STATUS.OK)
+		return c.json(serverSaveSchema.parse(updated), HTTP_STATUS.OK)
 	})
 	.openapi(deleteMcpServerRoute, async (c) => {
 		const { agentId, serverId } = c.req.valid("param")
@@ -66,13 +76,7 @@ const serversRoutes = new OpenAPIHono()
 	})
 	.openapi(startMcpOAuthRoute, async (c) => {
 		const { agentId, serverId } = c.req.valid("param")
-		const token = getCookie(c, identity.SESSION_COOKIE) ?? ""
-		const started = await service.startMcpOAuth(agentId, serverId, {
-			fallbackOrigin: new URL(c.req.url).origin,
-			origin: c.req.header("origin"),
-			sessionTokenHash: hashOpaqueToken(token),
-			userId: c.get("user").id,
-		})
+		const started = await service.startMcpOAuth(agentId, serverId, oauthContext(c))
 		annotate(c, { "mcp.server.id": serverId })
 		return c.json(started, HTTP_STATUS.OK)
 	})
@@ -80,7 +84,7 @@ const serversRoutes = new OpenAPIHono()
 		const { agentId, serverId } = c.req.valid("param")
 		const query = c.req.valid("query")
 		const token = getCookie(c, identity.SESSION_COOKIE) ?? ""
-		await service.handleMcpOAuthCallback(agentId, serverId, {
+		const connected = await service.handleMcpOAuthCallback(agentId, serverId, {
 			code: query.code,
 			error: query.error,
 			iss: query.iss,
@@ -88,15 +92,10 @@ const serversRoutes = new OpenAPIHono()
 			state: query.state,
 			userId: c.get("user").id,
 		})
-		const target = `/dashboard/agent/${agentId}?tab=mcp`
+		const target = `/dashboard/agent/${agentId}?tab=mcp${connected ? "" : "&mcpOAuth=failed"}`
 		c.header("Cache-Control", "no-store")
 		c.header("Referrer-Policy", "no-referrer")
 		return c.redirect(target, HTTP_STATUS.FOUND)
-	})
-	.openapi(disconnectMcpOAuthRoute, async (c) => {
-		const { agentId, serverId } = c.req.valid("param")
-		const server = await service.disconnectMcpOAuth(agentId, serverId)
-		return c.json(serverDetailSchema.parse({ server }), HTTP_STATUS.OK)
 	})
 
 const routes = new OpenAPIHono()

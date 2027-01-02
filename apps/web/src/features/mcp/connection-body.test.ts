@@ -26,7 +26,7 @@ function server(overrides: Partial<McpServer> = {}): McpServer {
 		toolCount: 0,
 		isWorking: true,
 		isDisabled: false,
-		oauthStatus: null,
+		needsAuthorization: false,
 		revision: 4,
 		...overrides,
 	}

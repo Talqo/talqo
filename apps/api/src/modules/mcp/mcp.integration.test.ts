@@ -752,7 +752,6 @@ describe("mcp server lifecycle", () => {
 			["POST", `/api/agents/${agentId}/mcp-servers/any/probe`],
 			["POST", `/api/agents/${agentId}/mcp-servers/any/disable`],
 			["POST", `/api/agents/${agentId}/mcp-servers/any/oauth/authorize`],
-			["POST", `/api/agents/${agentId}/mcp-servers/any/oauth/disconnect`],
 		] as const) {
 			const response = await app.request(path, {
 				method,
@@ -815,7 +814,146 @@ describe("http connections", () => {
 })
 
 describe("oauth connections", () => {
-	it("completes a dynamic-registration round trip, refreshes, and disconnects", async () => {
+	it("replaces unfinished OAuth setup when retrying the name with header authentication", async () => {
+		const agentId = await createAgent()
+		const draft = await service.createServer(agentId, {
+			name: "Stock",
+			transport: "http",
+			authMode: "oauth",
+			url: UNREACHABLE_URL,
+		})
+		const saved = await service.createServer(agentId, {
+			name: "Stock",
+			transport: "http",
+			authMode: "headers",
+			headers: { "X-API-Key": "secret-value" },
+			url: UNREACHABLE_URL,
+		})
+		expect(await service.listServers(agentId)).toEqual([saved])
+		await expect(service.getServer(agentId, draft.id)).rejects.toMatchObject({ problemCode: "mcp-server-not-found" })
+	})
+
+	it("starts sign-in from Add and lets abandoned setup be replaced without saving a duplicate", async () => {
+		const fixture = createOAuthFixture()
+		try {
+			const agentId = await createAgent()
+			const { cookie } = await oauthSession()
+			const request = {
+				method: "POST",
+				headers: { Cookie: cookie, "Content-Type": "application/json" },
+				body: JSON.stringify({
+					name: "OAuth tools",
+					server: { transport: "http", authMode: "oauth", url: fixture.mcpUrl() },
+				}),
+			}
+			const first = await app.request(`/api/agents/${agentId}/mcp-servers`, request)
+			expect(first.status).toBe(201)
+			const firstBody = (await first.json()) as { authorizationUrl: string }
+			expect(Object.keys(firstBody)).toEqual(["authorizationUrl"])
+			const oldCallback = await approveAtProvider(firstBody.authorizationUrl)
+			expect(await service.listServers(agentId)).toEqual([])
+
+			const retry = await app.request(`/api/agents/${agentId}/mcp-servers`, request)
+			expect(retry.status).toBe(201)
+			const { authorizationUrl } = (await retry.json()) as { authorizationUrl: string }
+			await app.request(`${oldCallback.pathname}${oldCallback.search}`, { headers: { Cookie: cookie } })
+			expect(await service.listServers(agentId)).toEqual([])
+			const callback = await approveAtProvider(authorizationUrl)
+			await app.request(`${callback.pathname}${callback.search}`, { headers: { Cookie: cookie } })
+			expect(await service.listServers(agentId)).toMatchObject([
+				{ name: "OAuth tools", needsAuthorization: false, isWorking: true, revision: 1 },
+			])
+		} finally {
+			await fixture.stop()
+		}
+	})
+
+	it("keeps an existing connection unchanged until an OAuth edit is approved", async () => {
+		const fixture = createOAuthFixture()
+		try {
+			const { agentId, created } = await createStockServer()
+			const { cookie } = await oauthSession()
+			const before = await service.getServer(agentId, created.id)
+			const request = {
+				method: "PUT",
+				headers: { Cookie: cookie, "Content-Type": "application/json" },
+				body: JSON.stringify({
+					name: "Authorized stock",
+					expectedRevision: before.revision,
+					server: { transport: "http", authMode: "oauth", url: fixture.mcpUrl() },
+				}),
+			}
+			fixture.state.deny = true
+			const denied = await app.request(`/api/agents/${agentId}/mcp-servers/${created.id}`, request)
+			expect(denied.status).toBe(200)
+			const deniedBody = (await denied.json()) as { authorizationUrl: string }
+			expect(await service.getServer(agentId, created.id)).toEqual(before)
+			const deniedCallback = await approveAtProvider(deniedBody.authorizationUrl)
+			await callbackViaHttp(agentId, created.id, cookie, deniedCallback)
+			expect(await service.getServer(agentId, created.id)).toEqual(before)
+
+			fixture.state.deny = false
+			const failedExchange = await app.request(`/api/agents/${agentId}/mcp-servers/${created.id}`, request)
+			const failedBody = (await failedExchange.json()) as { authorizationUrl: string }
+			const failedCallback = await approveAtProvider(failedBody.authorizationUrl)
+			fixture.state.expectedSecret = "rotated-secret"
+			const failedResponse = await callbackViaHttp(agentId, created.id, cookie, failedCallback)
+			expect(failedResponse.headers.get("location")).toBe(`/dashboard/agent/${agentId}?tab=mcp&mcpOAuth=failed`)
+			expect(await service.getServer(agentId, created.id)).toEqual(before)
+
+			fixture.state.expectedSecret = "dynamic-secret"
+			const approved = await app.request(`/api/agents/${agentId}/mcp-servers/${created.id}`, request)
+			const approvedBody = (await approved.json()) as { authorizationUrl: string }
+			const approvedCallback = await approveAtProvider(approvedBody.authorizationUrl)
+			await callbackViaHttp(agentId, created.id, cookie, approvedCallback)
+			expect(await service.getServer(agentId, created.id)).toMatchObject({
+				name: "Authorized stock",
+				authMode: "oauth",
+				needsAuthorization: false,
+				isWorking: true,
+				revision: before.revision + 1,
+				url: fixture.mcpUrl(),
+			})
+		} finally {
+			await fixture.stop()
+		}
+	})
+
+	it("reports an OAuth save conflict without overwriting an edit made during sign-in", async () => {
+		const fixture = createOAuthFixture()
+		try {
+			const { agentId, created } = await createStockServer()
+			const { cookie, sessionTokenHash, userId } = await oauthSession()
+			const started = await service.updateConnection(
+				agentId,
+				created.id,
+				{
+					name: "Authorized stock",
+					transport: "http",
+					authMode: "oauth",
+					url: fixture.mcpUrl(),
+					expectedRevision: created.revision,
+				},
+				{ fallbackOrigin: "http://localhost", sessionTokenHash, userId },
+			)
+			if (!("authorizationUrl" in started)) throw new Error("expected sign-in before saving")
+			const callback = await approveAtProvider(started.authorizationUrl)
+			const renamed = await service.updateServer(agentId, created.id, {
+				name: "Renamed during sign-in",
+				transport: "http",
+				authMode: "none",
+				url: UNREACHABLE_URL,
+				expectedRevision: created.revision,
+			})
+			const response = await callbackViaHttp(agentId, created.id, cookie, callback)
+			expect(response.headers.get("location")).toBe(`/dashboard/agent/${agentId}?tab=mcp&mcpOAuth=failed`)
+			expect(await service.getServer(agentId, created.id)).toEqual(renamed)
+		} finally {
+			await fixture.stop()
+		}
+	})
+
+	it("saves only after authorization, refreshes, and deletes the connection with its credentials", async () => {
 		const fixture = createOAuthFixture()
 		try {
 			const agentId = await createAgent()
@@ -826,9 +964,27 @@ describe("oauth connections", () => {
 				transport: "http",
 				url: fixture.mcpUrl(),
 			})
-			expect(created.oauthStatus).toBe("not_connected")
+			expect(created.needsAuthorization).toBe(true)
 			expect(created.tools).toEqual([])
 			expect(fixture.state.registerCalls).toBe(0)
+			expect(await service.listServers(agentId)).toEqual([])
+			await expect(service.getServer(agentId, created.id)).rejects.toMatchObject({
+				problemCode: "mcp-server-not-found",
+			})
+			const prematureSave = await app.request(`/api/agents/${agentId}/mcp-servers/${created.id}`, {
+				method: "PUT",
+				headers: { Cookie: cookie, "Content-Type": "application/json" },
+				body: JSON.stringify({
+					name: "Account tools",
+					server: { transport: "http", authMode: "oauth", url: fixture.mcpUrl() },
+					expectedRevision: 0,
+				}),
+			})
+			expect(prematureSave.status).toBe(404)
+			const beforeConsent = await service.openTools(agentId, new AbortController().signal)
+			expect(beforeConsent.tools).toEqual({})
+			expect(beforeConsent.degradedServers).toBe(0)
+			await beforeConsent.close()
 
 			const { authorizationUrl } = await authorizeViaHttp(agentId, created.id, cookie)
 			const callbackUrl = await approveAtProvider(authorizationUrl)
@@ -844,8 +1000,9 @@ describe("oauth connections", () => {
 			expect(location).not.toContain("access-1")
 
 			const connected = await service.getServer(agentId, created.id)
-			expect(connected.oauthStatus).toBe("connected")
-			expect(connected.revision).toBe(created.revision)
+			expect(connected.needsAuthorization).toBe(false)
+			expect(connected.revision).toBe(1)
+			expect(await service.listServers(agentId)).toEqual([connected])
 			expect(connected.tools).toEqual([{ description: "Looks things up", enabled: true, name: "stub_lookup" }])
 			expect(JSON.stringify(connected)).not.toContain("dynamic-secret")
 			expect(JSON.stringify(connected)).not.toContain("access-1")
@@ -861,20 +1018,22 @@ describe("oauth connections", () => {
 
 			await refreshAfterRevocation(agentId, fixture.state)
 			expect(fixture.state.refreshCalls).toBe(1)
-			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "connected" })
+			expect(await service.getServer(agentId, created.id)).toMatchObject({ needsAuthorization: false })
 
 			const replay = await callbackViaHttp(agentId, created.id, cookie, callbackUrl)
-			expect(replay.headers.get("location")).toBe(`/dashboard/agent/${agentId}?tab=mcp`)
-			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "connected" })
+			expect(replay.headers.get("location")).toBe(`/dashboard/agent/${agentId}?tab=mcp&mcpOAuth=failed`)
+			expect(await service.getServer(agentId, created.id)).toMatchObject({ needsAuthorization: false })
 
-			const disconnected = await service.disconnectMcpOAuth(agentId, created.id)
-			expect(disconnected.oauthStatus).toBe("not_connected")
-			const afterDisconnect = await service.openTools(agentId, new AbortController().signal)
+			await service.deleteServer(agentId, created.id)
+			await callbackViaHttp(agentId, created.id, cookie, callbackUrl)
+			expect(await service.listServers(agentId)).toEqual([])
+			expect(await db.select().from(mcpServer).where(eq(mcpServer.id, created.id))).toEqual([])
+			const afterDelete = await service.openTools(agentId, new AbortController().signal)
 			try {
-				expect(afterDisconnect.tools).toEqual({})
-				expect(afterDisconnect.degradedServers).toBe(1)
+				expect(afterDelete.tools).toEqual({})
+				expect(afterDelete.degradedServers).toBe(0)
 			} finally {
-				await afterDisconnect.close()
+				await afterDelete.close()
 			}
 		} finally {
 			await fixture.stop()
@@ -897,7 +1056,7 @@ describe("oauth connections", () => {
 			const callbackUrl = await approveAtProvider(authorizationUrl)
 			const callbackResponse = await callbackViaHttp(agentId, created.id, cookie, callbackUrl)
 			expect(callbackResponse.status).toBe(302)
-			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "connected" })
+			expect(await service.getServer(agentId, created.id)).toMatchObject({ needsAuthorization: false })
 			expect(fixture.state.lastClientAuth).toBe("basic")
 
 			await refreshAfterRevocation(agentId, fixture.state)
@@ -916,10 +1075,10 @@ describe("oauth connections", () => {
 			{ headers: { Cookie: cookie } },
 		)
 		expect(response.status).toBe(302)
-		expect(response.headers.get("location")).toBe(`/dashboard/agent/${agentId}?tab=mcp`)
+		expect(response.headers.get("location")).toBe(`/dashboard/agent/${agentId}?tab=mcp&mcpOAuth=failed`)
 	})
 
-	it("keeps a denied authorization retryable and does not consume an attempt on a wrong state", async () => {
+	it("does not save a denied setup and does not consume an attempt on a wrong state", async () => {
 		const fixture = createOAuthFixture()
 		try {
 			const agentId = await createAgent()
@@ -934,30 +1093,37 @@ describe("oauth connections", () => {
 			const denied = await authorizeViaHttp(agentId, created.id, cookie)
 			const deniedCallback = await approveAtProvider(denied.authorizationUrl)
 			const deniedResponse = await callbackViaHttp(agentId, created.id, cookie, deniedCallback)
-			expect(deniedResponse.headers.get("location")).toBe(`/dashboard/agent/${agentId}?tab=mcp`)
-			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "not_connected" })
+			expect(deniedResponse.headers.get("location")).toBe(`/dashboard/agent/${agentId}?tab=mcp&mcpOAuth=failed`)
+			expect(await service.listServers(agentId)).toEqual([])
+			expect(await db.select().from(mcpServer).where(eq(mcpServer.id, created.id))).toEqual([])
 
 			fixture.state.deny = false
-			const retry = await authorizeViaHttp(agentId, created.id, cookie)
+			const retried = await service.createServer(agentId, {
+				authMode: "oauth",
+				name: "Retry tools",
+				transport: "http",
+				url: fixture.mcpUrl(),
+			})
+			const retry = await authorizeViaHttp(agentId, retried.id, cookie)
 			const retryCallback = await approveAtProvider(retry.authorizationUrl)
-			await service.handleMcpOAuthCallback(agentId, created.id, {
+			await service.handleMcpOAuthCallback(agentId, retried.id, {
 				code: "code-1",
 				sessionTokenHash,
 				state: "not-the-state",
 				userId,
 			})
-			await service.handleMcpOAuthCallback(agentId, created.id, {
+			await service.handleMcpOAuthCallback(agentId, retried.id, {
 				code: retryCallback.searchParams.get("code") ?? undefined,
 				iss: retryCallback.searchParams.get("iss") ?? undefined,
 				sessionTokenHash,
 				state: retryCallback.searchParams.get("state") ?? undefined,
 				userId,
 			})
-			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "connected" })
+			expect(await service.getServer(agentId, retried.id)).toMatchObject({ needsAuthorization: false })
 			const [after] = await db
 				.select({ pending: mcpServer.oauthPending })
 				.from(mcpServer)
-				.where(eq(mcpServer.id, created.id))
+				.where(eq(mcpServer.id, retried.id))
 			expect(after?.pending).toBeNull()
 		} finally {
 			await fixture.stop()
@@ -978,7 +1144,7 @@ describe("oauth connections", () => {
 			const { authorizationUrl } = await authorizeViaHttp(agentId, created.id, cookie)
 			const callbackUrl = await approveAtProvider(authorizationUrl)
 			await callbackViaHttp(agentId, created.id, cookie, callbackUrl)
-			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "connected" })
+			expect(await service.getServer(agentId, created.id)).toMatchObject({ needsAuthorization: false })
 
 			fixture.state.validAccessToken = "revoked"
 			fixture.state.rejectRefresh = true
@@ -989,13 +1155,33 @@ describe("oauth connections", () => {
 				await opened.close()
 			}
 			expect(fixture.state.refreshCalls).toBe(1)
-			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "reconnect_required" })
+			const expired = await service.getServer(agentId, created.id)
+			expect(expired).toMatchObject({ needsAuthorization: true, isWorking: false })
+			const toggled = await app.request(`/api/agents/${agentId}/mcp-servers/${created.id}`, {
+				method: "PUT",
+				headers: { Cookie: cookie, "Content-Type": "application/json" },
+				body: JSON.stringify({
+					name: expired.name,
+					expectedRevision: expired.revision,
+					server: { transport: "http", authMode: "oauth", url: fixture.mcpUrl() },
+					tools: [{ name: "stub_lookup", enabled: false }],
+				}),
+			})
+			expect(toggled.status).toBe(200)
+			expect(await toggled.json()).toMatchObject({
+				server: { needsAuthorization: true, tools: [{ name: "stub_lookup", enabled: false }] },
+			})
+			const reconnected = await authorizeViaHttp(agentId, created.id, cookie)
+			fixture.state.rejectRefresh = false
+			const reconnectCallback = await approveAtProvider(reconnected.authorizationUrl)
+			await callbackViaHttp(agentId, created.id, cookie, reconnectCallback)
+			expect(await service.getServer(agentId, created.id)).toMatchObject({ needsAuthorization: false, isWorking: true })
 		} finally {
 			await fixture.stop()
 		}
 	})
 
-	it("clears the registered client when authorization cannot start", async () => {
+	it("discards a failed setup so retry can use the same name", async () => {
 		const fixture = createOAuthFixture()
 		try {
 			const agentId = await createAgent()
@@ -1015,10 +1201,17 @@ describe("oauth connections", () => {
 				}),
 			).rejects.toThrow("could not be started")
 			expect(fixture.state.registerCalls).toBe(1)
-			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "not_connected" })
+			expect(await service.listServers(agentId)).toEqual([])
+			expect(await db.select().from(mcpServer).where(eq(mcpServer.id, created.id))).toEqual([])
 
 			fixture.state.omitChallengeSupport = false
-			const retry = await authorizeViaHttp(agentId, created.id, cookie)
+			const retried = await service.createServer(agentId, {
+				authMode: "oauth",
+				name: "Broken provider tools",
+				transport: "http",
+				url: fixture.mcpUrl(),
+			})
+			const retry = await authorizeViaHttp(agentId, retried.id, cookie)
 			expect(retry.response.status).toBe(200)
 			expect(fixture.state.registerCalls).toBe(2)
 		} finally {
@@ -1060,7 +1253,7 @@ describe("oauth connections", () => {
 
 			const callbackUrl = await approveAtProvider(second.authorizationUrl)
 			await callbackViaHttp(agentId, created.id, cookie, callbackUrl)
-			expect(await service.getServer(agentId, created.id)).toMatchObject({ oauthStatus: "connected" })
+			expect(await service.getServer(agentId, created.id)).toMatchObject({ needsAuthorization: false })
 		} finally {
 			await fixture.stop()
 		}

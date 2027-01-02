@@ -17,16 +17,16 @@ Client ID Metadata Documents, device authorization, client credentials grants, c
 ```text
 Existing connection dialog
   Authentication: Connect an account
-  Save and connect
+  Add or save
 External service: approve or deny
-Agent's Tools tab: connection status and discovered tools
+  On approval: save, return to Tools, and discover tools
 ```
 
-Save before leaving Talqo. Authorization failure preserves configuration and offers retry without creating another connection. Before redirecting, show the authorization service's domain and explain that the account's access will be available to this agent's website visitors.
+Sign in before saving an OAuth connection. Until approval, setup is temporary and absent from saved connections and chat tools. A failed start keeps the dialog's input for retry. A denied or failed callback discards new setup; an edited connection retains its previous configuration and credentials until approval.
 
-Show "Account not connected", "Connected", or "Reconnect account" separately from tool-discovery health. Successful authorization discovers tools and preserves selections by name. A denial, timeout, or invalid callback leaves the connect action available for another try, never raw provider errors.
+Show one status per connection. Authorized connections use the existing Connected or Unreachable status. Expired authorization uses Needs reconnecting with a Reconnect action. There is no separate account status.
 
-Disabling retains authorization. Disconnecting forgets authorization and pending attempts but preserves configuration. Confirm the loss of agent access and offer reconnection. Local disconnection does not promise external grant revocation.
+Disabling retains authorization. Delete is the only removal action and removes configuration, credentials, and pending attempts. Deletion does not promise external grant revocation.
 
 Deleting the connection or agent removes credentials and attempts. Changing endpoint or authentication mode invalidates authorization; renaming or selecting tools does not.
 
@@ -36,11 +36,11 @@ Discovery and chat share the stored OAuth provider through `mcp.openTools`. Refr
 
 Use the credential vault with separate purposes bound to the connection ID. Persist tokens and client information. OAuth credentials cannot coexist with header authentication or stdio configuration. Never return secrets.
 
-Store the pending attempt as one encrypted `oauth_pending` value on the connection row. It holds the random state, PKCE verifier, initiating operator, browser session hash, redirect URI, and expiry, and is bound to the configuration generation. Expire it after ten minutes.
+Store the pending attempt as one encrypted `oauth_pending` value on the connection row. It holds the random state, PKCE verifier, initiating operator, browser session hash, redirect URI, client registration, expiry, and any proposed edit. Expire it after ten minutes. Revision zero reserves temporary new setup; only a successful callback publishes revision one. Abandoned setup is replaced when its name is retried and expired setup is removed when adding another connection for the agent.
 
-OAuth writes do not increment the operator-edit revision. Require a matching authorization configuration generation so late callbacks or refreshes cannot restore disconnected or replaced credentials.
+Background OAuth writes do not increment the operator-edit revision. Saving an authorized edit requires its original revision. Require a matching authorization configuration generation so late callbacks or refreshes cannot restore deleted or replaced credentials.
 
-Credential writes check the configuration generation captured at provider creation, so a late callback or refresh cannot overwrite a disconnect or an edit. Token invalidation compares the stored token with the one that failed, so a racing refresh's newer tokens survive.
+Credential writes check the configuration generation captured at provider creation. Token invalidation compares the stored token with the one that failed, so a racing refresh's newer tokens survive.
 
 Add these routes beneath `/api/agents/{agentId}/mcp-servers/{serverId}`:
 
@@ -48,9 +48,8 @@ Add these routes beneath `/api/agents/{agentId}/mcp-servers/{serverId}`:
 | --- | --- |
 | `POST /oauth/authorize` | Create an attempt; return the authorization URL |
 | `GET /oauth/callback` | Consume the attempt, exchange the code, discover tools; redirect to Tools |
-| `POST /oauth/disconnect` | Forget authorization and pending attempts |
 
-Extend MCP contracts with non-secret authorization status. Regenerate both clients. Refresh list and detail queries after authorization or disconnection. No public chat contract change.
+Create and update return an authorization URL when sign-in must finish saving; otherwise they return the saved connection. Expose only a non-secret `needsAuthorization` flag for reconnecting saved connections. Regenerate both clients. No public chat contract change.
 
 ## Security
 
@@ -58,7 +57,7 @@ Extend MCP contracts with non-secret authorization status. Regenerate both clien
 - Reject expired, mismatched, replayed, or stale callbacks before exchanging codes. Invalid state must not consume a valid attempt. Concurrent callbacks exchange a code at most once.
 - Use SDK resource and issuer validation. Pin the authorization service before redirecting; changed issuer or token endpoint requires fresh authorization. Validate callback `iss`, including required-but-missing cases.
 - Construct callback and return paths in Talqo. Authorization start uses the browser `Origin` header when it is a valid http or https origin, otherwise the request origin. Persist the callback URL from that origin. Require HTTPS in production.
-- Redirect callbacks to the agent's Tools tab with no outcome parameters. Callback responses use `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
+- Redirect callbacks to the agent's Tools tab. Failed attempts show a generic failure notice; never put provider errors or credentials in the return URL. Callback responses use `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
 - Destination reachability is the operator's and the deployment's decision, as with AI provider endpoints. The app does not filter destination addresses.
 - Logs contain IDs, operations, and bounded failure categories, never authorization URLs, query strings, credentials, codes, verifiers, or raw upstream errors.
 
@@ -68,9 +67,9 @@ No mandatory external OAuth service, proxy, or SaaS.
 
 Use a local OAuth/MCP fixture with the real client. No live credentials or paid calls are needed.
 
-- Browser journey: save, authorize, return to Tools, discover tools, deny/retry, disconnect/reconnect.
+- Browser journey: authorize, save, return to Tools, discover tools, deny/retry without saving, and delete.
 - Service integration: separate authorization-server origin, resource binding, secret masking, authenticated tool execution, expiry, and refresh after provider reload.
-- Concurrency and access: rotated-token preservation, stale-write rejection after disconnect or edit, unauthorized management, and callback validation above.
+- Concurrency and access: rotated-token preservation, stale-write rejection after deletion or edit, unauthorized management, and callback validation above.
 - Existing HTTP and stdio behavior remains covered.
 
 Follow repository checks for the changed code. Correct the old MCP design's shipping status only after implementation; update architecture documentation only if shared transport ownership changes.

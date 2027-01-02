@@ -18,6 +18,5 @@ ALTER TABLE "mcp_server" ADD CONSTRAINT "mcp_server_auth_fields_check" CHECK ((
 				OR (
 					"mcp_server"."oauth_client_info" IS NULL
 					AND "mcp_server"."oauth_tokens" IS NULL
-					AND "mcp_server"."oauth_pending" IS NULL
 				)
 			));

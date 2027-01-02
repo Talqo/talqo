@@ -32,7 +32,7 @@ const SERVER: McpServer = {
 	toolCount: 0,
 	isWorking: true,
 	isDisabled: false,
-	oauthStatus: null,
+	needsAuthorization: false,
 	revision: 4,
 }
 
@@ -299,17 +299,14 @@ describe("ConnectionDialog", () => {
 		expect(requests).toEqual([request, request, request])
 	})
 
-	test("creates an OAuth connection and continues straight to sign-in", async () => {
+	test("continues to sign-in without saving an unconnected OAuth connection", async () => {
 		const assign = spyOn(window.location, "assign").mockImplementation(() => {})
-		responses = [
-			json({ server: { ...SERVER, authMode: "oauth", headers: [], oauthStatus: "not_connected" } }, 201),
-			json({ authorizationUrl: "https://provider.example/authorize?state=x" }),
-		]
 		await renderDialog()
 		await click(button(t("mcp.add")))
 		await type(element<HTMLInputElement>("#mcp-name"), "Inventory")
 		await type(element<HTMLInputElement>("#mcp-url"), "https://inventory.test/mcp")
 		await chooseOption(element("#mcp-auth"), t("mcp.authOauth"))
+		responses = [json({ authorizationUrl: "https://provider.example/authorize?state=x" })]
 
 		expect(document.querySelector("#mcp-auth-oauth-note")?.textContent).toBe(t("mcp.oauthDescription"))
 		expect(element("#mcp-auth").getAttribute("aria-describedby")).toBe("mcp-auth-oauth-note")
@@ -328,15 +325,13 @@ describe("ConnectionDialog", () => {
 					server: { transport: "http", url: "https://inventory.test/mcp", authMode: "oauth" },
 				},
 			},
-			{ url: "/api/agents/agent/mcp-servers/srv/oauth/authorize", method: "POST", body: undefined },
 		])
+		expect(queryClient.getQueryState(SERVERS_QUERY_KEY)?.isInvalidated).toBe(false)
 	})
 
-	test("keeps the dialog open when starting sign-in after saving an OAuth connection fails", async () => {
-		responses = [
-			json({ server: { ...SERVER, authMode: "oauth", headers: [], oauthStatus: "not_connected" } }, 201),
-			problem("mcp-oauth-failed", 500),
-		]
+	test("keeps the draft and allows retry when sign-in cannot start", async () => {
+		const assign = spyOn(window.location, "assign").mockImplementation(() => {})
+		responses = [problem("mcp-oauth-failed", 500), json({ authorizationUrl: "https://provider.example/authorize" })]
 		await renderDialog()
 		await click(button(t("mcp.add")))
 		await type(element<HTMLInputElement>("#mcp-name"), "Inventory")
@@ -346,14 +341,19 @@ describe("ConnectionDialog", () => {
 		await click(element('form button[type="submit"]'))
 
 		expect(element<HTMLElement>('[role="dialog"] [role="alert"]').textContent).toBe(t("mcp.oauthStartFailed"))
+		expect(element<HTMLInputElement>("#mcp-name").value).toBe("Inventory")
+		expect(element<HTMLInputElement>("#mcp-url").value).toBe("https://inventory.test/mcp")
+		expect(queryClient.getQueryState(SERVERS_QUERY_KEY)?.isInvalidated).toBe(false)
+		await click(element('form button[type="submit"]'))
+		expect(assign).toHaveBeenCalledWith("https://provider.example/authorize")
 		expect(requests.map(({ method, url }) => ({ method, url }))).toEqual([
 			{ method: "POST", url: "/api/agents/agent/mcp-servers" },
-			{ method: "POST", url: "/api/agents/agent/mcp-servers/srv/oauth/authorize" },
+			{ method: "POST", url: "/api/agents/agent/mcp-servers" },
 		])
 	})
 
 	test("shows the account-authorization note when editing an OAuth connection", async () => {
-		await renderDialog({ ...SERVER, authMode: "oauth", headers: [], oauthStatus: "connected" })
+		await renderDialog({ ...SERVER, authMode: "oauth", headers: [] })
 		await click(element(`[aria-label="${t("mcp.edit")}"]`))
 
 		expect(document.querySelector("#mcp-auth-oauth-note")?.textContent).toBe(t("mcp.oauthDescription"))

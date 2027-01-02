@@ -69,7 +69,7 @@ const serverResponseSchema = z
 		transport: z.enum(["http", "stdio"]),
 		url: z.string().nullable(),
 		authMode: z.enum(["none", "headers", "oauth"]).nullable(),
-		oauthStatus: z.enum(["connected", "not_connected", "reconnect_required"]).nullable(),
+		needsAuthorization: z.boolean(),
 		command: z.string().nullable(),
 		args: z.array(z.string()),
 		headers: z.array(secretNameSchema),
@@ -100,6 +100,7 @@ const serverError = problemResponse([PROBLEM_CODES.INTERNAL_SERVER_ERROR])
 const oauthAuthorizeResponseSchema = z.object({
 	authorizationUrl: z.url(),
 })
+export const serverSaveSchema = z.union([serverDetailSchema, oauthAuthorizeResponseSchema])
 
 const domain = {
 	400: problemResponse([
@@ -140,7 +141,10 @@ export const createMcpServerRoute = createRoute({
 		body: { required: true, content: { "application/json": { schema: createRequestSchema } } },
 	},
 	responses: {
-		201: { content: { "application/json": { schema: serverDetailSchema } }, description: "Connection created" },
+		201: {
+			content: { "application/json": { schema: serverSaveSchema } },
+			description: "Connection created or sign-in required to finish saving",
+		},
 		...domain,
 		413: payloadTooLargeResponse,
 	},
@@ -170,7 +174,10 @@ export const updateMcpServerRoute = createRoute({
 		body: { required: true, content: { "application/json": { schema: updateRequestSchema } } },
 	},
 	responses: {
-		200: { content: { "application/json": { schema: serverDetailSchema } }, description: "Connection updated" },
+		200: {
+			content: { "application/json": { schema: serverSaveSchema } },
+			description: "Connection updated or sign-in required to finish saving",
+		},
 		...domain,
 		413: payloadTooLargeResponse,
 	},
@@ -226,19 +233,6 @@ export const handleMcpOAuthCallbackRoute = createRoute({
 		401: authRequired,
 		403: forbidden,
 		404: notFound,
-	},
-})
-
-export const disconnectMcpOAuthRoute = createRoute({
-	...access.agent(roles.AgentPermission.AgentManage),
-	method: "post",
-	path: "/{serverId}/oauth/disconnect",
-	operationId: "disconnectMcpOAuth",
-	tags: ["MCP"],
-	request: { params: serverParamsSchema },
-	responses: {
-		200: { content: { "application/json": { schema: serverDetailSchema } }, description: "Account disconnected" },
-		...domain,
 	},
 })
 

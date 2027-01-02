@@ -32,7 +32,7 @@ function server(overrides: Partial<McpServer> = {}): McpServer {
 		toolCount: 0,
 		isWorking: true,
 		isDisabled: false,
-		oauthStatus: null,
+		needsAuthorization: false,
 		revision: 1,
 		...overrides,
 	}
@@ -291,45 +291,34 @@ describe("ConnectionCard", () => {
 		expect(queryButton(t("mcp.hideTools"))).toBeDefined()
 	})
 
-	test("hides OAuth account controls from readers", async () => {
-		await renderCard(server({ authMode: "oauth", isWorking: false, oauthStatus: "not_connected" }), false)
-		expect(card().textContent).toContain(t("mcp.oauthNotConnected"))
+	test("shows one OAuth status and hides reconnect from readers", async () => {
+		await renderCard(server({ authMode: "oauth", isWorking: true }), true)
+		const metadata = card().querySelector("[data-slot='card-description']")
+		expect(metadata?.querySelectorAll("[aria-hidden='true']").length).toBe(1)
+		expect(metadata?.textContent).toContain(t("mcp.statusConnected"))
+		expect(queryButton(t("mcp.oauthReconnectAccount"))).toBeUndefined()
+		expect(host.querySelectorAll("button").length).toBe(2)
+
+		await renderCard(server({ authMode: "oauth", isWorking: false, needsAuthorization: true }), false)
+		expect(card().textContent).toContain(t("mcp.oauthReconnectRequired"))
 		expect(card().textContent).not.toContain(t("mcp.statusUnreachable"))
 		expect(host.querySelector("[role='alert']")).toBeNull()
-		expect(card().textContent).not.toContain(t("mcp.oauthConnectAccount"))
-
-		await renderCard(server({ authMode: "oauth", oauthStatus: "connected" }), false)
-		expect(card().textContent).not.toContain(t("mcp.oauthDisconnectAccount"))
-
-		await renderCard(server({ authMode: "oauth", isWorking: false, oauthStatus: "reconnect_required" }), false)
-		expect(card().textContent).toContain(t("mcp.oauthReconnectRequired"))
 		expect(card().textContent).not.toContain(t("mcp.oauthReconnectAccount"))
-		expect(card().textContent).not.toContain(t("mcp.oauthDisconnectAccount"))
 	})
 
-	test("managers get a start failure alert and can disconnect an OAuth account", async () => {
+	test("managers get an alert when reconnect fails", async () => {
 		const requests: Array<RecordedRequest> = []
 		spyOn(globalThis, "fetch").mockImplementation((async (input: RequestInfo | URL, init?: RequestInit) => {
 			recordRequest(requests, input, init)
-			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-			if (url.endsWith("/oauth/disconnect"))
-				return json({ server: server({ authMode: "oauth", isWorking: false, oauthStatus: "not_connected" }) })
 			return json({ code: "mcp-oauth-failed", type: "https://docs.talqo.chat/problems#mcp-oauth-failed" }, 500)
 		}) as typeof fetch)
 
-		await renderCard(server({ authMode: "oauth", isWorking: false, oauthStatus: "not_connected" }), true)
-		await click(button(t("mcp.oauthConnectAccount")))
+		await renderCard(server({ authMode: "oauth", isWorking: false, needsAuthorization: true }), true)
+		await click(button(t("mcp.oauthReconnectAccount")))
 		expect(host.querySelector("[role='alert']")?.textContent).toBe(t("problems.mcp-oauth-failed"))
-
-		await renderCard(server({ authMode: "oauth", oauthStatus: "connected" }), true)
-		await click(button(t("mcp.oauthDisconnectAccount")))
-		const dialog = document.querySelector<HTMLElement>("[role='alertdialog']")
-		if (!dialog) throw new Error("disconnect confirmation not rendered")
-		await click(alertDialogButton(dialog, t("mcp.oauthDisconnectAccount")))
 
 		expect(requests.map(({ method, url }) => ({ method, url }))).toEqual([
 			{ method: "POST", url: "/api/agents/agent/mcp-servers/stock/oauth/authorize" },
-			{ method: "POST", url: "/api/agents/agent/mcp-servers/stock/oauth/disconnect" },
 		])
 		expect(document.querySelector("[role='alertdialog']")).toBeNull()
 	})
@@ -341,7 +330,7 @@ describe("ConnectionCard", () => {
 			(async (_input: RequestInfo | URL, _init?: RequestInit) => started.promise) as typeof fetch,
 		)
 
-		await renderCard(server({ authMode: "oauth", isWorking: false, oauthStatus: "reconnect_required" }), true)
+		await renderCard(server({ authMode: "oauth", isWorking: false, needsAuthorization: true }), true)
 		expect(card().textContent).toContain(t("mcp.oauthReconnectRequired"))
 		expect(card().textContent).not.toContain(t("mcp.statusUnreachable"))
 		expect(host.querySelector("[role='alert']")).toBeNull()
@@ -349,7 +338,6 @@ describe("ConnectionCard", () => {
 
 		await click(button(t("mcp.oauthReconnectAccount")))
 		expect(button(t("mcp.oauthConnecting")).disabled).toBe(true)
-		expect(button(t("mcp.oauthDisconnectAccount")).disabled).toBe(true)
 
 		await act(async () => started.resolve(json({ authorizationUrl: "https://provider.example/authorize?state=x" })))
 		await settle()

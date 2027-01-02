@@ -200,7 +200,7 @@ async function startOAuthFixtures() {
 	}
 }
 
-test("operator connects an account over OAuth, retries after denial, and disconnects", async ({
+test("operator saves an OAuth connection only after sign-in and removes it with Delete", async ({
 	adminPage: page,
 	agent,
 }) => {
@@ -221,7 +221,6 @@ test("operator connects an account over OAuth, retries after denial, and disconn
 			await route.fulfill({ status: 302, headers: { Location: target } })
 		})
 
-		// Saving continues straight to sign-in; denying lands back on the card, still not connected.
 		fixture.state.deny = true
 		const dialog = await openConnectionDialog(page, agentId)
 		await dialog.getByLabel(web("mcp.name")).fill(name)
@@ -230,18 +229,22 @@ test("operator connects an account over OAuth, retries after denial, and disconn
 		await page.getByRole("option", { name: web("mcp.authOauth") }).click()
 		await dialog.getByRole("button", { name: web("mcp.add") }).click()
 		const card = page.getByTestId("mcp-server-card").filter({ hasText: name })
-		await expect(card.getByText(web("mcp.oauthNotConnected"))).toBeVisible()
+		await expect(page).toHaveURL(new RegExp(`/dashboard/agent/${agentId}\\?tab=mcp&mcpOAuth=failed`))
+		await expect(page.getByRole("alert").filter({ hasText: web("mcp.oauthCallbackFailed") })).toBeVisible()
+		await expect(card).toHaveCount(0)
 
 		fixture.state.deny = false
-		await card.getByRole("button", { name: web("mcp.oauthConnectAccount") }).click()
-		await expect(card.getByText(web("mcp.oauthConnected"))).toBeVisible()
+		const retry = await openConnectionDialog(page, agentId)
+		await retry.getByLabel(web("mcp.name")).fill(name)
+		await retry.getByLabel(web("mcp.address")).fill(fixture.mcpUrl())
+		await retry.getByRole("combobox", { name: web("mcp.authMethod") }).click()
+		await page.getByRole("option", { name: web("mcp.authOauth") }).click()
+		await retry.getByRole("button", { name: web("mcp.add") }).click()
+		await expect(card.getByText(web("mcp.statusConnected"), { exact: true })).toHaveCount(1)
 		await expect(card.getByText(web("mcp.toolsAvailable", { toolCount: 1 }))).toBeVisible()
-
-		await card.getByRole("button", { name: web("mcp.oauthDisconnectAccount") }).click()
-		const disconnectConfirm = page.getByRole("alertdialog")
-		await disconnectConfirm.getByRole("button", { name: web("mcp.oauthDisconnectAccount") }).click()
-		await expect(card.getByText(web("mcp.oauthNotConnected"))).toBeVisible()
-
+		await expect(page.getByRole("alert").filter({ hasText: web("mcp.oauthCallbackFailed") })).toHaveCount(0)
+		await page.reload()
+		await expect(card.getByText(web("mcp.statusConnected"), { exact: true })).toBeVisible()
 		await removeConnection(page, name)
 	} finally {
 		await fixture.stop()

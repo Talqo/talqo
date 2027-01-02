@@ -2528,17 +2528,8 @@
               null
             ]
           },
-          "oauthStatus": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "enum": [
-              "connected",
-              "not_connected",
-              "reconnect_required",
-              null
-            ]
+          "needsAuthorization": {
+            "type": "boolean"
           },
           "command": {
             "type": [
@@ -2631,7 +2622,7 @@
           "transport",
           "url",
           "authMode",
-          "oauthStatus",
+          "needsAuthorization",
           "command",
           "args",
           "headers",
@@ -10337,18 +10328,34 @@
         },
         "responses": {
           "201": {
-            "description": "Connection created",
+            "description": "Connection created or sign-in required to finish saving",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "server": {
-                      "$ref": "#/components/schemas/McpServer"
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "server": {
+                          "$ref": "#/components/schemas/McpServer"
+                        }
+                      },
+                      "required": [
+                        "server"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "authorizationUrl": {
+                          "type": "string",
+                          "format": "uri"
+                        }
+                      },
+                      "required": [
+                        "authorizationUrl"
+                      ]
                     }
-                  },
-                  "required": [
-                    "server"
                   ]
                 }
               }
@@ -10709,18 +10716,34 @@
         },
         "responses": {
           "200": {
-            "description": "Connection updated",
+            "description": "Connection updated or sign-in required to finish saving",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "server": {
-                      "$ref": "#/components/schemas/McpServer"
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "server": {
+                          "$ref": "#/components/schemas/McpServer"
+                        }
+                      },
+                      "required": [
+                        "server"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "authorizationUrl": {
+                          "type": "string",
+                          "format": "uri"
+                        }
+                      },
+                      "required": [
+                        "authorizationUrl"
+                      ]
                     }
-                  },
-                  "required": [
-                    "server"
                   ]
                 }
               }
@@ -11225,117 +11248,6 @@
           },
           "404": {
             "description": "Problem response. Codes: agent-not-found, mcp-server-not-found.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/agents/{agentId}/mcp-servers/{serverId}/oauth/disconnect": {
-      "post": {
-        "security": [
-          {
-            "SessionCookie": []
-          }
-        ],
-        "operationId": "disconnectMcpOAuth",
-        "tags": [
-          "MCP"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "name": "agentId",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "name": "serverId",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Account disconnected",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "server": {
-                      "$ref": "#/components/schemas/McpServer"
-                    }
-                  },
-                  "required": [
-                    "server"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Problem response. Codes: invalid-request, malformed-json, invalid-mcp-server-url, invalid-mcp-server-name, mcp-oauth-failed.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Problem response. Codes: authentication-required.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Problem response. Codes: permission-denied, mcp-stdio-disabled.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Problem response. Codes: agent-not-found, mcp-server-not-found.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Problem response. Codes: duplicate-mcp-server-name, configuration-conflict.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Problem response. Codes: internal-server-error.",
             "content": {
               "application/problem+json": {
                 "schema": {

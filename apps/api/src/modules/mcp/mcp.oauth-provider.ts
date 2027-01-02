@@ -6,7 +6,6 @@ import type { McpOAuthPending, McpServerRow } from "./mcp.schema.ts"
 import * as repo from "./mcp.repository.ts"
 
 type Vault = ReturnType<typeof createCredentialVault>
-type Mode = "background" | "callback" | "interactive"
 type McpOAuthPurpose = "oauth-client-info" | "oauth-pending" | "oauth-tokens"
 
 const PLACEHOLDER_REDIRECT = "http://localhost/oauth/callback"
@@ -29,10 +28,6 @@ function decryptFrom<T>(
 	}
 }
 
-async function clearStoredClient(row: McpServerRow, generation: number): Promise<void> {
-	await repo.updateOAuth(row.id, { oauthClientInfo: null, oauthTokens: null }, generation)
-}
-
 /** A racing refresh already rotated the tokens; keep the newer ones. */
 async function clearStoredTokens(
 	vault: Vault,
@@ -48,13 +43,27 @@ async function clearStoredTokens(
 	if (!rotated) await repo.updateOAuth(row.id, { oauthTokens: null }, generation)
 }
 
+async function invalidateStoredCredentials(
+	vault: Vault,
+	row: McpServerRow,
+	scope: string,
+	tokens: OAuthTokens | undefined,
+): Promise<void> {
+	const fresh = await repo.find(row.id)
+	if (fresh?.oauthConfigGeneration !== row.oauthConfigGeneration) return
+	if (scope === "tokens") {
+		await clearStoredTokens(vault, fresh, row.oauthConfigGeneration, tokens)
+		return
+	}
+	await repo.updateOAuth(row.id, { oauthClientInfo: null, oauthTokens: null }, row.oauthConfigGeneration)
+}
+
 /**
  * Bridges the SDK OAuth flow to the stored connection row. The configuration
- * generation captured here stops late writes after an edit or disconnect.
+ * generation captured here stops late writes after an edit or deletion.
  */
 export function createOAuthProvider(context: {
 	captured?: { authorizationUrl?: URL }
-	mode: Mode
 	pending?: McpOAuthPending
 	redirectUri: string
 	row: McpServerRow
@@ -65,6 +74,7 @@ export function createOAuthProvider(context: {
 	const encrypt = (value: unknown, purpose: McpOAuthPurpose) => vault.encrypt(value, { purpose, serverId: row.id })
 
 	async function storedClientInformation(): Promise<OAuthClientInformation | undefined> {
+		if (pending) return pending.clientInformation
 		const fresh = await repo.find(row.id)
 		return fresh
 			? decryptFrom<OAuthClientInformation>(vault, fresh, fresh.oauthClientInfo, "oauth-client-info")
@@ -72,10 +82,10 @@ export function createOAuthProvider(context: {
 	}
 
 	async function updatePending(patch: Partial<McpOAuthPending>): Promise<void> {
-		const fresh = await repo.find(row.id)
-		const current = fresh ? oauthPendingOf(vault, fresh) : undefined
-		if (!current) return
-		await repo.updateOAuth(row.id, { oauthPending: encrypt({ ...current, ...patch }, "oauth-pending") }, generation)
+		if (!pending) return
+		Object.assign(pending, patch)
+		if (context.captured)
+			await repo.updateOAuth(row.id, { oauthPending: encrypt(pending, "oauth-pending") }, generation)
 	}
 
 	return {
@@ -108,32 +118,31 @@ export function createOAuthProvider(context: {
 			return pending.verifier
 		},
 		async invalidateCredentials(scope, invalidateContext) {
-			if (scope === "verifier") return
-			const fresh = await repo.find(row.id)
-			if (fresh?.oauthConfigGeneration !== generation) return
-			if (scope === "tokens") {
-				await clearStoredTokens(vault, fresh, generation, invalidateContext?.tokens)
-				return
-			}
-			await clearStoredClient(fresh, generation)
+			if (pending || scope === "verifier") return
+			await invalidateStoredCredentials(vault, row, scope, invalidateContext?.tokens)
 		},
-		isClientInformationDynamicallyRegistered: () => row.oauthClientInfo !== null,
+		isClientInformationDynamicallyRegistered: () =>
+			pending ? pending.clientInformation !== undefined : row.oauthClientInfo !== null,
 		async redirectToAuthorization(authorizationUrl: URL) {
-			if (context.mode === "interactive" && context.captured) {
+			if (context.captured) {
 				context.captured.authorizationUrl = authorizationUrl
 				return
 			}
 			throw new Error("OAuth authorization requires operator interaction")
 		},
 		async saveClientInformation(info) {
-			if (context.mode !== "interactive") throw new Error("OAuth client registration requires operator interaction")
-			await repo.updateOAuth(row.id, { oauthClientInfo: encrypt(info, "oauth-client-info") }, generation)
+			if (!context.captured) throw new Error("OAuth client registration requires operator interaction")
+			await updatePending({ clientInformation: info })
 		},
 		async saveCodeVerifier(codeVerifier: string) {
-			if (context.mode !== "interactive") return
+			if (!context.captured) return
 			await updatePending({ verifier: codeVerifier })
 		},
 		async saveTokens(tokens: OAuthTokens) {
+			if (pending) {
+				pending.tokens = tokens
+				return
+			}
 			await repo.updateOAuth(row.id, { oauthTokens: encrypt(tokens, "oauth-tokens") }, generation)
 		},
 		state() {
@@ -143,6 +152,7 @@ export function createOAuthProvider(context: {
 			return pending?.state
 		},
 		async tokens() {
+			if (pending) return pending.tokens
 			const fresh = await repo.find(row.id)
 			return fresh ? decryptFrom<OAuthTokens>(vault, fresh, fresh.oauthTokens, "oauth-tokens") : undefined
 		},
@@ -150,5 +160,5 @@ export function createOAuthProvider(context: {
 }
 
 export function createBackgroundProvider(row: McpServerRow, vault: Vault): OAuthClientProvider {
-	return createOAuthProvider({ mode: "background", redirectUri: PLACEHOLDER_REDIRECT, row, vault })
+	return createOAuthProvider({ redirectUri: PLACEHOLDER_REDIRECT, row, vault })
 }

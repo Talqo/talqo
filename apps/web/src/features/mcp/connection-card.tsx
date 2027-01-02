@@ -5,7 +5,6 @@ import {
 	type ListMcpServersQueryResult,
 	type UpdateMcpServerMutationError,
 	useDeleteMcpServer,
-	useDisconnectMcpOAuth,
 	useSetMcpServerDisabled,
 	useStartMcpOAuth,
 	useUpdateMcpServer,
@@ -111,35 +110,17 @@ function ConnectionHeader({ server }: { server: McpServer }) {
 					<span className="block truncate font-mono" title={connectionSummary(server)}>
 						{connectionSummary(server)}
 					</span>
-					{/* An OAuth connection without an authorized account cannot be probed yet; its account line below is the status. */}
-					{server.authMode !== "oauth" || server.oauthStatus === "connected" ? (
-						<span className="flex items-center gap-1.5">
-							<span
-								aria-hidden="true"
-								className={`size-2 shrink-0 rounded-full ${server.isWorking ? "bg-success" : "bg-destructive"}`}
-							/>
-							{server.isWorking ? t("mcp.statusConnected") : t("mcp.statusUnreachable")}
-						</span>
-					) : null}
-					{server.authMode === "oauth" && (
-						<span className="flex items-center gap-1.5">
-							<span
-								aria-hidden="true"
-								className={`size-2 shrink-0 rounded-full ${
-									server.oauthStatus === "connected"
-										? "bg-success"
-										: server.oauthStatus === "reconnect_required"
-											? "bg-destructive"
-											: "bg-muted-foreground"
-								}`}
-							/>
-							{server.oauthStatus === "connected"
-								? t("mcp.oauthConnected")
-								: server.oauthStatus === "reconnect_required"
-									? t("mcp.oauthReconnectRequired")
-									: t("mcp.oauthNotConnected")}
-						</span>
-					)}
+					<span className="flex items-center gap-1.5">
+						<span
+							aria-hidden="true"
+							className={`size-2 shrink-0 rounded-full ${server.isWorking ? "bg-success" : "bg-destructive"}`}
+						/>
+						{server.needsAuthorization
+							? t("mcp.oauthReconnectRequired")
+							: server.isWorking
+								? t("mcp.statusConnected")
+								: t("mcp.statusUnreachable")}
+					</span>
 				</div>
 			</CardDescription>
 		</CardHeader>
@@ -149,7 +130,7 @@ function ConnectionHeader({ server }: { server: McpServer }) {
 function ConnectionHealthNotice({ server, deploymentBlocked }: { server: McpServer; deploymentBlocked: boolean }) {
 	const { t } = useTranslation()
 	if (deploymentBlocked) return <p className="text-muted-foreground text-xs">{t("mcp.stdioDisabled")}</p>
-	if (server.authMode === "oauth" && server.oauthStatus !== "connected") return null
+	if (server.needsAuthorization) return null
 	if (server.isWorking) return null
 	return (
 		<p role="alert" className="text-destructive text-xs">
@@ -245,69 +226,25 @@ function RemoveConnection({ agentId, server }: { agentId: string; server: McpSer
 	)
 }
 
-function OAuthAccountActions({ agentId, server }: { agentId: string; server: McpServer }) {
+function ReconnectConnection({ agentId, server }: { agentId: string; server: McpServer }) {
 	const { t } = useTranslation()
-	const queryClient = useQueryClient()
-	const [disconnectOpen, setDisconnectOpen] = useState(false)
 	const start = useStartMcpOAuth()
-	const disconnect = useDisconnectMcpOAuth({
-		mutation: {
-			onSuccess: () => queryClient.invalidateQueries({ queryKey: getListMcpServersQueryKey(agentId) }),
-		},
-	})
-	const needsReconnect = server.oauthStatus === "reconnect_required"
-	const busy = start.isPending || disconnect.isPending
 
 	async function connect(): Promise<void> {
 		const started = await start.mutateAsync({ agentId, serverId: server.id }).catch(() => undefined)
 		if (started) window.location.assign(started.data.authorizationUrl)
 	}
 
-	async function disconnectAccount(): Promise<void> {
-		try {
-			await disconnect.mutateAsync({ agentId, serverId: server.id })
-			setDisconnectOpen(false)
-		} catch {
-			// ConfirmDialog renders the mutation error.
-		}
-	}
-
 	return (
 		<>
-			{server.oauthStatus !== "connected" && (
-				<Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void connect()}>
-					{start.isPending
-						? t("mcp.oauthConnecting")
-						: needsReconnect
-							? t("mcp.oauthReconnectAccount")
-							: t("mcp.oauthConnectAccount")}
-				</Button>
-			)}
-			{server.oauthStatus !== "not_connected" && (
-				<Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setDisconnectOpen(true)}>
-					{t("mcp.oauthDisconnectAccount")}
-				</Button>
-			)}
+			<Button type="button" variant="outline" size="sm" disabled={start.isPending} onClick={() => void connect()}>
+				{start.isPending ? t("mcp.oauthConnecting") : t("mcp.oauthReconnectAccount")}
+			</Button>
 			{start.error && (
 				<p role="alert" className="text-destructive basis-full text-xs">
 					{getProblemMessage(start.error, t, t("mcp.oauthStartFailed"))}
 				</p>
 			)}
-			<ConfirmDialog
-				open={disconnectOpen}
-				onOpenChange={(next) => {
-					setDisconnectOpen(next)
-					if (!next) disconnect.reset()
-				}}
-				title={t("mcp.oauthDisconnectTitle")}
-				description={t("mcp.oauthDisconnectPrompt", { name: server.name })}
-				cancelLabel={t("common.cancel")}
-				confirmLabel={t("mcp.oauthDisconnectAccount")}
-				pendingLabel={t("mcp.oauthDisconnecting")}
-				pending={disconnect.isPending}
-				error={disconnect.error ? getProblemMessage(disconnect.error, t, t("mcp.actionFailed")) : undefined}
-				onConfirm={() => void disconnectAccount()}
-			/>
 		</>
 	)
 }
@@ -341,7 +278,7 @@ function ConnectionManagement({
 					<span className="text-muted-foreground text-sm">{t("mcp.enabled")}</span>
 				</div>
 				<div className="flex flex-wrap items-center justify-end gap-1">
-					{server.authMode === "oauth" && <OAuthAccountActions agentId={agentId} server={server} />}
+					{server.needsAuthorization && <ReconnectConnection agentId={agentId} server={server} />}
 					<ConnectionDialog key={server.id} agentId={agentId} server={server} stdioAllowed={stdioAllowed} />
 					<RemoveConnection agentId={agentId} server={server} />
 				</div>

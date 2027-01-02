@@ -2,9 +2,9 @@ import type { McpServer } from "@/api/generated/models/mcpServer.zod"
 import type { TFunction } from "i18next"
 
 import {
+	getGetMcpServerQueryKey,
 	getListMcpServersQueryKey,
 	useCreateMcpServer,
-	useStartMcpOAuth,
 	useUpdateMcpServer,
 } from "@/api/generated/mcp/mcp.ts"
 import { FloatingActionButton } from "@/components/floating-action-button"
@@ -53,6 +53,8 @@ function apiError(caught: unknown, t: TFunction): string {
 			return t("mcp.errorConflict")
 		case "mcp-stdio-disabled":
 			return t("mcp.stdioDisabled")
+		case "mcp-oauth-failed":
+			return t("mcp.oauthStartFailed")
 		default:
 			return t("mcp.errorSave")
 	}
@@ -137,8 +139,7 @@ function useConnectionSave(agentId: string, server: McpServer | undefined, t: TF
 	const [error, setError] = useState<DraftError | null>(null)
 	const create = useCreateMcpServer()
 	const update = useUpdateMcpServer()
-	const startOAuth = useStartMcpOAuth()
-	const pending = create.isPending || update.isPending || startOAuth.isPending
+	const pending = create.isPending || update.isPending
 	const failed = (caught: unknown) => setError({ message: apiError(caught, t) })
 
 	function refuseDraft(draft: ConnectionDraft, reason: DraftReason, creating: boolean): void {
@@ -149,7 +150,7 @@ function useConnectionSave(agentId: string, server: McpServer | undefined, t: TF
 
 	async function submit(draft: ConnectionDraft): Promise<void> {
 		setError(null)
-		let savedServer: McpServer
+		let saved: { server: McpServer } | { authorizationUrl: string }
 		if (server) {
 			const result = toEditBody(draft, server)
 			if (!result.ok) {
@@ -157,7 +158,7 @@ function useConnectionSave(agentId: string, server: McpServer | undefined, t: TF
 				return
 			}
 			try {
-				savedServer = (await update.mutateAsync({ agentId, serverId: server.id, data: result.body })).data.server
+				saved = (await update.mutateAsync({ agentId, serverId: server.id, data: result.body })).data
 			} catch (caught) {
 				failed(caught)
 				return
@@ -169,24 +170,19 @@ function useConnectionSave(agentId: string, server: McpServer | undefined, t: TF
 				return
 			}
 			try {
-				savedServer = (await create.mutateAsync({ agentId, data: result.body })).data.server
+				saved = (await create.mutateAsync({ agentId, data: result.body })).data
 			} catch (caught) {
 				failed(caught)
 				return
 			}
 		}
-		// Invalidate after save so later edits use new revision.
-		await queryClient.invalidateQueries({ queryKey: getListMcpServersQueryKey(agentId) })
-		if (savedServer.authMode === "oauth" && savedServer.oauthStatus !== "connected") {
-			try {
-				const started = await startOAuth.mutateAsync({ agentId, serverId: savedServer.id })
-				onSaved()
-				window.location.assign(started.data.authorizationUrl)
-			} catch {
-				setError({ message: t("mcp.oauthStartFailed") })
-			}
+		if ("authorizationUrl" in saved) {
+			onSaved()
+			window.location.assign(saved.authorizationUrl)
 			return
 		}
+		await queryClient.invalidateQueries({ queryKey: getListMcpServersQueryKey(agentId) })
+		if (server) await queryClient.invalidateQueries({ queryKey: getGetMcpServerQueryKey(agentId, server.id) })
 		onSaved()
 	}
 

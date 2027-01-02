@@ -1,12 +1,35 @@
 import { db } from "@/db/client.ts"
-import { and, asc, eq } from "drizzle-orm"
+import { and, asc, eq, gt, lt, or, sql } from "drizzle-orm"
 
 import type { McpServerRow, NewMcpServer } from "./mcp.schema.ts"
 
 import { mcpServer } from "./mcp.schema.ts"
 
 export async function listForAgent(agentId: string): Promise<Array<McpServerRow>> {
-	return db.select().from(mcpServer).where(eq(mcpServer.agentId, agentId)).orderBy(asc(mcpServer.createdAt))
+	return db
+		.select()
+		.from(mcpServer)
+		.where(and(eq(mcpServer.agentId, agentId), gt(mcpServer.revision, 0)))
+		.orderBy(asc(mcpServer.createdAt))
+}
+
+/** Revision zero reserves temporary OAuth setup, not a saved connection. */
+export async function removeOAuthDrafts(agentId: string, name: string, expiredBefore: Date): Promise<void> {
+	await db
+		.delete(mcpServer)
+		.where(
+			and(
+				eq(mcpServer.agentId, agentId),
+				eq(mcpServer.revision, 0),
+				or(sql`lower(${mcpServer.name}) = lower(${name})`, lt(mcpServer.updatedAt, expiredBefore)),
+			),
+		)
+}
+
+export async function removeOAuthDraft(id: string, generation: number): Promise<void> {
+	await db
+		.delete(mcpServer)
+		.where(and(eq(mcpServer.id, id), eq(mcpServer.revision, 0), eq(mcpServer.oauthConfigGeneration, generation)))
 }
 
 export async function find(id: string): Promise<McpServerRow | undefined> {
@@ -50,11 +73,14 @@ export async function updateOAuth(
 	id: string,
 	patch: Partial<McpServerRow>,
 	generation: number,
+	revision?: number,
 ): Promise<McpServerRow | undefined> {
+	const conditions = [eq(mcpServer.id, id), eq(mcpServer.oauthConfigGeneration, generation)]
+	if (revision !== undefined) conditions.push(eq(mcpServer.revision, revision))
 	const [row] = await db
 		.update(mcpServer)
 		.set({ ...patch, updatedAt: new Date() })
-		.where(and(eq(mcpServer.id, id), eq(mcpServer.oauthConfigGeneration, generation)))
+		.where(and(...conditions))
 		.returning()
 	return row
 }
