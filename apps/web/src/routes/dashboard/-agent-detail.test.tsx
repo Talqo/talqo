@@ -248,8 +248,16 @@ describe("agent route search", () => {
 	})
 
 	test("drops a tab the agent page does not render", () => {
-		expect(validateSearch({ tab: "unknown" })).toStrictEqual({ tab: undefined })
-		expect(validateSearch({})).toStrictEqual({ tab: undefined })
+		expect(validateSearch({ tab: "unknown" })).toStrictEqual({ tab: undefined, mcpOAuth: undefined })
+		expect(validateSearch({})).toStrictEqual({ tab: undefined, mcpOAuth: undefined })
+	})
+
+	test("accepts only the known OAuth failure outcome", () => {
+		expect(validateSearch({ tab: "mcp", mcpOAuth: "failed" })).toStrictEqual({ tab: "mcp", mcpOAuth: "failed" })
+		expect(validateSearch({ tab: "mcp", mcpOAuth: "provider error" })).toStrictEqual({
+			tab: "mcp",
+			mcpOAuth: undefined,
+		})
 	})
 })
 

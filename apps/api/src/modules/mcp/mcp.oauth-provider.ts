@@ -10,6 +10,10 @@ type McpOAuthPurpose = "oauth-client-info" | "oauth-pending" | "oauth-tokens"
 
 const PLACEHOLDER_REDIRECT = "http://localhost/oauth/callback"
 
+function formEncode(value: string): string {
+	return new URLSearchParams({ value }).toString().slice("value=".length)
+}
+
 export function oauthPendingOf(vault: Vault, row: McpServerRow): McpOAuthPending | undefined {
 	return decryptFrom<McpOAuthPending>(vault, row, row.oauthPending, "oauth-pending")
 }
@@ -107,7 +111,7 @@ export function createOAuthProvider(context: {
 			const info = await storedClientInformation()
 			if (!info) return
 			if (info.client_secret && metadata?.token_endpoint_auth_methods_supported?.includes("client_secret_basic")) {
-				headers.set("Authorization", `Basic ${btoa(`${info.client_id}:${info.client_secret}`)}`)
+				headers.set("Authorization", `Basic ${btoa(`${formEncode(info.client_id)}:${formEncode(info.client_secret)}`)}`)
 				return
 			}
 			params.set("client_id", info.client_id)

@@ -115,8 +115,8 @@ function createOAuthFixture() {
 				return Response.json(
 					{
 						application_type: "web",
-						client_id: "dynamic-client",
-						client_secret: "dynamic-secret",
+						client_id: state.expectedClientId,
+						client_secret: state.expectedSecret,
 						redirect_uris: body.redirect_uris ?? [],
 						token_endpoint_auth_method: state.requireBasicAuth ? "client_secret_basic" : "client_secret_post",
 					},
@@ -153,8 +153,8 @@ function createOAuthFixture() {
 				else state.lastClientAuth = clientSecret ? "post" : "none"
 				if (viaBasic && basic) {
 					const [id, secret] = atob(basic.slice(6)).split(":")
-					clientId = id ?? clientId
-					clientSecret = secret ?? clientSecret
+					clientId = decodeURIComponent((id ?? "").replaceAll("+", " "))
+					clientSecret = decodeURIComponent((secret ?? "").replaceAll("+", " "))
 				}
 				if (state.requireBasicAuth && !viaBasic) return oauthError("invalid_client", 401)
 				if (clientId !== state.expectedClientId) return oauthError("invalid_client", 401)
@@ -1040,10 +1040,12 @@ describe("oauth connections", () => {
 		}
 	})
 
-	it("authenticates with client_secret_basic when the authorization server requires it", async () => {
+	it("form-encodes client_secret_basic credentials for authorization and refresh", async () => {
 		const fixture = createOAuthFixture()
 		try {
 			fixture.state.requireBasicAuth = true
+			fixture.state.expectedClientId = "client:+%& café"
+			fixture.state.expectedSecret = "secret:+%& čaj"
 			const agentId = await createAgent()
 			const { cookie } = await oauthSession()
 			const created = await service.createServer(agentId, {
@@ -1056,6 +1058,7 @@ describe("oauth connections", () => {
 			const callbackUrl = await approveAtProvider(authorizationUrl)
 			const callbackResponse = await callbackViaHttp(agentId, created.id, cookie, callbackUrl)
 			expect(callbackResponse.status).toBe(302)
+			expect(callbackResponse.headers.get("location")).toBe(`/dashboard/agent/${agentId}?tab=mcp`)
 			expect(await service.getServer(agentId, created.id)).toMatchObject({ needsAuthorization: false })
 			expect(fixture.state.lastClientAuth).toBe("basic")
 
